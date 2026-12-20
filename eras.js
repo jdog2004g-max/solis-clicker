@@ -420,49 +420,49 @@
     SOVEREIGN: 'Gold Sovereign', SIEGE: 'Siege Banner', JOUST: 'Jousting Lance', LAIR: 'Dragon Lair Key',
   };
 
-  // 5×4 (1,024-Ways) Paytable calibrated for ~0.58–0.68 P0 base RTP with Expanding Excalibur Wilds & Mystery Shields
+  // 5×4 (1,024-Ways) Paytable calibrated for ~0.56–0.60 P0 base RTP (true slow-burn Era V!)
   const CAMELOT_PAYTABLE = {
-    ARTHUR:  { 3: 5.8, 4: 17,  5: 58 },
-    DRAGON:  { 3: 4.5, 4: 13,  5: 42 },
-    MERLIN:  { 3: 3.4, 4: 10,  5: 32 },
-    KNIGHT:  { 3: 2.6, 4: 7.8, 5: 24 },
-    GRAIL:   { 3: 2.0, 4: 5.4, 5: 16 },
-    CASTLE:  { 3: 1.6, 4: 4.2, 5: 13 },
-    LONGBOW: { 3: 1.3, 4: 3.4, 5: 10 },
-    CROWN:   { 3: 1.0, 4: 2.6, 5: 8.0 },
-    ROSE:    { 3: 0.85,4: 2.2, 5: 6.4 },
+    ARTHUR:  { 3: 3.3, 4: 9.8, 5: 34 },
+    DRAGON:  { 3: 2.6, 4: 7.5, 5: 25 },
+    MERLIN:  { 3: 2.0, 4: 5.8, 5: 19 },
+    KNIGHT:  { 3: 1.5, 4: 4.5, 5: 14 },
+    GRAIL:   { 3: 1.15,4: 3.1, 5: 9.5 },
+    CASTLE:  { 3: 0.92,4: 2.4, 5: 7.5 },
+    LONGBOW: { 3: 0.75,4: 1.95,5: 5.8 },
+    CROWN:   { 3: 0.58,4: 1.5, 5: 4.6 },
+    ROSE:    { 3: 0.48,4: 1.25,5: 3.7 },
   };
 
   const CAMELOT_JACKPOTS = {
-    MINI:  { seed: 25,    contrib: 0.0030 },
-    MINOR: { seed: 100,   contrib: 0.0040 },
-    MAJOR: { seed: 450,   contrib: 0.0050 },
-    GRAND: { seed: 4500,  contrib: 0.0080 },
-    SUPER: { seed: 14000, contrib: 0.0100, masteryOnly: true },
+    MINI:  { seed: 20,    contrib: 0.0030 },
+    MINOR: { seed: 75,    contrib: 0.0040 },
+    MAJOR: { seed: 320,   contrib: 0.0050 },
+    GRAND: { seed: 3500,  contrib: 0.0080 },
+    SUPER: { seed: 11000, contrib: 0.0100, masteryOnly: true },
   };
 
   const CAMELOT_SOV_TABLE = [
-    { label: '1×',    mult: 1.0,   weight: 205, tier: null },
-    { label: '2×',    mult: 2.0,   weight: 255, tier: null },
-    { label: '3.5×',  mult: 3.5,   weight: 165, tier: null },
-    { label: '5×',    mult: 5.0,   weight: 135, tier: null },
-    { label: '8×',    mult: 8.0,   weight: 90,  tier: null },
-    { label: '12×',   mult: 12.0,  weight: 55,  tier: null },
-    { label: '20×',   mult: 20.0,  weight: 33,  tier: null },
-    { label: '32×',   mult: 32.0,  weight: 20,  tier: null },
-    { label: 'MINI',  mult: 25.0,  weight: 28,  tier: 'MINI' },
-    { label: 'MINOR', mult: 100.0, weight: 9,   tier: 'MINOR' },
-    { label: 'MAJOR', mult: 450.0, weight: 5,   tier: 'MAJOR' },
+    { label: '0.8×',  mult: 0.8,   weight: 225, tier: null },
+    { label: '1.5×',  mult: 1.5,   weight: 265, tier: null },
+    { label: '2.5×',  mult: 2.5,   weight: 165, tier: null },
+    { label: '4×',    mult: 4.0,   weight: 130, tier: null },
+    { label: '6×',    mult: 6.0,   weight: 85,  tier: null },
+    { label: '10×',   mult: 10.0,  weight: 50,  tier: null },
+    { label: '16×',   mult: 16.0,  weight: 28,  tier: null },
+    { label: '25×',   mult: 25.0,  weight: 16,  tier: null },
+    { label: 'MINI',  mult: 20.0,  weight: 26,  tier: 'MINI' },
+    { label: 'MINOR', mult: 75.0,  weight: 7,   tier: 'MINOR' },
+    { label: 'MAJOR', mult: 320.0, weight: 3,   tier: 'MAJOR' },
   ];
   const CAMELOT_SOV_LUT = [];
   for (const e of CAMELOT_SOV_TABLE) for (let i = 0; i < e.weight; i++) CAMELOT_SOV_LUT.push(e);
 
   const CAMELOT_SANCTUMS = [
-    { id: 0, name: 'I. Village Tavern',      mult: 1.0,  cost: 0,         desc: 'Humble hearth of the English realm.' },
-    { id: 1, name: 'II. Sherwood Keep',      mult: 1.6,  cost: 7600,      desc: '1.6× ALL Sovereign payouts & jackpots this run.' },
-    { id: 2, name: 'III. Round Table Hall',  mult: 2.8,  cost: 290000,    desc: '2.8× ALL Sovereign payouts & jackpots this run.' },
-    { id: 3, name: 'IV. Windsor Stronghold', mult: 5.0,  cost: 12500000,  desc: '5.0× ALL Sovereign payouts & jackpots this run.' },
-    { id: 4, name: 'V. Camelot High Citadel',mult: 10.0, cost: 480000000, desc: '10× ALL Sovereign payouts & jackpots this run.' },
+    { id: 0, name: 'I. Village Tavern',      mult: 1.0,  cost: 0,           desc: 'Humble hearth of the English realm.' },
+    { id: 1, name: 'II. Sherwood Keep',      mult: 1.6,  cost: 220000,      desc: '1.6× ALL Sovereign payouts & jackpots this run.' },
+    { id: 2, name: 'III. Round Table Hall',  mult: 2.8,  cost: 8500000,     desc: '2.8× ALL Sovereign payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Windsor Stronghold', mult: 5.0,  cost: 380000000,   desc: '5.0× ALL Sovereign payouts & jackpots this run.' },
+    { id: 4, name: 'V. Camelot High Citadel',mult: 10.0, cost: 16000000000, desc: '10× ALL Sovereign payouts & jackpots this run.' },
   ];
 
   const CAMELOT_LADDER = [
@@ -474,21 +474,21 @@
   ];
 
   const CAMELOT_UPGRADES = [
-    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Royal Sovereign Mint',       max: 35, baseCost: 62,    growth: 2.40, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
-    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Royal Heraldry Decree',      max: 30, baseCost: 100,   growth: 2.55, effectText: (l) => `Camelot ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
-    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Squire Auto-Spinner',        max: 5,  baseCost: 130,   growth: 3.30, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
-    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Chivalry Streak & Shields',  max: 8,  baseCost: 165,   growth: 2.85, effectText: (l) => `Excalibur base +${Math.floor(l / 2)}× & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
-    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Drawbridge Winch Motor',     max: 4,  baseCost: 210,   growth: 3.45, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
-    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Excalibur Tempering',        max: 4,  baseCost: 460,   growth: 7.20, effectText: (l) => `Excalibur Reel Mult +${l}× → +${l + 1}× on every Expanding Wild` },
-    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Lake of Avalon (+Craft Wild)',max: 6, baseCost: 620,   growth: 4.30, effectText: (l) => `+${l} → +${l + 1} crafted Excalibur Expanding Wilds (Craft tab)` },
-    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Purge Tudor Roses (→ Arthur)',max: 8, baseCost: 840,   growth: 3.90, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Roses upgraded on strips` },
-    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Dragon Vault (+Craft Coin)', max: 6,  baseCost: 2500,  growth: 4.80, effectText: (l) => `+${l} → +${l + 1} crafted Gold Sovereigns (Craft tab)` },
-    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Dragonfire Hoard Mastery',   max: 6,  baseCost: 3800,  growth: 4.60, effectText: (l) => `${16 + l * 3}% Fire Dragon burn · ${(1 + l * 0.45).toFixed(2)}× Sovereign value` },
-    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Crown Jewels Treasury',      max: 10, baseCost: 2900,  growth: 3.80, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Sovereigns & Jackpots` },
-    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Round Table (+Craft Scatter)',max: 6, baseCost: 7200,  growth: 4.90, effectText: (l) => `+${l} → +${l + 1} crafted Siege/Joust/Lair Scatters` },
-    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Merlin’s Arcane Resonance',  max: 8,  baseCost: 6400,  growth: 4.20, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
-    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Camelot Siege Mastery',      max: 6,  baseCost: 10500, growth: 4.60, effectText: (l) => `Siege/Joust/Lair pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base Siege FS` },
-    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',       max: 1,  baseCost: 70000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Royal Sovereign Mint',       max: 35, baseCost: 1400,    growth: 2.48, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Royal Heraldry Decree',      max: 30, baseCost: 2200,    growth: 2.62, effectText: (l) => `Camelot ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Squire Auto-Spinner',        max: 5,  baseCost: 2800,    growth: 3.40, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
+    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Chivalry Streak & Shields',  max: 8,  baseCost: 3600,    growth: 2.95, effectText: (l) => `Excalibur base +${Math.floor(l / 2)}× & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
+    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Drawbridge Winch Motor',     max: 4,  baseCost: 4600,    growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
+    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Excalibur Tempering',        max: 4,  baseCost: 10000,   growth: 7.40, effectText: (l) => `Excalibur Reel Mult +${l}× → +${l + 1}× on every Expanding Wild` },
+    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Lake of Avalon (+Craft Wild)',max: 6, baseCost: 14000,   growth: 4.45, effectText: (l) => `+${l} → +${l + 1} crafted Excalibur Expanding Wilds (Craft tab)` },
+    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Purge Tudor Roses (→ Arthur)',max: 8, baseCost: 18500,   growth: 4.05, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Roses upgraded on strips` },
+    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Dragon Vault (+Craft Coin)', max: 6,  baseCost: 55000,   growth: 4.95, effectText: (l) => `+${l} → +${l + 1} crafted Gold Sovereigns (Craft tab)` },
+    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Dragonfire Hoard Mastery',   max: 6,  baseCost: 85000,   growth: 4.75, effectText: (l) => `${16 + l * 3}% Fire Dragon burn · ${(1 + l * 0.45).toFixed(2)}× Sovereign value` },
+    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Crown Jewels Treasury',      max: 10, baseCost: 65000,   growth: 3.95, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Sovereigns & Jackpots` },
+    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Round Table (+Craft Scatter)',max: 6, baseCost: 160000,  growth: 5.05, effectText: (l) => `+${l} → +${l + 1} crafted Siege/Joust/Lair Scatters` },
+    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Merlin’s Arcane Resonance',  max: 8,  baseCost: 140000,  growth: 4.35, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
+    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Camelot Siege Mastery',      max: 6,  baseCost: 240000,  growth: 4.75, effectText: (l) => `Siege/Joust/Lair pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base Siege FS` },
+    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',       max: 1,  baseCost: 1500000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
   ];
 
   const CAMELOT_BOUNTIES = [
@@ -535,7 +535,15 @@
      ========================================================================= */
   function getEraPrestigeThreshold(eraId, asc) {
     if (eraId === 'egypt') return M.getPrestigeThreshold(asc);
-    const scale = eraId === 'camelot' ? 1.80 : eraId === 'norse' ? 1.55 : eraId === 'rome' ? 1.35 : 1.15;
+    if (eraId === 'camelot') {
+      // Era V endgame scaling accounts for 4 built Wonders & Pantheon tree (~25×-35× cross-era multipliers)
+      if (asc === 0) return 320000;
+      if (asc === 1) return 380000000;
+      if (asc === 2) return 1350000000000;
+      if (asc === 3) return 105000000000000;
+      return Math.round(5500000000000000 * Math.pow(18, asc - 4));
+    }
+    const scale = eraId === 'norse' ? 1.55 : eraId === 'rome' ? 1.35 : 1.15;
     if (asc === 0) return Math.round(9000 * scale);
     if (asc === 1) return Math.round(11500000 * scale);
     if (asc === 2) return Math.round(38000000000 * scale);
@@ -565,12 +573,12 @@
       return { label: `Imperial Mastery: Complete ${reqV} Caesar’s Triumphs`, cur: f.vaults || 0, req: reqV };
     }
     if (eraId === 'camelot') {
-      if (asc === 0) return { label: 'Reveal 3 Knight Mystery Shield wins this run', cur: f.mysteryHits || 0, req: 3 };
-      if (asc === 1) return { label: 'Complete 3 Dragon’s Hoards this run', cur: f.vaults || 0, req: 3 };
-      if (asc === 2) return { label: 'Trigger 2 Siege of Camelot FS this run', cur: f.freeSpins || 0, req: 2 };
-      if (asc === 3) return { label: 'Complete 2 Royal Jousting Tournaments', cur: f.jousts || 0, req: 2 };
-      if (asc === 4) return { label: 'Defeat 1 Dragon’s Lair Boss Chest this run', cur: f.lairs || 0, req: 1 };
-      const reqV = 2 + Math.min(6, asc - 4);
+      if (asc === 0) return { label: 'Reveal 5 Knight Mystery Shield wins this run', cur: f.mysteryHits || 0, req: 5 };
+      if (asc === 1) return { label: 'Complete 4 Dragon’s Hoards this run', cur: f.vaults || 0, req: 4 };
+      if (asc === 2) return { label: 'Trigger 3 Siege of Camelot FS this run', cur: f.freeSpins || 0, req: 3 };
+      if (asc === 3) return { label: 'Complete 3 Royal Jousting Tournaments', cur: f.jousts || 0, req: 3 };
+      if (asc === 4) return { label: 'Defeat 2 Dragon’s Lair Boss Chests this run', cur: f.lairs || 0, req: 2 };
+      const reqV = 3 + Math.min(6, asc - 4);
       return { label: `Chivalry Mastery: Complete ${reqV} Dragon’s Hoards`, cur: f.vaults || 0, req: reqV };
     }
     // Norse Valhalla
@@ -760,7 +768,7 @@
       return NORSE_ORB_LUT[csprngInt(NORSE_ORB_LUT.length)];
     }
     if (eraId === 'camelot') {
-      if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 14000, tier: 'SUPER' };
+      if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 11000, tier: 'SUPER' };
       return CAMELOT_SOV_LUT[csprngInt(CAMELOT_SOV_LUT.length)];
     }
     if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 10000, tier: 'SUPER' };
@@ -976,14 +984,14 @@
     // 1. Natural Excalibur Wilds on Reels 2–4 expand full-reel!
     const expandedReels = {};
     for (let c = 1; c <= 3; c++) {
-      let hasW = false, isGold = false;
+      let hasW = false, isGold = false, originRow = 1;
       for (let r = 0; r < 4; r++) {
-        if (grid[c][r] === 'W_C') hasW = true;
-        else if (grid[c][r] === 'GW_C') { hasW = true; isGold = true; }
+        if (grid[c][r] === 'W_C') { if (!hasW) originRow = r; hasW = true; }
+        else if (grid[c][r] === 'GW_C') { if (!hasW) originRow = r; hasW = true; isGold = true; }
       }
       if (hasW) {
         const mult = rollExcaliburReelMult(isGold, h.duelBonusAdd + fsExpandBonus);
-        expandedReels[c] = { mult, isGolden: isGold };
+        expandedReels[c] = { mult, isGolden: isGold, originRow };
         for (let r = 0; r < 4; r++) {
           if (!isCamelotScatter(grid[c][r]) && grid[c][r] !== 'SOVEREIGN') {
             grid[c][r] = isGold ? 'GW_C' : 'W_C';
@@ -1652,7 +1660,7 @@
         const L = st.length, s = csprngInt(L);
         return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
       });
-      const ev = evaluateCamelotGrid(grid, h, h.bonusPayMult, stake, { stickyFrames, fsExpandBonus: expandBonus });
+      const ev = evaluateCamelotGrid(grid, h, h.bonusPayMult * 1.65, stake, { stickyFrames, fsExpandBonus: expandBonus });
       for (const pt of ev.mysteryCoords) {
         if (stickyFrames.size < 8) stickyFrames.add(`${pt.col},${pt.row}`);
       }
@@ -1673,18 +1681,19 @@
     const ps = h.payShare || 1;
     let lanceMult = 0;
     let wins = 0;
-    const roundMults = [18, 40, 85];
+    const roundMults = [10, 22, 45];
+    const winOdds = [68, 54, 38];
     for (let rd = 0; rd < 3; rd++) {
       lanceMult += roundMults[rd];
-      if (csprngInt(100) < (rd === 0 ? 78 : rd === 1 ? 66 : 52)) wins++;
+      if (csprngInt(100) < winOdds[rd]) wins++;
     }
     const lanceCash = lanceMult * h.bonusPayMult * ps * ringMult * stake;
-    if (wins === 3 && csprngInt(100) < 35) {
+    if (wins === 3 && csprngInt(100) < 25) {
       const fs = simCamelotSiegeFsFast(stripsFs, h, stake, progMults, ringMult, 2);
       return { total: lanceCash + fs.total, tier: 'SUPER_FS', wins, ringMult };
     }
-    const tier = wins === 3 ? (csprngInt(100) < 12 ? 'GRAND' : 'MAJOR') : wins === 2 ? 'MAJOR' : wins === 1 ? 'MINOR' : 'MINI';
-    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * ringMult * stake;
+    const tier = wins === 3 ? (csprngInt(100) < 6 ? 'GRAND' : 'MAJOR') : wins === 2 ? (csprngInt(100) < 35 ? 'MAJOR' : 'MINOR') : wins === 1 ? 'MINOR' : 'MINI';
+    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.7) * stake;
     return { total: lanceCash + jpWin, tier, wins, ringMult };
   }
 
@@ -1692,9 +1701,9 @@
     const jp = CAMELOT_JACKPOTS;
     const ps = h.payShare || 1;
     let dmgMult = 0;
-    for (let i = 0; i < 3; i++) dmgMult += 35 + csprngInt(75);
+    for (let i = 0; i < 3; i++) dmgMult += 18 + csprngInt(38);
     const rChest = csprngInt(100);
-    const chestTier = rChest < 42 ? 'MINOR' : rChest < 84 ? 'MAJOR' : 'GRAND';
+    const chestTier = rChest < 30 ? 'MINI' : rChest < 74 ? 'MINOR' : rChest < 97 ? 'MAJOR' : 'GRAND';
     const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * stake;
     return { total: dmgMult * h.bonusPayMult * ps * stake + chestWin, chestTier, dmgMult };
   }

@@ -1959,33 +1959,164 @@ html, body {
   100% { transform: translate(-50%, -50%) scale(1.22); opacity: 0; }
 }
 
-/* Camelot In-Reel FX: Excalibur Expanding Beam, Mystery Shield Flip & Sticky Mystery Frames */
-.excalibur-reel-beam {
-  fill: url(#gGoldenWild); opacity: 0;
-  animation: excalBeamFlash 0.44s ease-out forwards;
-}
-@keyframes excalBeamFlash {
-  0%   { opacity: 0; }
-  25%  { opacity: 0.72; }
-  100% { opacity: 0; }
-}
-.sym-cell.mystery-shield-flip .sym-cell-inner {
+/* Camelot In-Reel FX: 3D Mystery Shield Flip, Excalibur Plunge Expand & Dragonfire Hoard Breath */
+.sym-cell.mystery-shield-charge .sym-cell-inner {
   border: 2px solid #ffe89e;
-  box-shadow: 0 0 22px rgba(255, 224, 118, 0.92), inset 0 0 18px rgba(120, 245, 190, 0.55);
-  animation: mysteryFlipPop 0.36s cubic-bezier(0.22, 1.25, 0.36, 1);
+  box-shadow: 0 0 22px rgba(255, 214, 96, 0.92), inset 0 0 18px rgba(82, 227, 164, 0.55);
+  animation: shieldChargeTremble 0.11s ease-in-out infinite alternate;
 }
-@keyframes mysteryFlipPop {
-  0%   { transform: scaleX(1); filter: brightness(1.2); }
-  45%  { transform: scaleX(0.12) scaleY(1.08); filter: brightness(2.2); }
-  100% { transform: scaleX(1) scaleY(1); filter: brightness(1.1); }
+@keyframes shieldChargeTremble {
+  from { transform: translateX(-2px) scale(1.03); filter: brightness(1.22); }
+  to   { transform: translateX(2px) scale(1.06); filter: brightness(1.48); }
+}
+.sym-cell.mystery-flip-out .sym-cell-inner {
+  animation: mysteryFlipOut var(--flip-half, 0.16s) ease-in forwards;
+}
+.sym-cell.mystery-flip-in .sym-cell-inner {
+  border: 2px solid #fff2b2;
+  box-shadow: 0 0 26px rgba(255, 224, 118, 0.96), inset 0 0 20px rgba(120, 245, 190, 0.65);
+  animation: mysteryFlipIn var(--flip-in, 0.24s) cubic-bezier(0.2, 1.25, 0.34, 1) forwards;
+}
+@keyframes mysteryFlipOut {
+  0%   { transform: perspective(500px) rotateY(0deg) scale(1.04); filter: brightness(1.3); }
+  100% { transform: perspective(500px) rotateY(90deg) scale(1.08); filter: brightness(2.2); }
+}
+@keyframes mysteryFlipIn {
+  0%   { transform: perspective(500px) rotateY(-90deg) scale(1.08); filter: brightness(2.3); }
+  65%  { transform: perspective(500px) rotateY(8deg) scale(1.06); filter: brightness(1.45); }
+  100% { transform: perspective(500px) rotateY(0deg) scale(1); filter: brightness(1.05); }
 }
 .sym-cell.sticky-mystery-frame .sym-cell-inner {
   border: 2px solid #f6d378;
   box-shadow: inset 0 0 14px rgba(246, 211, 120, 0.45), 0 0 10px rgba(82, 227, 164, 0.42);
 }
+
+/* Excalibur Plunging Sword & Vertical Golden-Emerald Beam */
+.excalibur-plunge-wrap {
+  position: absolute; top: 0; bottom: 0; z-index: 10; pointer-events: none; overflow: hidden;
+  border-radius: 8px;
+}
+.excalibur-beam-pillar {
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(82, 227, 164, 0.08), rgba(255, 228, 130, 0.68) 38%, rgba(255, 255, 232, 0.94) 50%, rgba(255, 228, 130, 0.68) 62%, rgba(82, 227, 164, 0.08));
+  transform: scaleX(0.15); opacity: 0;
+  animation: excalPillarCleave var(--ex-dur, 0.78s) cubic-bezier(0.18, 0.9, 0.28, 1) forwards;
+}
+@keyframes excalPillarCleave {
+  0%   { transform: scaleX(0.1); opacity: 0; }
+  22%  { transform: scaleX(1.06); opacity: 0.96; }
+  68%  { transform: scaleX(0.92); opacity: 0.76; }
+  100% { transform: scaleX(0.2); opacity: 0; }
+}
+.excalibur-plunge-sword {
+  position: absolute; left: 50%; top: 0; width: 72%; height: 92%;
+  transform: translate(-50%, -115%);
+  animation: excalReelPlunge var(--ex-dur, 0.78s) cubic-bezier(0.16, 0.92, 0.26, 1) forwards;
+}
+@keyframes excalReelPlunge {
+  0%   { transform: translate(-50%, -115%) scale(0.9); opacity: 0; }
+  18%  { opacity: 1; }
+  45%  { transform: translate(-50%, 6%) scale(1.04); opacity: 1; }
+  78%  { transform: translate(-50%, 4%) scale(1); opacity: 0.9; }
+  100% { transform: translate(-50%, 10%) scale(1.08); opacity: 0; }
+}
+.excalibur-mult-crest {
+  position: absolute; left: 50%; top: 50%; z-index: 11;
+  transform: translate(-50%, -50%) scale(0.35); opacity: 0;
+  padding: 5px 10px; border-radius: 9px; white-space: nowrap;
+  background: linear-gradient(135deg, #0d3a28, #2b1a06);
+  border: 2px solid #ffe89e; color: #fff6cc;
+  font-family: var(--font-display); font-size: 13px; font-weight: 900; letter-spacing: 0.06em;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.85), 0 0 22px rgba(255, 224, 118, 0.85);
+  animation: excalCrestLock var(--ex-dur, 0.78s) cubic-bezier(0.2, 1.35, 0.34, 1) forwards;
+}
+@keyframes excalCrestLock {
+  0%   { transform: translate(-50%, -50%) scale(0.35); opacity: 0; }
+  36%  { transform: translate(-50%, -50%) scale(0.45); opacity: 0; }
+  58%  { transform: translate(-50%, -50%) scale(1.18); opacity: 1; }
+  84%  { transform: translate(-50%, -50%) scale(1.0); opacity: 1; }
+  100% { transform: translate(-50%, -58%) scale(0.95); opacity: 0; }
+}
+.sym-cell.excalibur-cell-ignite .sym-cell-inner {
+  border: 2px solid #fff2b2;
+  background: radial-gradient(circle, rgba(255, 236, 150, 0.56), rgba(16, 86, 56, 0.64));
+  box-shadow: 0 0 24px rgba(255, 214, 96, 0.95), inset 0 0 18px rgba(120, 245, 190, 0.7);
+  animation: excalCellIgnite 0.36s cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+@keyframes excalCellIgnite {
+  0%   { transform: scale(0.84); filter: brightness(2.2); }
+  55%  { transform: scale(1.1); filter: brightness(1.75); }
+  100% { transform: scale(1); filter: brightness(1.1); }
+}
+
+/* Dragon's Hoard Hold & Spin: Fire Dragon Roar, Sweeping Flame Stream & Scorched Sovereigns */
 .vault-cell.dragon-locked {
   border-color: #ff9c54 !important;
   box-shadow: inset 0 0 20px rgba(255, 96, 36, 0.55), 0 0 18px rgba(255, 140, 42, 0.65);
+}
+.vault-cell.dragon-roar-flare {
+  z-index: 6; border-color: #fff2a8 !important;
+  box-shadow: 0 0 34px 6px rgba(255, 96, 28, 0.96), inset 0 0 26px rgba(255, 224, 118, 0.9) !important;
+  animation: dragonRoarPulse 0.34s ease-in-out infinite alternate;
+}
+@keyframes dragonRoarPulse {
+  from { transform: scale(1.04); filter: brightness(1.35); }
+  to   { transform: scale(1.14); filter: brightness(2.0); }
+}
+.dragon-flame-stream {
+  position: absolute; z-index: 12; pointer-events: none; border-radius: 999px;
+}
+.dragon-flame-stream.stream-row {
+  left: 0; right: 0;
+  background: linear-gradient(90deg, rgba(255, 76, 22, 0.1), rgba(255, 134, 34, 0.92) 25%, #fff6be 50%, rgba(255, 86, 24, 0.95) 75%, rgba(255, 64, 18, 0.1));
+  box-shadow: 0 0 26px 8px rgba(255, 110, 28, 0.85);
+  transform-origin: left center;
+  animation: flameSweepRow var(--flame-dur, 0.68s) cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
+}
+.dragon-flame-stream.stream-col {
+  top: 0; bottom: 0;
+  background: linear-gradient(180deg, rgba(255, 76, 22, 0.1), rgba(255, 134, 34, 0.92) 25%, #fff6be 50%, rgba(255, 86, 24, 0.95) 75%, rgba(255, 64, 18, 0.1));
+  box-shadow: 0 0 26px 8px rgba(255, 110, 28, 0.85);
+  transform-origin: center top;
+  animation: flameSweepCol var(--flame-dur, 0.68s) cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
+}
+@keyframes flameSweepRow {
+  0%   { transform: scaleX(0.05) scaleY(0.45); opacity: 0.2; }
+  28%  { transform: scaleX(1) scaleY(1.15); opacity: 1; }
+  75%  { transform: scaleX(1) scaleY(0.95); opacity: 0.92; }
+  100% { transform: scaleX(1.04) scaleY(0.2); opacity: 0; }
+}
+@keyframes flameSweepCol {
+  0%   { transform: scaleY(0.05) scaleX(0.45); opacity: 0.2; }
+  28%  { transform: scaleY(1) scaleX(1.15); opacity: 1; }
+  75%  { transform: scaleY(1) scaleX(0.95); opacity: 0.92; }
+  100% { transform: scaleY(1.04) scaleX(0.2); opacity: 0; }
+}
+.vault-cell.dragon-scorched-cell {
+  z-index: 5; border-color: #fff2a8 !important;
+  box-shadow: 0 0 28px rgba(255, 132, 36, 0.98), inset 0 0 24px rgba(255, 228, 128, 0.85) !important;
+  animation: scorchedJump 0.42s cubic-bezier(0.2, 1.38, 0.34, 1);
+}
+@keyframes scorchedJump {
+  0%   { transform: scale(1); filter: brightness(1.3); }
+  45%  { transform: scale(1.16); filter: brightness(2.2); }
+  100% { transform: scale(1); filter: brightness(1.1); }
+}
+.dragon-mult-float {
+  position: absolute; z-index: 14; pointer-events: none;
+  transform: translate(-50%, -50%);
+  padding: 2px 8px; border-radius: 7px; white-space: nowrap;
+  background: linear-gradient(135deg, #8f1410, #d95a10);
+  border: 1.5px solid #fff0a8; color: #fffbe0;
+  font-family: var(--font-mono); font-size: 12px; font-weight: 900;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.82), 0 0 14px rgba(255, 130, 36, 0.9);
+  animation: dragonMultPop 0.72s cubic-bezier(0.2, 1.25, 0.34, 1) forwards;
+}
+@keyframes dragonMultPop {
+  0%   { opacity: 0; transform: translate(-50%, -15%) scale(0.5); }
+  24%  { opacity: 1; transform: translate(-50%, -62%) scale(1.2); }
+  74%  { opacity: 1; transform: translate(-50%, -95%) scale(1.0); }
+  100% { opacity: 0; transform: translate(-50%, -135%) scale(0.9); }
 }
 .joust-arena-card {
   display: flex; flex-direction: column; gap: 8px;

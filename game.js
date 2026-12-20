@@ -2423,11 +2423,11 @@
     clearFxOverlay();
   }
 
-  async function animateCamelotReveal(ev, orbPrizes, wildMult, stake, opts = {}) {
+  async function animateCamelotReveal(ev, rawGrid, orbPrizes, wildMult, stake, opts = {}) {
     const { stickyFrames = null } = opts;
-    const speed = Math.min(2.4, Math.sqrt(getMotorMult()) * getActiveSpinSpeed());
+    const speed = Math.min(2.2, Math.sqrt(getMotorMult()) * getActiveSpinSpeed());
     const hasMystery = ev.mysteryCoords && ev.mysteryCoords.length > 0;
-    const expCols = Object.keys(ev.expandedReels || {}).map(Number);
+    const expCols = Object.keys(ev.expandedReels || {}).map(Number).sort((a, b) => a - b);
     const hasExpand = expCols.length > 0;
 
     // Build per-cell multiplier badge map for Expanded Excalibur Reels
@@ -2443,61 +2443,153 @@
       }
     }
 
-    if (hasMystery) {
-      const flipSet = new Set(ev.mysteryCoords.map((pt) => `${pt.col},${pt.row}`));
-      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
-        mysteryFrameSet: stickyFrames,
-        flipSet,
-        duelMults: excalMults,
-      });
-      sfx.mysteryFlip();
-      const vr = dom.reelsViewport.getBoundingClientRect();
-      for (const pt of ev.mysteryCoords) {
-        const { cx, cy } = getCellCenterInViewport(pt.col, pt.row);
-        spawnParticleBurst(vr.left + cx, vr.top + cy, '#ffe484', 7);
+    // Working display grid starts from the raw landed grid (showing closed Mystery Shields & unexpanded wilds)
+    const dispGrid = rawGrid.map((col) => [...col]);
+    if (stickyFrames && stickyFrames.size > 0) {
+      for (const k of stickyFrames) {
+        const [cc, rr] = k.split(',').map(Number);
+        if (!E.isCamelotScatter(dispGrid[cc][rr]) && dispGrid[cc][rr] !== 'SOVEREIGN' && !E.isCamelotWild(dispGrid[cc][rr])) {
+          dispGrid[cc][rr] = 'MYSTERY';
+        }
       }
-      const revName = (E.CAMELOT_SYM_META[ev.mysteryRevealSym] || ev.mysteryRevealSym || '').toUpperCase();
-      spawnGridWinPopup(ev.mysteryCoords, `MYSTERY → ${revName}!`);
-      await sleep(Math.round(280 / speed));
     }
 
-    if (hasExpand) {
-      if (dom.fxOverlaySvg && dom.reelsViewport) {
-        const vpW = dom.reelsViewport.clientWidth || 540;
-        const vpH = dom.reelsViewport.clientHeight || (getCellHeight() * 4);
-        const vr = dom.reelsViewport.getBoundingClientRect();
-        dom.fxOverlaySvg.setAttribute('viewBox', `0 0 ${vpW} ${vpH}`);
-        let svgHtml = '';
-        for (const c of expCols) {
-          const colEl = dom.reelCols[c];
-          const x = colEl ? colEl.offsetLeft : (c * (vpW / 5));
-          const w = colEl ? colEl.offsetWidth : (vpW / 5);
-          svgHtml += `<rect class="excalibur-reel-beam" x="${x.toFixed(1)}" y="0" width="${w.toFixed(1)}" height="${vpH}" rx="8"/>`;
-          spawnParticleBurst(vr.left + x + w * 0.5, vr.top + vpH * 0.5, '#ffe89e', 14);
-        }
-        dom.fxOverlaySvg.innerHTML = svgHtml;
+    // 1. Slowed Dramatic 3D Knight Mystery Shield Card-Flip Wave (~0.75s at 1×)
+    if (hasMystery) {
+      renderStaticGrid(dispGrid, orbPrizes, wildMult, stake, { mysteryFrameSet: stickyFrames });
+      for (const pt of ev.mysteryCoords) {
+        const el = dom.reelTracks[pt.col]?.children?.[pt.row];
+        if (el) el.classList.add('mystery-shield-charge');
       }
+      sfx.vesselShimmer();
+      await sleep(Math.round(230 / speed));
+
+      // Group Mystery coords by column for a smooth left-to-right 3D flip wave
+      const byCol = new Map();
+      for (const pt of ev.mysteryCoords) {
+        if (!byCol.has(pt.col)) byCol.set(pt.col, []);
+        byCol.get(pt.col).push(pt);
+      }
+      const colsOrdered = Array.from(byCol.keys()).sort((a, b) => a - b);
+      const flipHalfMs = Math.max(90, Math.round(165 / speed));
+      const flipInMs = Math.max(120, Math.round(240 / speed));
+      const colStaggerMs = Math.max(45, Math.round(85 / speed));
+      const vr = dom.reelsViewport.getBoundingClientRect();
+
+      const colPromises = colsOrdered.map((colIdx, waveIdx) => (async () => {
+        if (waveIdx > 0) await sleep(waveIdx * colStaggerMs);
+        const pts = byCol.get(colIdx);
+        for (const pt of pts) {
+          const el = dom.reelTracks[pt.col]?.children?.[pt.row];
+          if (el) {
+            el.style.setProperty('--flip-half', `${(flipHalfMs / 1000).toFixed(2)}s`);
+            el.classList.remove('mystery-shield-charge');
+            el.classList.add('mystery-flip-out');
+          }
+        }
+        await sleep(flipHalfMs);
+        sfx.mysteryFlip();
+        for (const pt of pts) {
+          const revSym = ev.resolvedGrid[pt.col][pt.row];
+          dispGrid[pt.col][pt.row] = revSym;
+          const el = dom.reelTracks[pt.col]?.children?.[pt.row];
+          if (el) {
+            const inner = el.querySelector('.sym-cell-inner');
+            if (inner) inner.innerHTML = getSymbolSVG(revSym, wildMult, null);
+            el.setAttribute('data-sym', revSym);
+            el.style.setProperty('--flip-in', `${(flipInMs / 1000).toFixed(2)}s`);
+            el.classList.remove('mystery-flip-out');
+            el.classList.add('mystery-flip-in');
+          }
+          const { cx, cy } = getCellCenterInViewport(pt.col, pt.row);
+          spawnParticleBurst(vr.left + cx, vr.top + cy, '#ffe484', 9);
+        }
+        await sleep(flipInMs);
+      })());
+
+      await Promise.all(colPromises);
+      const revName = (E.CAMELOT_SYM_META[ev.mysteryRevealSym] || ev.mysteryRevealSym || '').toUpperCase();
+      spawnGridWinPopup(ev.mysteryCoords, `MYSTERY → ${revName}!`);
+      await sleep(Math.round(140 / speed));
+    }
+
+    // 2. Slowed Excalibur Plunging Sword & Outward Full-Reel Wild Expansion (~0.80s at 1×)
+    if (hasExpand) {
+      if (!hasMystery) renderStaticGrid(dispGrid, orbPrizes, wildMult, stake, { mysteryFrameSet: stickyFrames });
+      const exDurMs = Math.max(360, Math.round(800 / speed));
+      const exDurSec = (exDurMs / 1000).toFixed(2);
+      const vr = dom.reelsViewport.getBoundingClientRect();
+      const overlays = [];
+
+      for (const c of expCols) {
+        const colEl = dom.reelCols[c];
+        const leftPx = colEl ? colEl.offsetLeft : (c * (dom.reelsViewport.clientWidth / 5));
+        const widthPx = colEl ? colEl.offsetWidth : (dom.reelsViewport.clientWidth / 5);
+        const info = ev.expandedReels[c];
+        const wrap = document.createElement('div');
+        wrap.className = 'excalibur-plunge-wrap';
+        wrap.style.left = `${leftPx}px`;
+        wrap.style.width = `${widthPx}px`;
+        wrap.style.setProperty('--ex-dur', `${exDurSec}s`);
+        wrap.innerHTML = `
+          <div class="excalibur-beam-pillar"></div>
+          <svg class="excalibur-plunge-sword" viewBox="0 0 100 240" preserveAspectRatio="xMidYMid meet">
+            <polygon points="50,8 62,34 58,162 42,162 38,34" fill="#f0f9ff" stroke="#ffe484" stroke-width="3"/>
+            <line x1="50" y1="18" x2="50" y2="158" stroke="#ffffff" stroke-width="3.5"/>
+            <rect x="16" y="156" width="68" height="14" rx="5" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2.2"/>
+            <rect x="43" y="170" width="14" height="40" rx="4" fill="#8f181d" stroke="#ffe484" stroke-width="2"/>
+            <circle cx="50" cy="218" r="11" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2.2"/>
+          </svg>
+          <div class="excalibur-mult-crest">${info.isGolden ? 'KING' : 'EXCALIBUR'} ${info.mult}×</div>`;
+        dom.reelsViewport.appendChild(wrap);
+        overlays.push(wrap);
+      }
+
       sfx.excaliburRing();
       triggerCabinetShake();
-      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
-        winCellMask: ev.winCellMask,
-        anyWin: ev.wins.length > 0,
-        duelMults: excalMults,
-        revealDuelSet: excalRevealKeys,
-        mysteryFrameSet: stickyFrames,
-      });
-      const maxEx = Math.max(...expCols.map((c) => ev.expandedReels[c].mult));
-      spawnGridWinPopup(expCols.map((c) => ({ col: c, row: 1 })), `EXCALIBUR ${maxEx}× REEL!`);
-      await sleep(Math.round(320 / speed));
-      clearFxOverlay();
-    } else {
-      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
-        winCellMask: ev.winCellMask,
-        anyWin: ev.wins.length > 0,
-        duelMults: excalMults,
-        mysteryFrameSet: stickyFrames,
-      });
+
+      // Ripple cell transformations outward from each reel's landed wild row
+      const stepMs = Math.max(45, Math.round(85 / speed));
+      await sleep(Math.round(140 / speed));
+      for (let dist = 0; dist <= 3; dist++) {
+        let changed = false;
+        for (const c of expCols) {
+          const info = ev.expandedReels[c];
+          const origin = info.originRow ?? 1;
+          const rowsAtDist = dist === 0 ? [origin] : [origin - dist, origin + dist];
+          for (const r of rowsAtDist) {
+            if (r < 0 || r >= 4) continue;
+            const targetSym = ev.resolvedGrid[c][r];
+            if (targetSym !== 'W_C' && targetSym !== 'GW_C') continue;
+            changed = true;
+            dispGrid[c][r] = targetSym;
+            const el = dom.reelTracks[c]?.children?.[r];
+            if (el) {
+              const inner = el.querySelector('.sym-cell-inner');
+              if (inner) {
+                inner.innerHTML = `${getSymbolSVG(targetSym, wildMult, info.mult)}<span class="duel-mult-badge duel-pop-reveal">${info.mult}×</span>`;
+              }
+              el.setAttribute('data-sym', targetSym);
+              el.classList.add('excalibur-cell-ignite');
+            }
+            const { cx, cy } = getCellCenterInViewport(c, r);
+            spawnParticleBurst(vr.left + cx, vr.top + cy, '#ffe89e', 8);
+          }
+        }
+        if (changed && dist < 3) await sleep(stepMs);
+      }
+
+      await sleep(Math.max(180, exDurMs - Math.round(140 / speed) - stepMs * 3));
+      overlays.forEach((o) => o.remove());
     }
+
+    renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+      winCellMask: ev.winCellMask,
+      anyWin: ev.wins.length > 0,
+      duelMults: excalMults,
+      revealDuelSet: excalRevealKeys,
+      mysteryFrameSet: stickyFrames,
+    });
   }
 
   /* ----- Interactive Hover / Tap Symbol Paytable Popover ----- */
@@ -4714,12 +4806,13 @@
     dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
     dom.vaultOverlay.classList.add('active');
 
-    const renderBoard = (justLocked = null, boostedSet = null) => {
+    const renderBoard = (justLocked = null, boostedSet = null, valOverrides = null) => {
       let html = '';
       for (let r = 0; r < 4; r++) {
         for (let c = 0; c < 5; c++) {
           const k = `${c},${r}`, item = locked[k];
           if (item) {
+            const dispVal = (valOverrides && valOverrides[k] != null) ? valOverrides[k] : item.val;
             const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
             const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
             const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
@@ -4727,7 +4820,7 @@
             const drCls = item.isDragon ? ' dragon-locked' : '';
             const art = item.mod ? getModifierOrbSVG(item.mod) : (item.isDragon ? dragSvg : sovSvg);
             const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : (item.isDragon ? 'FIRE ' : '');
-            html += `<div class="vault-cell locked${drCls}${modCls}${jl}${bf}">${art}<span class="orb-label-badge${tc}">${prefix}${item.tier || fmtNum(item.val, 0)}</span></div>`;
+            html += `<div class="vault-cell locked${drCls}${modCls}${jl}${bf}" data-vcell="${k}">${art}<span class="orb-label-badge${tc}">${prefix}${item.tier || fmtNum(dispVal, 0)}</span></div>`;
           } else {
             html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
           }
@@ -4750,6 +4843,8 @@
       const cellTasks = [];
       const newlyLocked = new Set();
       const boostedSet = new Set();
+      const dragonEvents = [];
+      const preBurnVals = {};
       let dragonMsg = null;
       let modToast = null;
 
@@ -4773,25 +4868,32 @@
             } else if (roll < modPermille + dragonPermille) {
               // Fire Dragon torches its entire row OR column (multiplying every locked coin on it by 1.85×)!
               const burnRow = csprngInt(2) === 0;
-              let burned = 0;
+              const targets = [];
               for (const [ek, evItem] of Object.entries(locked)) {
                 const [ec, er] = ek.split(',').map(Number);
                 if ((burnRow && er === r) || (!burnRow && ec === c)) {
+                  if (preBurnVals[ek] == null) preBurnVals[ek] = evItem.val;
+                  const oldV = evItem.val;
                   evItem.val *= 1.85;
                   boostedSet.add(ek);
-                  burned++;
+                  targets.push({ key: ek, col: ec, row: er, oldVal: oldV, newVal: evItem.val });
                 }
               }
-              if (burned === 0) {
+              if (targets.length === 0) {
                 const keysAll = Object.keys(locked);
                 for (let b = 0; b < Math.min(3, keysAll.length); b++) {
                   const pickK = keysAll[csprngInt(keysAll.length)];
+                  const [ec, er] = pickK.split(',').map(Number);
+                  if (preBurnVals[pickK] == null) preBurnVals[pickK] = locked[pickK].val;
+                  const oldV = locked[pickK].val;
                   locked[pickK].val *= 1.85;
                   boostedSet.add(pickK);
-                  burned++;
+                  targets.push({ key: pickK, col: ec, row: er, oldVal: oldV, newVal: locked[pickK].val });
                 }
               }
-              dragonMsg = `FIRE DRAGON TORCHED ${burnRow ? `ROW ${r + 1}` : `REEL ${c + 1}`} (${burned} Coins ×1.85)!`;
+              targets.sort((a, b) => burnRow ? (a.col - b.col) : (a.row - b.row));
+              dragonEvents.push({ key: k, col: c, row: r, burnRow, targets });
+              dragonMsg = `FIRE DRAGON TORCHED ${burnRow ? `ROW ${r + 1}` : `REEL ${c + 1}`} (${targets.length} Coins ×1.85)!`;
               item = { val: stake * h.orbCrownMult * 5, tier: null, isDragon: true, mod: null };
             } else {
               const p = E.drawEraOrbPrize('camelot', hasMastery());
@@ -4828,7 +4930,6 @@
 
       if (newlyLocked.size > 0) {
         lives = livesState.maxLives;
-        if (dragonMsg) sfx.dragonRoar();
         sfx.win(dragonMsg || modToast ? 1 : 0, newlyLocked.size + 1);
         triggerCabinetShake();
         if (modToast) dom.modeInfo.textContent = `${modToast[0]} — ${modToast[1]}`;
@@ -4838,7 +4939,74 @@
         if (isSusp) sfx.nearMissSigh();
         else sfx.reelStop(2, false);
       }
-      renderBoard(newlyLocked, boostedSet);
+
+      if (dragonEvents.length > 0 && !document.hidden) {
+        // Render with pre-burn Sovereign values first so the player watches the Fire Dragon roar & visibly torch each Sovereign!
+        renderBoard(newlyLocked, null, preBurnVals);
+        const bSpd = getBonusSpeed();
+        const ovRect = dom.vaultOverlay.getBoundingClientRect();
+        for (const dev of dragonEvents) {
+          const dragEl = dom.vaultOverlay.querySelector(`[data-vcell="${dev.key}"]`);
+          if (dragEl) dragEl.classList.add('dragon-roar-flare');
+          sfx.dragonRoar();
+          triggerCabinetShake();
+          if (dragEl) {
+            const dr = dragEl.getBoundingClientRect();
+            spawnParticleBurst(dr.left + dr.width * 0.5, dr.top + dr.height * 0.5, '#ff7a22', 18);
+          }
+          await sleep(scaleBonusMs(230, 110));
+
+          // Launch sweeping crimson-gold dragonfire torrent across the Dragon's exact row or column
+          const flameDurMs = scaleBonusMs(680, 280);
+          const stream = document.createElement('div');
+          stream.className = `dragon-flame-stream ${dev.burnRow ? 'stream-row' : 'stream-col'}`;
+          stream.style.setProperty('--flame-dur', `${(flameDurMs / 1000).toFixed(2)}s`);
+          if (dragEl) {
+            if (dev.burnRow) {
+              stream.style.top = `${dragEl.offsetTop + Math.round(dragEl.offsetHeight * 0.14)}px`;
+              stream.style.height = `${Math.round(dragEl.offsetHeight * 0.72)}px`;
+            } else {
+              stream.style.left = `${dragEl.offsetLeft + Math.round(dragEl.offsetWidth * 0.14)}px`;
+              stream.style.width = `${Math.round(dragEl.offsetWidth * 0.72)}px`;
+            }
+          }
+          dom.vaultOverlay.appendChild(stream);
+
+          // Ignite each target Sovereign one-by-one along the dragonfire stream with floating "×1.85!" pops!
+          const hopMs = Math.max(55, Math.round(95 / bSpd));
+          for (const tgt of dev.targets) {
+            const tEl = dom.vaultOverlay.querySelector(`[data-vcell="${tgt.key}"]`);
+            const itemObj = locked[tgt.key];
+            if (tEl && itemObj) {
+              tEl.classList.remove('dragon-scorched-cell');
+              void tEl.offsetWidth;
+              tEl.classList.add('dragon-scorched-cell');
+              const badgeEl = tEl.querySelector('.orb-label-badge');
+              if (badgeEl && !itemObj.tier) {
+                const pfx = itemObj.mod === 'COLLECT' ? 'COL ' : itemObj.mod === 'DOUBLE' ? '2× ' : itemObj.mod === 'LIFE' ? '+1L ' : (itemObj.isDragon ? 'FIRE ' : '');
+                badgeEl.textContent = `${pfx}${fmtNum(tgt.newVal, 0)}`;
+              }
+              const tr = tEl.getBoundingClientRect();
+              spawnParticleBurst(tr.left + tr.width * 0.5, tr.top + tr.height * 0.5, '#ff9832', 10);
+              const pop = document.createElement('div');
+              pop.className = 'dragon-mult-float';
+              pop.textContent = '×1.85!';
+              pop.style.left = `${(tr.left - ovRect.left) + tr.width * 0.5}px`;
+              pop.style.top = `${(tr.top - ovRect.top) + tr.height * 0.3}px`;
+              dom.vaultOverlay.appendChild(pop);
+              setTimeout(() => pop.remove(), 740);
+            }
+            await sleep(hopMs);
+          }
+
+          await sleep(Math.max(140, flameDurMs - dev.targets.length * hopMs));
+          stream.remove();
+          if (dragEl) dragEl.classList.remove('dragon-roar-flare');
+        }
+        renderBoard(null, boostedSet);
+      } else {
+        renderBoard(newlyLocked, boostedSet);
+      }
       dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
       await sleep(Math.round(350 / (getMotorMult() * getBonusSpeed())));
     }
@@ -4918,10 +5086,11 @@
 
       const stops = sampleStops(LIVE_FS_STRIPS);
       const grid = buildGrid(LIVE_FS_STRIPS, stops);
-      const ev = E.evaluateCamelotGrid(grid, h, h.bonusPayMult, stake, { stickyFrames, fsExpandBonus: expandBonus });
+      const ev = E.evaluateCamelotGrid(grid, h, h.bonusPayMult * 1.65, stake, { stickyFrames, fsExpandBonus: expandBonus });
       const orbPrizes = {};
       for (const pt of ev.sovereignCoords) orbPrizes[`${pt.col},${pt.row}`] = E.drawEraOrbPrize('camelot', hasMastery());
 
+      const preFrames = new Set(stickyFrames);
       for (const pt of ev.mysteryCoords) {
         if (stickyFrames.size < 8) stickyFrames.add(`${pt.col},${pt.row}`);
       }
@@ -4930,7 +5099,10 @@
 
       runtime.slamBoost = 1;
       await animateReelsToTarget(LIVE_FS_STRIPS, stops, grid, orbPrizes, h.wildMult, stake);
-      await animateCamelotReveal(ev, orbPrizes, h.wildMult, stake, { stickyFrames });
+      await animateCamelotReveal(ev, grid, orbPrizes, h.wildMult, stake, { stickyFrames: preFrames });
+      if (stickyFrames.size > preFrames.size) {
+        renderStaticGrid(ev.resolvedGrid, orbPrizes, h.wildMult, stake, { winCellMask: ev.winCellMask, anyWin: ev.wins.length > 0, mysteryFrameSet: stickyFrames });
+      }
 
       if (ev.totalWin > 0) {
         bonusTotal += ev.totalWin;
@@ -4993,9 +5165,9 @@
 
     const ringMult = E.rollBonusRingMult();
     const rounds = [
-      { name: 'ROUND I · QUARTERFINAL', opp: 'Black Baron', mult: 18, winOdds: 78 },
-      { name: 'ROUND II · SEMIFINAL',   opp: 'Iron Warden', mult: 40, winOdds: 66 },
-      { name: 'ROUND III · ROYAL FINAL',opp: 'Crimson Duke',mult: 85, winOdds: 52 },
+      { name: 'ROUND I · QUARTERFINAL', opp: 'Black Baron', mult: 10, winOdds: 68 },
+      { name: 'ROUND II · SEMIFINAL',   opp: 'Iron Warden', mult: 22, winOdds: 54 },
+      { name: 'ROUND III · ROYAL FINAL',opp: 'Crimson Duke',mult: 45, winOdds: 38 },
     ];
 
     ensureMobilePlayForBonus();
@@ -5017,9 +5189,9 @@
         </div>
         <div class="joust-track"><div id="joustBarL" class="joust-bar-l"></div><div id="joustBarR" class="joust-bar-r"></div></div>
         <div class="joust-rounds-strip">
-          <div id="joustRd0" class="joust-rd-pill">RD I · +18×</div>
-          <div id="joustRd1" class="joust-rd-pill">RD II · +40×</div>
-          <div id="joustRd2" class="joust-rd-pill">RD III · +85×</div>
+          <div id="joustRd0" class="joust-rd-pill">RD I · +10×</div>
+          <div id="joustRd1" class="joust-rd-pill">RD II · +22×</div>
+          <div id="joustRd2" class="joust-rd-pill">RD III · +45×</div>
         </div>
       </div>
       <div id="joustRingBanner" class="ring-mult-pill">ROYAL BANNER RING: READY (2×–5×)</div>`;
@@ -5055,15 +5227,15 @@
     }
 
     const lanceCash = lanceMult * h.bonusPayMult * ps * ringMult * stake;
-    const isSuperFs = wins === 3 && csprngInt(100) < 35;
-    const tier = isSuperFs ? 'SUPER_FS' : wins === 3 ? (csprngInt(100) < 12 ? 'GRAND' : 'MAJOR') : wins === 2 ? 'MAJOR' : wins === 1 ? 'MINOR' : 'MINI';
+    const isSuperFs = wins === 3 && csprngInt(100) < 25;
+    const tier = isSuperFs ? 'SUPER_FS' : wins === 3 ? (csprngInt(100) < 6 ? 'GRAND' : 'MAJOR') : wins === 2 ? (csprngInt(100) < 35 ? 'MAJOR' : 'MINOR') : wins === 1 ? 'MINOR' : 'MINI';
 
     if (ringEl) { ringEl.textContent = `ROYAL BANNER LOCKED: ${ringMult}× CHAMPION MULTIPLIER!`; ringEl.classList.add('locked'); }
     sfx.win(2, 5); triggerCabinetShake(); spawnCoinShower(54);
 
     let total = lanceCash;
     if (!isSuperFs) {
-      const jpWin = (jp[tier].seed + (state.progMults[tier] || 0)) * h.jackpotMult * ringMult * stake;
+      const jpWin = (jp[tier].seed + (state.progMults[tier] || 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.7) * stake;
       state.progMults[tier] = 0;
       total += jpWin;
     }
@@ -5143,7 +5315,7 @@
           btn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
             btns.forEach((b) => { b.disabled = true; });
-            const hitM = 35 + csprngInt(75);
+            const hitM = 18 + csprngInt(38);
             dmgMult += hitM;
             strikes++;
             sfx.joustClash(); triggerCabinetShake();
@@ -5153,7 +5325,7 @@
             await sleep(scaleBonusMs(760, 240));
             if (strikes >= 3) {
               const rChest = csprngInt(100);
-              wonChestTier = rChest < 42 ? 'MINOR' : rChest < 84 ? 'MAJOR' : 'GRAND';
+              wonChestTier = rChest < 30 ? 'MINI' : rChest < 74 ? 'MINOR' : rChest < 97 ? 'MAJOR' : 'GRAND';
               const chestWin = (jp[wonChestTier].seed + (state.progMults[wonChestTier] || 0)) * h.jackpotMult * stake;
               state.progMults[wonChestTier] = 0;
               const finalLoot = dmgMult * h.bonusPayMult * ps * stake + chestWin;
@@ -5633,7 +5805,7 @@
       runtime.hotStreak = 0;
     }
 
-    await animateCamelotReveal(ev, orbPrizes, h.wildMult, stake);
+    await animateCamelotReveal(ev, grid, orbPrizes, h.wildMult, stake);
     runtime.currentGrid = ev.resolvedGrid.map((col) => [...col]);
     setAmbienceIntensity(runtime.hotStreak >= 2);
 
