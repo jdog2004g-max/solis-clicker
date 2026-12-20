@@ -51,6 +51,9 @@
       runFeats: {
         hotStreaks3: 0, vaults: 0, sapphireFs: 0, doubleSanctums: 0, tripleSanctums: 0,
         cascades3: 0, freeSpins: 0, wheels: 0, labyrinths: 0, duels5x: 0, races: 0, clusters8: 0,
+        mysteryHits: 0, jousts: 0, lairs: 0,
+        gearWins: 0, railRaces: 0, vaultHeists: 0,
+        radarHits: 0, convoys: 0, enigmas: 0,
       },
       bounty: { id: cfg.bounties[0].id, prog: 0 },
       stats: {
@@ -103,8 +106,8 @@
     return {
       version: 5,
       activeEra: 'egypt',
-      unlockedEras: { egypt: true, greece: false, rome: false, norse: false, camelot: false },
-      wonders: { egypt: false, greece: false, rome: false, norse: false, camelot: false },
+      unlockedEras: { egypt: true, greece: false, rome: false, norse: false, camelot: false, industrial: false, wwii: false },
+      wonders: { egypt: false, greece: false, rome: false, norse: false, camelot: false, industrial: false, wwii: false },
       pantheon: { points: 0, totalPoints: 0, nodes: {} },
       trophies: {},
       autoStops: { onBonus: false, onBigWin: false, onPrestige: false },
@@ -122,6 +125,8 @@
         rome: defaultEraState('rome'),
         norse: defaultEraState('norse'),
         camelot: defaultEraState('camelot'),
+        industrial: defaultEraState('industrial'),
+        wwii: defaultEraState('wwii'),
       },
       lastSavedAt: Date.now(),
     };
@@ -148,6 +153,8 @@
           rome: defaultEraState('rome'),
           norse: defaultEraState('norse'),
           camelot: defaultEraState('camelot'),
+          industrial: defaultEraState('industrial'),
+          wwii: defaultEraState('wwii'),
         },
         lastSavedAt: p.lastSavedAt || Date.now(),
       };
@@ -160,6 +167,8 @@
       rome: hydrateEraState('rome', p.eras?.rome),
       norse: hydrateEraState('norse', p.eras?.norse),
       camelot: hydrateEraState('camelot', p.eras?.camelot),
+      industrial: hydrateEraState('industrial', p.eras?.industrial),
+      wwii: hydrateEraState('wwii', p.eras?.wwii),
     };
     const wonders = {
       egypt: Boolean(p.wonders?.egypt),
@@ -167,6 +176,8 @@
       rome: Boolean(p.wonders?.rome),
       norse: Boolean(p.wonders?.norse),
       camelot: Boolean(p.wonders?.camelot),
+      industrial: Boolean(p.wonders?.industrial),
+      wwii: Boolean(p.wonders?.wwii),
     };
     const unlockedEras = {
       egypt: true,
@@ -174,6 +185,8 @@
       rome: Boolean(p.unlockedEras?.rome || wonders.greece),
       norse: Boolean(p.unlockedEras?.norse || wonders.rome),
       camelot: Boolean(p.unlockedEras?.camelot || wonders.norse),
+      industrial: Boolean(p.unlockedEras?.industrial || wonders.camelot),
+      wwii: Boolean(p.unlockedEras?.wwii || wonders.industrial),
     };
     const activeEra = (ERA_ORDER.includes(p.activeEra) && unlockedEras[p.activeEra]) ? p.activeEra : 'egypt';
     const pan = p.pantheon || {};
@@ -441,7 +454,7 @@
   let LIVE_BASE_STRIPS = [];
   let LIVE_FS_STRIPS = [];
   let LIVE_MATH = null;
-  const ERA_EV_CACHE = { egypt: 0.3835, greece: 0.56, rome: 0.65, norse: 0.54, camelot: 0.62 };
+  const ERA_EV_CACHE = { egypt: 0.3835, greece: 0.56, rome: 0.65, norse: 0.54, camelot: 0.62, industrial: 0.62, wwii: 0.62 };
   let eraMathJobSeq = 0;
   let eraMathDebounceTimer = null;
 
@@ -696,8 +709,8 @@
 
   const dom = {
     app: $('app'), sanctumHeaderSub: $('sanctumHeaderSub'),
-    eraBtns: { egypt: $('eraBtnEgypt'), greece: $('eraBtnGreece'), rome: $('eraBtnRome'), norse: $('eraBtnNorse'), camelot: $('eraBtnCamelot') },
-    eraSubs: { egypt: $('eraSubEgypt'), greece: $('eraSubGreece'), rome: $('eraSubRome'), norse: $('eraSubNorse'), camelot: $('eraSubCamelot') },
+    eraBtns: { egypt: $('eraBtnEgypt'), greece: $('eraBtnGreece'), rome: $('eraBtnRome'), norse: $('eraBtnNorse'), camelot: $('eraBtnCamelot'), industrial: $('eraBtnIndustrial'), wwii: $('eraBtnWwii') },
+    eraSubs: { egypt: $('eraSubEgypt'), greece: $('eraSubGreece'), rome: $('eraSubRome'), norse: $('eraSubNorse'), camelot: $('eraSubCamelot'), industrial: $('eraSubIndustrial'), wwii: $('eraSubWwii') },
     btnFastBonus: $('btnFastBonus'), btnFxMode: $('btnFxMode'), btnNotation: $('btnNotation'), btnSound: $('btnSound'),
     currencyLabel: $('currencyLabel'), shardsLabel: $('shardsLabel'),
     creditsVal: $('creditsVal'), cpsVal: $('cpsVal'), stakeVal: $('stakeVal'), wildMultLbl: $('wildMultLbl'),
@@ -820,6 +833,25 @@
         ['KNIGHT', 'MYSTERY', 'GRAIL', 'CASTLE'],
         ['MERLIN', 'W_C', 'ARTHUR', 'LONGBOW'],
         ['GRAIL', 'DRAGON', 'KNIGHT', 'CROWN'],
+      ];
+    }
+    if (id === 'industrial') {
+      return [
+        ['ANVIL', 'LOCO', 'POCKETWATCH', 'LAMP', 'WRENCH'],
+        ['FACTORY', 'W_I', 'AIRSHIP', 'TOPHAT', 'ANVIL'],
+        ['DYNAMO', 'LOCO', 'GEAR_MULT', 'POCKETWATCH', 'LAMP'],
+        ['AIRSHIP', 'W_I', 'FACTORY', 'TOPHAT', 'WRENCH'],
+        ['TOPHAT', 'LOCO', 'DYNAMO', 'ANVIL', 'LAMP'],
+        ['POCKETWATCH', 'FACTORY', 'AIRSHIP', 'WRENCH', 'DYNAMO'],
+      ];
+    }
+    if (id === 'wwii') {
+      return [
+        ['COMPASS', 'SPITFIRE', 'RADIO', 'DOG_TAGS'],
+        ['BATTLESHIP', 'W_W', 'RADAR', 'MEDAL'],
+        ['SHERMAN', 'SPITFIRE', 'ENIGMA', 'COMPASS'],
+        ['RADAR', 'W_W', 'BATTLESHIP', 'RADIO'],
+        ['ENIGMA', 'SHERMAN', 'MEDAL', 'DOG_TAGS'],
       ];
     }
     if (id === 'norse') {
@@ -1456,6 +1488,8 @@
       : eraId() === 'rome' ? 'IMPERIAL JACKPOT WIN!'
       : eraId() === 'norse' ? 'VALHALLA JACKPOT WIN!'
       : eraId() === 'camelot' ? 'CAMELOT ROYAL JACKPOT!'
+      : eraId() === 'industrial' ? 'IRONWORKS TYCOON JACKPOT!'
+      : eraId() === 'wwii' ? 'SUPREME VICTORY JACKPOT!'
       : 'SOLAR JACKPOT WIN!';
     let hit = null;
     if (pct >= 35) {
@@ -1652,14 +1686,14 @@
     return parts.join('  ·  ') + (tags.length ? `  [${tags.join(' + ')}]` : '');
   }
 
-  function makeCellHTML(sym, orbPrize, wildMult, stake, extraCls = '', duelMult = null, duelReveal = false, runeSpot = 0) {
+  function makeCellHTML(sym, orbPrize, wildMult, stake, extraCls = '', duelMult = null, duelReveal = false, runeSpot = 0, radarLock = 0, radarPop = false) {
     const orbSym = eraCfg().orbSym;
     let badge = '';
     if (sym === orbSym && orbPrize) {
       const tierCls = orbPrize.tier ? ` tier-${orbPrize.tier.toLowerCase()}` : '';
       badge = `<span class="orb-label-badge${tierCls}">${getOrbLabelText(orbPrize, stake)}</span>`;
     }
-    if (duelMult) {
+    if (duelMult && sym !== 'GEAR_MULT') {
       badge += `<span class="duel-mult-badge${duelReveal ? ' duel-pop-reveal' : ''}">${duelMult}×</span>`;
     }
     let runeCls = '';
@@ -1667,13 +1701,16 @@
       runeCls = runeSpot >= 8 ? ' rune-spot-cell rune-spot-high' : ' rune-spot-cell';
       badge += `<span class="rune-spot-badge">${runeSpot}×</span>`;
     }
-    const gwCls = (sym === 'GW' || sym === 'GW_G' || sym === 'GW_R' || sym === 'GW_N' || sym === 'GW_C') ? ' golden-wild-cell' : '';
+    if (radarLock >= 2) {
+      badge += `<span class="radar-lock-badge${radarPop ? ' radar-pop' : ''}"><span class="radar-lock-pill">${radarLock}×</span></span>`;
+    }
+    const gwCls = (sym === 'GW' || sym === 'GW_G' || sym === 'GW_R' || sym === 'GW_N' || sym === 'GW_C' || sym === 'GW_I' || sym === 'GW_W') ? ' golden-wild-cell' : '';
     const blkCls = sym === 'BLANK' ? ' blank-cell' : '';
     return `<div class="sym-cell ${extraCls}${gwCls}${blkCls}${runeCls}" data-sym="${sym}"><div class="sym-cell-inner">${getSymbolSVG(sym, wildMult, duelMult)}${badge}</div></div>`;
   }
 
   function renderStaticGrid(grid, orbPrizes, wildMult, stake, opts = {}) {
-    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null } = opts;
+    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null, gearValGrid = null, gearLitSet = null, radarLocks = null, newRadarSet = null, paraDropSet = null } = opts;
     const { cols, rows } = eraMeta();
     for (let c = 0; c < cols; c++) {
       const track = dom.reelTracks[c];
@@ -1690,10 +1727,15 @@
         if (stickyMap && stickyMap[key]) clsList.push('sticky-duel-cell');
         if (mysteryFrameSet && mysteryFrameSet.has(key)) clsList.push('sticky-mystery-frame');
         if (flipSet && flipSet.has(key)) clsList.push('mystery-shield-flip');
-        const dm = duelMults ? duelMults[key] : (stickyMap && stickyMap[key] ? stickyMap[key].mult : null);
+        if (gearLitSet && gearLitSet.has(key)) clsList.push('gear-mult-lit');
+        if (paraDropSet && paraDropSet.has(key)) clsList.push('para-drop-anim');
+        let dm = duelMults ? duelMults[key] : (stickyMap && stickyMap[key] ? stickyMap[key].mult : null);
+        if (!dm && sym === 'GEAR_MULT' && gearValGrid && gearValGrid[c]?.[r]) dm = gearValGrid[c][r];
         const rev = Boolean(revealDuelSet && revealDuelSet.has(key));
         const rSpot = runeSpots && runeSpots[c] ? (runeSpots[c][r] || 0) : 0;
-        html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, clsList.join(' '), dm, rev, rSpot);
+        const rLock = radarLocks && radarLocks[key] ? radarLocks[key] : 0;
+        const rPop = Boolean(newRadarSet && newRadarSet.has(key));
+        html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, clsList.join(' '), dm, rev, rSpot, rLock, rPop);
       }
       track.innerHTML = html;
     }
@@ -1707,9 +1749,9 @@
     let html = '';
     for (let i = 0; i < count; i++) {
       const left = ((i * 7.3 + (i % 3) * 4.1) % 94) + 3;
-      const top = (id === 'rome' || id === 'camelot') ? (68 + (i % 5) * 7) : id === 'norse' ? (6 + (i * 11) % 38) : id === 'greece' ? (12 + (i * 19) % 74) : (20 + (i * 23) % 72);
+      const top = (id === 'rome' || id === 'camelot' || id === 'industrial') ? (68 + (i % 5) * 7) : id === 'norse' ? (6 + (i * 11) % 38) : id === 'greece' ? (12 + (i * 19) % 74) : (20 + (i * 23) % 72);
       const size = 3 + (i % 3) * 1.4;
-      const dur = (id === 'greece' ? 3.4 : (id === 'rome' || id === 'camelot') ? 4.6 : id === 'norse' ? 5.2 : 6.2) + (i % 5) * 0.75;
+      const dur = (id === 'greece' ? 3.4 : (id === 'rome' || id === 'camelot' || id === 'industrial') ? 4.6 : (id === 'norse' || id === 'wwii') ? 5.2 : 6.2) + (i % 5) * 0.75;
       const delay = -((i * 0.85) % dur);
       const sway = (i % 2 === 0 ? 1 : -1) * (10 + (i % 4) * 6);
       html += `<span class="amb-mote amb-${id}" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;--dur:${dur.toFixed(2)}s;--delay:${delay.toFixed(2)}s;--sway:${sway}px;"></span>`;
@@ -2606,12 +2648,19 @@
     if (sym === 'MYSTERY') {
       return { name, tag: 'MYSTERY SHIELD', note: 'All Knight Mystery Shields flip together into the SAME high-value symbol — or an Excalibur Expanding Wild! Sticks as Golden Frames in Siege FS.' };
     }
+    if (sym === 'GEAR_MULT') {
+      return { name, tag: 'GEAR MULTIPLIER', note: 'Rolls a 2×–50× Brass Gear Multiplier! All Gears on screen sum together to multiply winning Pay-Anywhere tumbles — and add permanently to the Total Factory Multiplier in Steamworks FS!' };
+    }
     if (sym === cfg.gWildSym) {
       const note = id === 'rome'
         ? `Mastery Golden Gladiator Wild! Always clashes in a Duel for 4×–10× boosted multipliers and substitutes for all regular symbols.`
         : id === 'camelot'
           ? `Mastery Golden Excalibur! Expands to cover the ENTIRE reel with 2× boosted multipliers!`
-          : `Mastery 4th-Tier Golden Wild! Substitutes for all regular symbols with ${(h.wildMult * 2).toFixed(0)}× boosted Wild Multiplier.`;
+          : id === 'industrial'
+            ? `Mastery Golden Turbine Wild! Counts as 2 matching symbols on every Pay-Anywhere win!`
+            : id === 'wwii'
+              ? `Mastery Supreme Allied Wild! Substitutes for all regular symbols with ${(h.wildMult * 2).toFixed(0)}× Wild power & stacks with Radar Lock-On!`
+              : `Mastery 4th-Tier Golden Wild! Substitutes for all regular symbols with ${(h.wildMult * 2).toFixed(0)}× boosted Wild Multiplier.`;
       return { name, tag: 'GOLDEN WILD · MASTERY', note };
     }
     if (sym === cfg.wildSym) {
@@ -2623,11 +2672,15 @@
             ? `Valkyrie Rune Wild: Bridges adjacent orthogonal clusters on the 6×5 Valhalla board with ${h.wildMult}× Wild power!`
             : id === 'camelot'
               ? `Excalibur Expanding Wild (Reels 2–4): Expands full-reel with a 2×–5×+ Multiplier Beam! Grows +1× each landing in Siege FS!`
-              : `Substitutes for all regular symbols on Reels 2–4 with ${h.wildMult}× Wild Multiplier.`;
+              : id === 'industrial'
+                ? `Steam Piston Wild: Substitutes for every 5+ symbol group on the 6×5 Pay-Anywhere board to complete 8+/10+/12+ tumbles!`
+                : id === 'wwii'
+                  ? `Airborne Paratrooper Wild (Reels 2–4): Drops from C-47 transports with ${h.wildMult}× power and multiplies with Radar Lock-On crosshairs!`
+                  : `Substitutes for all regular symbols on Reels 2–4 with ${h.wildMult}× Wild Multiplier.`;
       return { name, tag: 'WILD SYMBOL', note };
     }
     if (sym === cfg.orbSym) {
-      const bonusName = id === 'greece' ? 'Poseidon Pearl Collector' : id === 'rome' ? 'Caesar Triumph Hold & Win' : id === 'norse' ? 'Valhalla Hoard Hold & Spin' : id === 'camelot' ? 'Dragon’s Hoard Hold & Spin' : 'Sun Vault Hold & Win';
+      const bonusName = id === 'greece' ? 'Poseidon Pearl Collector' : id === 'rome' ? 'Caesar Triumph Hold & Win' : id === 'norse' ? 'Valhalla Hoard Hold & Spin' : id === 'camelot' ? 'Dragon’s Hoard Hold & Spin' : id === 'industrial' ? 'Iron Foundry Hold & Spin' : id === 'wwii' ? 'Battleship Strike Hold & Spin' : 'Sun Vault Hold & Win';
       return { name, tag: 'HOLD & WIN ORB', note: `Carries instant cash prizes, Progressive Jackpots, or special Collector/Doubler/+1 Life Modifier Orbs. Land 6+ to trigger ${bonusName}!` };
     }
     if (cfg.isScatter(sym)) {
@@ -2649,6 +2702,12 @@
       if (sym === 'SIEGE') return { name, tag: 'FREE SPINS SCATTER', note: `3+ Siege Banners (or random Pop) trigger ${h.baseFsSpins} Siege of Camelot Free Spins with Sticky Mystery Frames & growing Excalibur Wild Reels!` };
       if (sym === 'JOUST') return { name, tag: 'TOURNAMENT SCATTER', note: 'Triggers the Grand Royal Jousting Tournament — charge through 3 Knight clashes with a 2×–5× Ring for Jackpots or Super Siege FS!' };
       if (sym === 'LAIR') return { name, tag: 'BOSS BONUS SCATTER', note: 'Triggers the Dragon’s Lair Boss Encounter — strike the Red Dragon for Boss Multipliers + a guaranteed Minor/Major/Grand Jackpot Chest!' };
+      if (sym === 'BOILER') return { name, tag: 'FREE SPINS SCATTER', note: `3+ Steamworks Boilers (or random Pop) trigger ${h.baseFsSpins} Grand Steamworks Free Spins where Brass Gear Multipliers add to a NEVER-resetting Factory Multiplier!` };
+      if (sym === 'RAIL') return { name, tag: 'RAIL RACE SCATTER', note: 'Triggers the Transcontinental Rail Race — 4 Steam Locomotives race across the brass track + 2×–5× Pressure Ring for Jackpots or Super Steamworks FS!' };
+      if (sym === 'SAFE') return { name, tag: 'VAULT HEIST SCATTER', note: 'Triggers the Tycoon Vault Heist — crack 3 brass vault dials for escalating Bullion payouts + a guaranteed Jackpot Chest!' };
+      if (sym === 'BLITZ_FS') return { name, tag: 'FREE SPINS SCATTER', note: `3+ Airborne Wings (or random Pop) trigger ${h.baseFsSpins} Airborne Assault Free Spins with persistent Radar Crosshairs upgrading 2×→4×→8×→16×!` };
+      if (sym === 'CONVOY') return { name, tag: 'CONVOY SCATTER', note: 'Triggers the Atlantic Convoy Escort — navigate 3 naval sonar waves + 2×–5× Command Ring for Fleet Jackpots or Super Airborne FS!' };
+      if (sym === 'CIPHER') return { name, tag: 'CODEBREAKER SCATTER', note: 'Triggers the Enigma Codebreaker — decrypt 3 Enigma Rotors for Ultra Intel payouts + a guaranteed Supreme Command Jackpot Chest!' };
       return { name, tag: 'BONUS SCATTER', note: 'Triggers a signature Era Bonus round when 3+ land or on a lucky Vessel Pop.' };
     }
     const idx = cfg.regSyms.indexOf(sym);
@@ -2661,7 +2720,11 @@
           ? `6×5 Cluster-Pays! Connect 5+ matching symbols orthogonally to shatter & charge Rune Multiplier Spots (2× → ${h.maxRuneSpot || 32}×)!`
           : id === 'camelot'
             ? 'Pays left-to-right across 1,024 Ways! Pair with Excalibur Expanding Wild Reels & Knight Mystery Shields!'
-            : 'Pays left-to-right across 243 Ways (scaled by your live Stake, Sanctum & Hot Streak).';
+            : id === 'industrial'
+              ? '6×5 Pay-Anywhere! Land 8+ matching symbols anywhere on screen to trigger Steam Tumbles & sum all Brass Gear Multipliers (2×–50×)!'
+              : id === 'wwii'
+                ? '5×4 Tactical 1,024 Ways! Boosted by Sweeping Radar Lock-On crosshairs (2×–16×) & Airborne Paratrooper Wild Drops!'
+                : 'Pays left-to-right across 243 Ways (scaled by your live Stake, Sanctum & Hot Streak).';
     return { name, tag, note };
   }
 
@@ -2675,6 +2738,7 @@
     const spec = getSymbolPopoverMeta(sym);
     const pays = cfg.paytable ? cfg.paytable[sym] : null;
     const isNorse = eraId() === 'norse';
+    const isInd = eraId() === 'industrial';
 
     let rowsHtml = '';
     if (pays) {
@@ -2682,11 +2746,13 @@
       rowsHtml = `<div class="sym-pop-rows">${counts.map((cnt) => {
         const boost = isNorse
           ? (cnt >= 10 ? h.fiveKindBoost : cnt >= 7 ? h.fourKindBoost : h.lowKindBoost)
-          : (cnt >= 5 ? h.fiveKindBoost : cnt === 4 ? h.fourKindBoost : h.lowKindBoost);
-        const denom = isNorse ? M.BASE_COST : BASE_STAKE;
+          : isInd
+            ? (cnt >= 12 ? h.fiveKindBoost : cnt >= 10 ? h.fourKindBoost : h.lowKindBoost)
+            : (cnt >= 5 ? h.fiveKindBoost : cnt === 4 ? h.fourKindBoost : h.lowKindBoost);
+        const denom = (isNorse || isInd) ? M.BASE_COST : BASE_STAKE;
         const mult = (pays[cnt] / denom) * h.payMult * boost;
         const amt = mult * stake;
-        const lbl = isNorse ? `${cnt}+ cluster` : `${cnt}× of a kind`;
+        const lbl = isNorse ? `${cnt}+ cluster` : isInd ? `${cnt}+ anywhere` : `${cnt}× of a kind`;
         return `<div class="sym-pop-row"><span>${lbl}</span><strong>${fmtNum(amt)} ${meta.currencyShort} (${mult.toFixed(2)}×)</strong></div>`;
       }).join('')}</div>`;
     }
@@ -5360,7 +5426,1026 @@
   }
 
   /* =========================================================================
-     10. UNIFIED 3-ERA SPIN ENGINE, GOLDEN RELIC EVENT & PASSIVE TRIBUTE TICK
+     9F. INDUSTRIAL AGE TRIGGERS & BONUSES: IRON FOUNDRY, STEAMWORKS FS, RAIL RACE, VAULT HEIST
+     ========================================================================= */
+  async function playIndustrialCabinetFx(kind) {
+    if (document.hidden || !dom.cabinetEventFx) return;
+    ensureMobilePlayForBonus();
+    const durMs = scaleBonusMs(state.fastBonusOn ? 460 : (rootState.lowFx ? 440 : 980), 300);
+    const durSec = (durMs / 1000).toFixed(2);
+    dom.cabinetEventFx.style.setProperty('--fx-dur', `${durSec}s`);
+    let inner = '';
+    if (kind === 'foundry') {
+      let embers = '';
+      for (let i = 0; i < (rootState.lowFx ? 8 : 18); i++) {
+        const l = 6 + ((i * 19) % 88), sz = 5 + (i % 4) * 2.5, d = (i * 0.03).toFixed(2);
+        embers += `<div class="rome-ember" style="left:${l}%;width:${sz}px;height:${sz}px;--e-delay:${d}s;--e-drift:${(i % 2 === 0 ? 1 : -1) * 18}px;"></div>`;
+      }
+      inner = `<div class="ind-foundry-backdrop"></div>${embers}`;
+      sfx.dragonRoar();
+    } else if (kind === 'steamworks') {
+      let puffs = '';
+      for (let i = 0; i < (rootState.lowFx ? 6 : 12); i++) {
+        const l = 8 + ((i * 17) % 84), sz = 36 + (i % 4) * 18, d = (i * 0.04).toFixed(2);
+        puffs += `<div class="steam-puff" style="left:${l}%;width:${sz}px;height:${sz}px;--s-delay:${d}s;"></div>`;
+      }
+      inner = `<div class="ind-steam-backdrop"></div>${puffs}`;
+      sfx.vesselPop();
+    } else if (kind === 'rail') {
+      let streaks = '';
+      for (let i = 0; i < 10; i++) {
+        const t = 12 + i * 8, w = 28 + (i % 3) * 14, d = (i * 0.04).toFixed(2);
+        streaks += `<div class="speed-streak" style="top:${t}%;width:${w}%;--s-delay:${d}s;"></div>`;
+      }
+      inner = `<div class="chariot-backdrop"></div>${streaks}`;
+      sfx.win(1, 3);
+    } else {
+      inner = `<div class="ind-foundry-backdrop"></div><div class="bifrost-ring" style="--ring-d:0.06s;"></div><div class="bifrost-ring" style="--ring-d:0.18s;"></div>`;
+      sfx.vesselPop();
+    }
+    dom.cabinetEventFx.innerHTML = inner;
+    dom.cabinetEventFx.classList.add('fx-active');
+    triggerCabinetShake();
+    await sleep(durMs);
+    dom.cabinetEventFx.classList.remove('fx-active');
+    dom.cabinetEventFx.innerHTML = '';
+  }
+
+  async function runIronFoundryBonus(initCoords, stake) {
+    const h = eraHelpers();
+    const jp = E.IND_JACKPOTS;
+    const totalCells = 30; // 6×5 Iron Foundry!
+
+    await playIndustrialCabinetFx('foundry');
+
+    if (state.fastBonusOn) {
+      const res = E.simIronFoundryFast(initCoords.length, h, stake, state.progMults);
+      for (const tier of res.hitTiers) state.progMults[tier] = 0;
+      state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+      if (res.hitGrand) state.stats.grands++;
+      advanceBounty('vaults', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', res.hitGrand ? 'Iron Foundry 30/30 GRAND' : 'Iron Foundry Hold & Spin', res.total);
+      awardCredits(res.total, { popup: true, popupText: `IRON FOUNDRY +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Iron Foundry won +${fmtNum(res.total)} Bn!`);
+      checkAutoSmartStop('onBonus', `Iron Foundry completed (+${fmtNum(res.total)} Bn)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const locked = {};
+    const hitTiers = new Set();
+    for (const pt of initCoords) {
+      const p = E.drawEraOrbPrize('industrial', hasMastery());
+      if (p.tier) hitTiers.add(p.tier);
+      locked[`${pt.col},${pt.row}`] = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'BULLION', mod: null };
+    }
+
+    const livesState = { maxLives: h.holdStartLives };
+    let lives = livesState.maxLives;
+    const hitPermille = getEffectiveHoldHitPermille(h);
+    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+    const foundryPermille = 150 + (state.upg.vaultMastery || 0) * 25;
+    const bulSvg = E.getEraSymbolSVG('industrial', 'BULLION');
+    const crucSvg = E.getEraSymbolSVG('industrial', 'FACTORY');
+    const pistSvg = E.getEraSymbolSVG('industrial', 'W_I');
+
+    await showCabinetOverlay({
+      kicker: '6+ GOLD BULLION LANDED', title: 'IRON FOUNDRY HOLD & SPIN',
+      amount: `${Object.keys(locked).length} / 30 LOCKED`,
+      sub: `${livesState.maxLives} Respins — Molten Crucibles pour ×1.65 liquid gold onto neighbors & Steam Pistons boost entire rows ×1.55! Fill 30/30 for GRAND!`,
+      btnText: 'FIRE THE FOUNDRY', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    dom.modeBadge.textContent = 'IRON FOUNDRY';
+    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Molten Crucibles & Steam Pistons active!`;
+    dom.modeRight.textContent = `${Object.keys(locked).length} / 30 BARS`;
+    dom.vaultOverlay.classList.add('active');
+
+    const renderBoard = (justLocked = null, boostedSet = null) => {
+      let html = '';
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 6; c++) {
+          const k = `${c},${r}`, item = locked[k];
+          if (item) {
+            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
+            const bf = boostedSet && boostedSet.has(k) ? ' foundry-boosted' : '';
+            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'CRUCIBLE' ? crucSvg : item.role === 'PISTON' ? pistSvg : bulSvg);
+            const pfx = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : (item.role === 'CRUCIBLE' ? 'POUR ' : item.role === 'PISTON' ? 'SLAM ' : '');
+            html += `<div class="vault-cell locked${modCls}${jl}${bf}" data-vcell="${k}">${art}<span class="orb-label-badge${tc}">${pfx}${item.tier || fmtNum(item.val, 0)}</span></div>`;
+          } else {
+            html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
+          }
+        }
+      }
+      dom.vaultOverlay.innerHTML = html;
+    };
+
+    renderBoard();
+    await sleep(300);
+    const cellH = getCellHeight();
+
+    while (lives > 0 && Object.keys(locked).length < totalCells) {
+      const cntNow = Object.keys(locked).length;
+      const isSusp = lives === 1 || cntNow >= 27;
+      dom.modeInfo.textContent = isSusp
+        ? `FINAL STEAM! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to IRONWORKS GRAND!`
+        : `Respins: ${lives}/${livesState.maxLives} · Spinning for Bullion, Crucibles & Steam Pistons...`;
+
+      const cellTasks = [];
+      const newlyLocked = new Set();
+      const boostedSet = new Set();
+      let specialMsg = null;
+
+      for (let c = 0; c < 6; c++) {
+        for (let r = 0; r < 5; r++) {
+          const k = `${c},${r}`;
+          if (locked[k]) continue;
+          const cellEl = dom.vaultOverlay.querySelector(`[data-vcell="${k}"]`);
+          if (!cellEl) continue;
+
+          const didHit = csprngInt(1000) < hitPermille;
+          let item = null;
+          if (didHit) {
+            const roll = csprngInt(1000);
+            if (roll < modPermille) {
+              const mo = drawModifierOrb(livesState.maxLives < 5);
+              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
+              item = { ...applied.item, role: mo.mod };
+              for (const bk of applied.boostedKeys) boostedSet.add(bk);
+              specialMsg = `${applied.toastTitle} — ${applied.toastMsg}`;
+            } else if (roll < modPermille + foundryPermille) {
+              if (csprngInt(2) === 0) {
+                // Molten Crucible pours liquid gold onto up to 4 neighboring/nearest locked cells (×1.65)!
+                const neighbors = Object.keys(locked).filter((ek) => {
+                  const [ec, er] = ek.split(',').map(Number);
+                  return Math.abs(ec - c) <= 1 && Math.abs(er - r) <= 1;
+                });
+                const pool = neighbors.length ? neighbors : Object.keys(locked);
+                const picks = pool.slice(0, 4);
+                for (const pk of picks) { locked[pk].val *= 1.65; boostedSet.add(pk); }
+                specialMsg = `MOLTEN CRUCIBLE poured liquid gold onto ${picks.length} bars (×1.65)!`;
+                item = { val: stake * h.orbCrownMult * 5, tier: null, role: 'CRUCIBLE', mod: null };
+              } else {
+                // Steam Piston slams across its row (boosting every locked bar in that row ×1.55)!
+                const rowKeys = Object.keys(locked).filter((ek) => Number(ek.split(',')[1]) === r);
+                const pool = rowKeys.length ? rowKeys : Object.keys(locked).slice(0, 4);
+                for (const pk of pool) { locked[pk].val *= 1.55; boostedSet.add(pk); }
+                specialMsg = `STEAM PISTON slammed Row ${r + 1} (${pool.length} bars ×1.55)!`;
+                item = { val: stake * h.orbCrownMult * 4.5, tier: null, role: 'PISTON', mod: null };
+              }
+            } else {
+              const p = E.drawEraOrbPrize('industrial', hasMastery());
+              if (p.tier) hitTiers.add(p.tier);
+              item = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'BULLION', mod: null };
+            }
+            locked[k] = item;
+            newlyLocked.add(k);
+          }
+
+          const fillerCnt = (isSusp ? 8 : 4) + c;
+          let trackHtml = '';
+          if (didHit) {
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'CRUCIBLE' ? crucSvg : item.role === 'PISTON' ? pistSvg : bulSvg);
+            trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
+          } else {
+            trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
+          }
+          for (let f = 0; f < fillerCnt; f++) {
+            trackHtml += `<div class="vault-mini-item blur-orb">${f % 2 === 0 ? bulSvg : '<div class="vault-blank-glyph"></div>'}</div>`;
+          }
+          cellEl.classList.toggle('vault-suspense', isSusp);
+          cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
+          const trackEl = cellEl.firstElementChild;
+          const startY = -fillerCnt * cellH;
+          trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
+          const durMs = ((isSusp ? 680 : 420) + c * 75 + r * 24) / (getMotorMult() * getBonusSpeed());
+          cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
+        }
+      }
+
+      await animateVaultTasks(cellTasks, isSusp);
+      if (newlyLocked.size > 0) {
+        lives = livesState.maxLives;
+        sfx.win(specialMsg ? 1 : 0, newlyLocked.size + 1);
+        triggerCabinetShake();
+        if (specialMsg) dom.modeInfo.textContent = specialMsg;
+      } else {
+        lives--;
+        if (isSusp) sfx.nearMissSigh();
+        else sfx.reelStop(2, false);
+      }
+      renderBoard(newlyLocked, boostedSet);
+      dom.modeRight.textContent = `${Object.keys(locked).length} / 30 BARS`;
+      await sleep(Math.round(330 / (getMotorMult() * getBonusSpeed())));
+    }
+
+    let total = Object.values(locked).reduce((a, x) => a + x.val, 0);
+    const lockedCnt = Object.keys(locked).length;
+    const hitGrand = lockedCnt >= totalCells;
+    if (hitGrand) {
+      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      hitTiers.add('GRAND');
+      showToast('30/30 IRONWORKS GRAND JACKPOT!', `1.5× Full Board + GRAND! Won +${fmtNum(total)} Bn!`);
+    } else if (lockedCnt >= Math.ceil(totalCells * 0.75)) {
+      total *= 1.35;
+    }
+    for (const tier of hitTiers) state.progMults[tier] = 0;
+    state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+    if (hitGrand) state.stats.grands++;
+    advanceBounty('vaults', 1);
+
+    const hit = recordPrestigeTierWin(total, { skipHistory: true });
+    recordBigHit('bonus', hitGrand ? 'Iron Foundry 30/30 GRAND' : 'Iron Foundry Hold & Spin', total);
+    awardCredits(total, { popup: true, popupText: `IRON FOUNDRY +${fmtNum(total)}!`, popupCls: 'big' });
+    animateWinCountUp(total, 680);
+    sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : 38);
+
+    await showCabinetOverlay({
+      kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'IRON FOUNDRY COMPLETE',
+      title: `${lockedCnt} GOLD BULLION FORGED`,
+      amount: `+${fmtNum(total)} Bn`, sub: 'Molten Gold Bullion added to your Grand Ironworks!',
+      btnText: 'COLLECT', autoMs: 2400, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+    });
+    dom.vaultOverlay.classList.remove('active');
+    checkAutoSmartStop('onBonus', `Iron Foundry completed (+${fmtNum(total)} Bn)!`);
+    updateHud();
+    return total;
+  }
+
+  async function runSteamworksFreeSpins(stake, bonusSpins = 0, startMult = 3, title = 'GRAND STEAMWORKS FREE SPINS') {
+    const h = eraHelpers();
+    await playIndustrialCabinetFx('steamworks');
+
+    if (state.fastBonusOn) {
+      const res = E.simSteamworksFsFast(LIVE_FS_STRIPS, h, stake, state.progMults, bonusSpins, startMult);
+      state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+      advanceBounty('freeSpins', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', `${title} (${res.endFactoryMult}× Factory)`, res.total);
+      awardCredits(res.total, { popup: true, popupText: `STEAMWORKS FS +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Steamworks FS won +${fmtNum(res.total)} Bn!`);
+      checkAutoSmartStop('onBonus', `Steamworks FS completed (+${fmtNum(res.total)} Bn)!`);
+      updateHud();
+      return res.total;
+    }
+
+    let spinsLeft = h.baseFsSpins + bonusSpins;
+    let factoryMult = Math.max(3, startMult);
+    let totalBonusWin = 0;
+    runtime.activeFeatureMask = BIT_B;
+    updateVesselsUI();
+
+    await showCabinetOverlay({
+      kicker: 'STEAMWORKS BOILER IGNITED!', title,
+      amount: `${spinsLeft} FREE SPINS`,
+      sub: 'Every Brass Gear Multiplier (2×–50×) on a winning tumble adds PERMANENTLY to your NEVER-resetting Total Factory Multiplier!',
+      btnText: 'START STEAMWORKS', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    dom.modeBadge.className = 'mode-pill fs-pill';
+    dom.modeBadge.textContent = 'STEAMWORKS FS';
+    showCascadeMultPill(factoryMult, 'FACTORY');
+
+    let guard = 0;
+    while (spinsLeft > 0 && guard < 120) {
+      spinsLeft--; guard++;
+      dom.modeInfo.textContent = `Spin ${guard} · ${spinsLeft} left · Total Factory Mult: ${factoryMult}× · Bonus: ${fmtNum(totalBonusWin)} Bn`;
+      dom.modeRight.textContent = `FACTORY ${factoryMult}×`;
+
+      const stops = sampleStops(LIVE_FS_STRIPS);
+      const res = E.resolveIndustrialTumbles(LIVE_FS_STRIPS, stops, h, factoryMult, stake, true, h.bonusPayMult * 7.8);
+      const initGrid = res.steps.length ? res.steps[0].grid : res.finalGrid;
+      const initGears = res.steps.length ? res.steps[0].gearValGrid : res.finalGearValGrid;
+      const liveOrbs = {};
+      if (hasP1()) {
+        for (let c = 0; c < 6; c++) for (let r = 0; r < 5; r++) if (initGrid[c][r] === 'BULLION') liveOrbs[`${c},${r}`] = E.drawEraOrbPrize('industrial', hasMastery());
+      }
+      await animateReelsToTarget(LIVE_FS_STRIPS, stops, initGrid, liveOrbs, h.wildMult, stake);
+      renderStaticGrid(initGrid, liveOrbs, h.wildMult, stake, { gearValGrid: initGears });
+
+      for (let si = 0; si < res.steps.length; si++) {
+        await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, factoryMult);
+      }
+
+      if (res.rawSpinWin > 0 && res.spinGearSum > 0) {
+        const litSet = new Set(res.gearCoords.map((pt) => `${pt.col},${pt.row}`));
+        renderStaticGrid(res.finalGrid, liveOrbs, h.wildMult, stake, { gearValGrid: res.finalGearValGrid, gearLitSet: litSet });
+        factoryMult = res.endPersistMult;
+        showCascadeMultPill(factoryMult, 'FACTORY');
+        sfx.win(1, Math.min(8, Math.floor(factoryMult / 4) + 2));
+        spawnGridWinPopup(res.gearCoords, `+${res.spinGearSum}× → FACTORY ${factoryMult}×!`);
+        await sleep(scaleBonusMs(420, 180));
+      } else {
+        factoryMult = res.endPersistMult;
+      }
+
+      runtime.currentGrid = res.finalGrid.map((col) => [...col]);
+      if (res.totalWin > 0) {
+        totalBonusWin += res.totalWin;
+        awardCredits(res.totalWin, { popup: res.totalWin >= stake * 15, popupCls: 'big' });
+        dom.winTickerMsg.textContent = `STEAMWORKS SPIN ${guard}: +${fmtNum(res.totalWin)} Bn (${res.cascadeCount} tumble${res.cascadeCount > 1 ? 's' : ''} × ${res.appliedGearMult}× Factory)!`;
+        await animateWinCountUp(res.totalWin, 360);
+      }
+      if (res.boilerCoords.length >= 3) {
+        spinsLeft += 4;
+        sfx.vesselPop();
+        showToast('STEAMWORKS RETRIGGER!', '+4 Extra Grand Steamworks Free Spins!');
+      }
+      if (hasP1() && res.bullionCoords.length >= 6) {
+        totalBonusWin += await runIronFoundryBonus(res.bullionCoords, stake);
+        dom.modeBadge.className = 'mode-pill fs-pill';
+        dom.modeBadge.textContent = 'STEAMWORKS FS';
+      }
+      await sleep(Math.round(240 / getBonusSpeed()));
+    }
+
+    runtime.activeFeatureMask = 0;
+    hideCascadeMultPill();
+    updateVesselsUI();
+    resetBaseModeHeader();
+    state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+    advanceBounty('freeSpins', 1);
+    const hit = recordPrestigeTierWin(totalBonusWin, { skipHistory: true });
+    recordBigHit('bonus', `${title} (${factoryMult}× Factory)`, totalBonusWin);
+    sfx.win(2, 4); spawnCoinShower(42);
+    await showCabinetOverlay({
+      kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'STEAMWORKS FREE SPINS COMPLETE',
+      title: `FINAL FACTORY MULT: ${factoryMult}×`,
+      amount: `+${fmtNum(totalBonusWin)} Bn`, sub: `Total Bullion forged across ${guard} Steamworks Spins!`,
+      btnText: 'COLLECT', autoMs: 2400, tierCls: hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+    });
+    checkAutoSmartStop('onBonus', `Steamworks FS completed (+${fmtNum(totalBonusWin)} Bn)!`);
+    updateHud();
+    return totalBonusWin;
+  }
+
+  async function runRailRaceBonus(stake) {
+    const h = eraHelpers();
+    const jp = E.IND_JACKPOTS;
+    await playIndustrialCabinetFx('rail');
+
+    if (state.fastBonusOn) {
+      const res = E.simRailRaceFast(LIVE_FS_STRIPS, h, stake, state.progMults);
+      if (res.winnerTier !== 'SUPER_FS') state.progMults[res.winnerTier] = 0;
+      state.runFeats.railRaces = (state.runFeats.railRaces || 0) + 1;
+      advanceBounty('railRaces', 1);
+      recordBigHit('bonus', `Rail Race · ${res.winnerTier} (${res.ringMult}×)`, res.total);
+      awardCredits(res.total, { popup: true, popupText: `RAIL RACE +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      sfx.win(2, 3);
+      checkAutoSmartStop('onBonus', `Rail Race completed (+${fmtNum(res.total)} Bn)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const ringMult = E.rollBonusRingMult();
+    const tiers = [
+      { key: 'MINI',  name: 'Copper Local (MINI)',          color: '#78e8ff' },
+      { key: 'MINOR', name: 'Ironhorse Express (MINOR)',    color: '#69f2b5' },
+      { key: 'MAJOR', name: 'Orient Brass Flyer (MAJOR)',   color: '#ff9666' },
+      { key: 'GRAND', name: 'Transcontinental (GRAND)',     color: '#ffe484' },
+    ];
+    const weights = [28, 32, 28, 12];
+    const pos = [0, 0, 0, 0];
+    let winner = 0, laps = 0;
+
+    dom.ovKicker.textContent = 'TRANSCONTINENTAL EXPRESS!';
+    dom.ovTitle.textContent = 'STEAM LOCOMOTIVE RAIL RACE';
+    dom.ovAmount.textContent = `PRESSURE RING: ${ringMult}×`;
+    dom.ovSub.textContent = 'First Steam Locomotive to Station 6 wins its Progressive Jackpot (or Super Steamworks FS)!';
+    dom.ovCustomArea.innerHTML = `<div class="ring-mult-pill locked">BRASS PRESSURE RING: ${ringMult}× ACTIVE</div>
+      <div class="chariot-tracks">${tiers.map((t, idx) => `
+        <div class="chariot-lane">
+          <div class="chariot-lane-head"><span style="color:${t.color};font-weight:800;">🚂 ${t.name}</span><span id="railPos${idx}">0 / 6</span></div>
+          <div class="chariot-bar"><div id="railFill${idx}" class="chariot-fill" style="background:${t.color};"></div></div>
+        </div>`).join('')}</div>`;
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
+
+    while (laps < 42) {
+      laps++;
+      const roll = csprngInt(100);
+      let acc = 0, pick = 0;
+      for (let i = 0; i < 4; i++) { acc += weights[i]; if (roll < acc) { pick = i; break; } }
+      pos[pick]++;
+      const pEl = $(`railPos${pick}`), fEl = $(`railFill${pick}`);
+      if (pEl) pEl.textContent = `${pos[pick]} / 6`;
+      if (fEl) fEl.style.width = `${Math.round((pos[pick] / 6) * 100)}%`;
+      sfx.reelStop(pick, pos[pick] >= 5);
+      await sleep(scaleBonusMs(210, 85));
+      if (pos[pick] >= 6) { winner = pick; break; }
+    }
+
+    const winTier = tiers[winner].key;
+    const ps = h.payShare || 1;
+    const lapBonus = laps * 4.5 * h.bonusPayMult * ps * ringMult * stake;
+    const triggerSuper = (winTier === 'MAJOR' || winTier === 'GRAND') && csprngInt(100) < 25;
+
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+
+    state.runFeats.railRaces = (state.runFeats.railRaces || 0) + 1;
+    advanceBounty('railRaces', 1);
+
+    if (triggerSuper) {
+      awardCredits(lapBonus, { popup: true });
+      const fsWon = await runSteamworksFreeSpins(stake, ringMult, 3, 'SUPER STEAMWORKS FREE SPINS (3× START)');
+      const tot = lapBonus + fsWon;
+      recordBigHit('bonus', `Rail Race → Super Steamworks FS`, tot);
+      checkAutoSmartStop('onBonus', `Rail Race + Super FS completed (+${fmtNum(tot)} Bn)!`);
+      return tot;
+    }
+
+    const jpWin = (jp[winTier].seed + (state.progMults[winTier] || 0)) * h.jackpotMult * (winTier === 'GRAND' ? 1 : ringMult * 0.72) * stake;
+    state.progMults[winTier] = 0;
+    const total = lapBonus + jpWin;
+    awardCredits(total, { popup: true, popupText: `RAIL ${winTier} +${fmtNum(total)}!`, popupCls: 'big' });
+    recordBigHit('bonus', `Rail Race · ${winTier} (${ringMult}×)`, total);
+    animateWinCountUp(total, 640);
+    sfx.win(2, 4); spawnCoinShower(42);
+    await showCabinetOverlay({
+      kicker: `STATION 6 WINNER · ${ringMult}× PRESSURE RING`, title: `${tiers[winner].name.toUpperCase()} WINS!`,
+      amount: `+${fmtNum(total)} Bn`, sub: `Jackpot + ${laps} Steam Station bonuses added to your treasury!`,
+      btnText: 'COLLECT', autoMs: 2200, tierCls: winTier === 'GRAND' ? 'tier-jackpot' : 'tier-mega',
+    });
+    checkAutoSmartStop('onBonus', `Rail Race completed (+${fmtNum(total)} Bn)!`);
+    updateHud();
+    return total;
+  }
+
+  async function runVaultHeistBonus(stake) {
+    const h = eraHelpers();
+    const jp = E.IND_JACKPOTS;
+    await playIndustrialCabinetFx('vault');
+
+    if (state.fastBonusOn) {
+      const res = E.simVaultHeistFast(h, stake, state.progMults);
+      state.progMults[res.chestTier] = 0;
+      state.runFeats.vaultHeists = (state.runFeats.vaultHeists || 0) + 1;
+      recordBigHit('bonus', `Tycoon Vault + ${res.chestTier}`, res.total);
+      awardCredits(res.total, { popup: true, popupText: `VAULT HEIST +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      sfx.win(2, 3);
+      checkAutoSmartStop('onBonus', `Tycoon Vault Heist completed (+${fmtNum(res.total)} Bn)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const ps = h.payShare || 1;
+    let total = 0;
+    let wonTier = 'MINOR';
+
+    await new Promise((resolve) => {
+      let dial = 0;
+      const renderDial = () => {
+        dom.ovKicker.textContent = `TYCOON VAULT HEIST · DIAL ${dial + 1} / 3`;
+        dom.ovTitle.textContent = 'CRACK THE BRASS VAULT!';
+        dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Bn` : 'PICK A COMBINATION';
+        dom.ovSub.textContent = 'Crack 3 Brass Vault Tumblers for Gold Bullion payouts + unlock the guaranteed Tycoon Jackpot Safe!';
+        dom.ovCustomArea.innerHTML = `<div class="pick-seal-grid">${['DIAL A · BRASS', 'DIAL B · COPPER', 'DIAL C · IRON'].map((lbl, i) =>
+          `<button class="seal-btn" data-vault-dial="${i}" type="button"><strong>${lbl}</strong><span>Crack Tumbler</span></button>`
+        ).join('')}</div>`;
+        dom.ovBtn.style.display = 'none';
+        dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
+        dom.ovCustomArea.querySelectorAll('[data-vault-dial]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            sfx.shieldFlip();
+            const m = 22 + csprngInt(42);
+            total += m * h.bonusPayMult * ps * stake;
+            dial++;
+            if (dial < 3) {
+              renderDial();
+            } else {
+              const r = csprngInt(100);
+              wonTier = r < 28 ? 'MINI' : r < 72 ? 'MINOR' : r < 96 ? 'MAJOR' : 'GRAND';
+              const jpWin = (jp[wonTier].seed + (state.progMults[wonTier] || 0)) * h.jackpotMult * stake;
+              state.progMults[wonTier] = 0;
+              total += jpWin;
+              sfx.win(2, 4); spawnCoinShower(46);
+              dom.ovKicker.textContent = 'VAULT DOOR BLOWN OPEN!';
+              dom.ovTitle.textContent = `${wonTier} TYCOON JACKPOT SAFE!`;
+              dom.ovAmount.textContent = `+${fmtNum(total)} Bn`;
+              dom.ovCustomArea.innerHTML = '';
+              await sleep(scaleBonusMs(1350, 550));
+              resolve();
+            }
+          });
+        });
+      };
+      renderDial();
+    });
+
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+
+    state.runFeats.vaultHeists = (state.runFeats.vaultHeists || 0) + 1;
+    awardCredits(total, { popup: true, popupText: `VAULT ${wonTier} +${fmtNum(total)}!`, popupCls: 'big' });
+    recordBigHit('bonus', `Tycoon Vault + ${wonTier}`, total);
+    animateWinCountUp(total, 650);
+    await maybeCelebrateTieredWin(total);
+    checkAutoSmartStop('onBonus', `Tycoon Vault Heist completed (+${fmtNum(total)} Bn)!`);
+    updateHud();
+    return total;
+  }
+
+  /* =========================================================================
+     9G. WORLD WAR II TRIGGERS & BONUSES: BATTLESHIP STRIKE, AIRBORNE FS, CONVOY, ENIGMA
+     ========================================================================= */
+  async function playWwiiCabinetFx(kind) {
+    if (document.hidden || !dom.cabinetEventFx) return;
+    ensureMobilePlayForBonus();
+    const durMs = scaleBonusMs(state.fastBonusOn ? 460 : (rootState.lowFx ? 440 : 980), 300);
+    const durSec = (durMs / 1000).toFixed(2);
+    dom.cabinetEventFx.style.setProperty('--fx-dur', `${durSec}s`);
+    let inner = '';
+    if (kind === 'battleship') {
+      inner = `<div class="wwii-salvo-backdrop"></div><div class="bifrost-ring" style="--ring-d:0.05s;"></div><div class="bifrost-ring" style="--ring-d:0.18s;"></div>`;
+      sfx.dragonRoar();
+    } else if (kind === 'airborne' || kind === 'convoy') {
+      inner = `<div class="wwii-radar-backdrop"></div><div class="wwii-radar-sweep"></div>`;
+      sfx.vesselPop();
+    } else {
+      inner = `<div class="wwii-radar-backdrop"></div><div class="wwii-radar-sweep"></div><div class="bifrost-ring" style="--ring-d:0.12s;"></div>`;
+      sfx.win(1, 3);
+    }
+    dom.cabinetEventFx.innerHTML = inner;
+    dom.cabinetEventFx.classList.add('fx-active');
+    triggerCabinetShake();
+    await sleep(durMs);
+    dom.cabinetEventFx.classList.remove('fx-active');
+    dom.cabinetEventFx.innerHTML = '';
+  }
+
+  async function runBattleshipStrikeBonus(initCoords, stake) {
+    const h = eraHelpers();
+    const jp = E.WWII_JACKPOTS;
+    const totalCells = 20;
+
+    await playWwiiCabinetFx('battleship');
+
+    if (state.fastBonusOn) {
+      const res = E.simBattleshipStrikeFast(initCoords.length, h, stake, state.progMults);
+      for (const tier of res.hitTiers) state.progMults[tier] = 0;
+      state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+      if (res.hitGrand) state.stats.grands++;
+      advanceBounty('vaults', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', res.hitGrand ? 'Battleship 20/20 GRAND' : 'Battleship Strike Hold & Spin', res.total);
+      awardCredits(res.total, { popup: true, popupText: `BATTLESHIP +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Battleship Strike won +${fmtNum(res.total)} Wb!`);
+      checkAutoSmartStop('onBonus', `Battleship Strike completed (+${fmtNum(res.total)} Wb)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const locked = {};
+    const hitTiers = new Set();
+    for (const pt of initCoords) {
+      const p = E.drawEraOrbPrize('wwii', hasMastery());
+      if (p.tier) hitTiers.add(p.tier);
+      locked[`${pt.col},${pt.row}`] = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'BOND', mod: null };
+    }
+
+    const livesState = { maxLives: h.holdStartLives };
+    let lives = livesState.maxLives;
+    const hitPermille = getEffectiveHoldHitPermille(h);
+    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+    const salvoPermille = 160 + (state.upg.vaultMastery || 0) * 30;
+    const bondSvg = E.getEraSymbolSVG('wwii', 'BOND');
+    const shipSvg = E.getEraSymbolSVG('wwii', 'BATTLESHIP');
+
+    await showCabinetOverlay({
+      kicker: '6+ GOLD WAR BONDS LANDED', title: 'BATTLESHIP STRIKE HOLD & SPIN',
+      amount: `${Object.keys(locked).length} / 20 LOCKED`,
+      sub: `${livesState.maxLives} Respins — Naval Artillery Salvos bombard up to 4 locked War Bonds ×1.75! Fill 20/20 for VICTORY GRAND!`,
+      btnText: 'FIRE BROADSIDES', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    dom.modeBadge.textContent = 'BATTLESHIP H&S';
+    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Artillery Salvos & Modifier Orbs active!`;
+    dom.modeRight.textContent = `${Object.keys(locked).length} / 20 BONDS`;
+    dom.vaultOverlay.classList.add('active');
+
+    const renderBoard = (justLocked = null, boostedSet = null) => {
+      let html = '';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 5; c++) {
+          const k = `${c},${r}`, item = locked[k];
+          if (item) {
+            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
+            const bf = boostedSet && boostedSet.has(k) ? ' salvo-struck' : '';
+            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'SALVO' ? shipSvg : bondSvg);
+            const pfx = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : (item.role === 'SALVO' ? 'SALVO ' : '');
+            html += `<div class="vault-cell locked${modCls}${jl}${bf}" data-vcell="${k}">${art}<span class="orb-label-badge${tc}">${pfx}${item.tier || fmtNum(item.val, 0)}</span></div>`;
+          } else {
+            html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
+          }
+        }
+      }
+      dom.vaultOverlay.innerHTML = html;
+    };
+
+    renderBoard();
+    await sleep(300);
+    const cellH = getCellHeight();
+
+    while (lives > 0 && Object.keys(locked).length < totalCells) {
+      const cntNow = Object.keys(locked).length;
+      const isSusp = lives === 1 || cntNow >= 18;
+      dom.modeInfo.textContent = isSusp
+        ? `FINAL SALVO! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to VICTORY GRAND!`
+        : `Respins: ${lives}/${livesState.maxLives} · Gold War Bonds, Artillery Salvos & Modifiers...`;
+
+      const cellTasks = [];
+      const newlyLocked = new Set();
+      const boostedSet = new Set();
+      let salvoMsg = null;
+
+      for (let c = 0; c < 5; c++) {
+        for (let r = 0; r < 4; r++) {
+          const k = `${c},${r}`;
+          if (locked[k]) continue;
+          const cellEl = dom.vaultOverlay.querySelector(`[data-vcell="${k}"]`);
+          if (!cellEl) continue;
+
+          const didHit = csprngInt(1000) < hitPermille;
+          let item = null;
+          if (didHit) {
+            const roll = csprngInt(1000);
+            if (roll < modPermille) {
+              const mo = drawModifierOrb(livesState.maxLives < 5);
+              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
+              item = { ...applied.item, role: mo.mod };
+              for (const bk of applied.boostedKeys) boostedSet.add(bk);
+              salvoMsg = `${applied.toastTitle} — ${applied.toastMsg}`;
+            } else if (roll < modPermille + salvoPermille) {
+              const stdKeys = Object.keys(locked);
+              const hitCnt = Math.min(stdKeys.length, 3 + csprngInt(2));
+              for (let s = 0; s < hitCnt; s++) {
+                const pk = stdKeys[csprngInt(stdKeys.length)];
+                locked[pk].val *= 1.75;
+                boostedSet.add(pk);
+              }
+              salvoMsg = `ARTILLERY SALVO! ${hitCnt} locked War Bonds struck ×1.75!`;
+              item = { val: stake * h.orbCrownMult * 5, tier: null, role: 'SALVO', mod: null };
+            } else {
+              const p = E.drawEraOrbPrize('wwii', hasMastery());
+              if (p.tier) hitTiers.add(p.tier);
+              item = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'BOND', mod: null };
+            }
+            locked[k] = item;
+            newlyLocked.add(k);
+          }
+
+          const fillerCnt = (isSusp ? 9 : 5) + c * 2;
+          let trackHtml = '';
+          if (didHit) {
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'SALVO' ? shipSvg : bondSvg);
+            trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
+          } else {
+            trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
+          }
+          for (let f = 0; f < fillerCnt; f++) {
+            trackHtml += `<div class="vault-mini-item blur-orb">${f % 2 === 0 ? bondSvg : '<div class="vault-blank-glyph"></div>'}</div>`;
+          }
+          cellEl.classList.toggle('vault-suspense', isSusp);
+          cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
+          const trackEl = cellEl.firstElementChild;
+          const startY = -fillerCnt * cellH;
+          trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
+          const durMs = ((isSusp ? 720 : 440) + c * 90 + r * 28) / (getMotorMult() * getBonusSpeed());
+          cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
+        }
+      }
+
+      await animateVaultTasks(cellTasks, isSusp);
+      if (newlyLocked.size > 0) {
+        lives = livesState.maxLives;
+        sfx.win(salvoMsg ? 1 : 0, newlyLocked.size + 1);
+        triggerCabinetShake();
+        if (salvoMsg) dom.modeInfo.textContent = salvoMsg;
+      } else {
+        lives--;
+        if (isSusp) sfx.nearMissSigh();
+        else sfx.reelStop(2, false);
+      }
+      renderBoard(newlyLocked, boostedSet);
+      dom.modeRight.textContent = `${Object.keys(locked).length} / 20 BONDS`;
+      await sleep(Math.round(330 / (getMotorMult() * getBonusSpeed())));
+    }
+
+    let total = Object.values(locked).reduce((a, x) => a + x.val, 0);
+    const lockedCnt = Object.keys(locked).length;
+    const hitGrand = lockedCnt >= totalCells;
+    if (hitGrand) {
+      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      hitTiers.add('GRAND');
+      showToast('20/20 VICTORY GRAND JACKPOT!', `1.5× Full Board + GRAND! Won +${fmtNum(total)} Wb!`);
+    } else if (lockedCnt >= Math.ceil(totalCells * 0.75)) {
+      total *= 1.35;
+    }
+    for (const tier of hitTiers) state.progMults[tier] = 0;
+    state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+    if (hitGrand) state.stats.grands++;
+    advanceBounty('vaults', 1);
+
+    const hit = recordPrestigeTierWin(total, { skipHistory: true });
+    recordBigHit('bonus', hitGrand ? 'Battleship 20/20 GRAND' : 'Battleship Strike Hold & Spin', total);
+    awardCredits(total, { popup: true, popupText: `BATTLESHIP +${fmtNum(total)}!`, popupCls: 'big' });
+    animateWinCountUp(total, 680);
+    sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : 38);
+
+    await showCabinetOverlay({
+      kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'BATTLESHIP STRIKE COMPLETE',
+      title: `${lockedCnt} GOLD WAR BONDS SECURED`,
+      amount: `+${fmtNum(total)} Wb`, sub: 'Allied War Bonds added to your Operation Victory treasury!',
+      btnText: 'COLLECT', autoMs: 2400, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+    });
+    dom.vaultOverlay.classList.remove('active');
+    checkAutoSmartStop('onBonus', `Battleship Strike completed (+${fmtNum(total)} Wb)!`);
+    updateHud();
+    return total;
+  }
+
+  async function runAirborneFreeSpins(stake, bonusSpins = 0, seedLocks = null, title = 'AIRBORNE ASSAULT FREE SPINS') {
+    const h = eraHelpers();
+    await playWwiiCabinetFx('airborne');
+
+    if (state.fastBonusOn) {
+      const res = E.simAirborneFsFast(LIVE_FS_STRIPS, h, stake, state.progMults, bonusSpins, seedLocks);
+      state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+      advanceBounty('freeSpins', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', `${title} (${res.lockCount} Radar Locks)`, res.total);
+      awardCredits(res.total, { popup: true, popupText: `AIRBORNE FS +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Airborne FS won +${fmtNum(res.total)} Wb!`);
+      checkAutoSmartStop('onBonus', `Airborne FS completed (+${fmtNum(res.total)} Wb)!`);
+      updateHud();
+      return res.total;
+    }
+
+    let spinsLeft = h.baseFsSpins + bonusSpins;
+    let radarLocks = seedLocks ? { ...seedLocks } : { '1,1': 2, '3,2': 2 };
+    let totalBonusWin = 0;
+    runtime.activeFeatureMask = BIT_B;
+    updateVesselsUI();
+
+    await showCabinetOverlay({
+      kicker: 'AIRBORNE DROP ZONE CLEARED!', title,
+      amount: `${spinsLeft} FREE SPINS`,
+      sub: 'Tactical Radar Crosshairs STAY LOCKED and upgrade 2× → 4× → 8× → 16× while Paratrooper Wilds drop onto the grid!',
+      btnText: 'LAUNCH AIRBORNE', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    dom.modeBadge.className = 'mode-pill fs-pill';
+    dom.modeBadge.textContent = 'AIRBORNE FS';
+
+    let guard = 0;
+    while (spinsLeft > 0 && guard < 120) {
+      spinsLeft--; guard++;
+      const lockCnt = Object.keys(radarLocks).length;
+      dom.modeInfo.textContent = `Spin ${guard} · ${spinsLeft} left · ${lockCnt}/7 Radar Locks · Bonus: ${fmtNum(totalBonusWin)} Wb`;
+      dom.modeRight.textContent = `${lockCnt} RADAR LOCKS`;
+
+      const stops = sampleStops(LIVE_FS_STRIPS);
+      const rawGrid = buildGrid(LIVE_FS_STRIPS, stops);
+      const orbPrizes = {};
+      if (hasP1()) {
+        for (let c = 0; c < 5; c++) for (let r = 0; r < 4; r++) if (rawGrid[c][r] === 'BOND') orbPrizes[`${c},${r}`] = E.drawEraOrbPrize('wwii', hasMastery());
+      }
+      await animateReelsToTarget(LIVE_FS_STRIPS, stops, rawGrid, orbPrizes, h.wildMult, stake);
+
+      const ev = E.evaluateWwiiGrid(rawGrid, h, h.bonusPayMult * 6.8, stake, { persistentLocks: radarLocks, isFs: true });
+      radarLocks = ev.radarLocks;
+      await animateWwiiTacticalReveal(ev, orbPrizes, h.wildMult, stake);
+      runtime.currentGrid = ev.resolvedGrid.map((col) => [...col]);
+
+      if (ev.totalWin > 0) {
+        totalBonusWin += ev.totalWin;
+        awardCredits(ev.totalWin, { popup: ev.totalWin >= stake * 15, popupCls: 'big' });
+        dom.winTickerMsg.textContent = `AIRBORNE SPIN ${guard}: +${fmtNum(ev.totalWin)} Wb!`;
+        await animateWinCountUp(ev.totalWin, 360);
+      }
+      if (ev.blitzCoords.length >= 3) {
+        spinsLeft += 4;
+        sfx.vesselPop();
+        showToast('AIRBORNE RETRIGGER!', '+4 Extra Airborne Assault Free Spins!');
+      }
+      if (hasP1() && ev.bondCoords.length >= 6) {
+        totalBonusWin += await runBattleshipStrikeBonus(ev.bondCoords, stake);
+        dom.modeBadge.className = 'mode-pill fs-pill';
+        dom.modeBadge.textContent = 'AIRBORNE FS';
+      }
+      await sleep(Math.round(240 / getBonusSpeed()));
+    }
+
+    runtime.activeFeatureMask = 0;
+    updateVesselsUI();
+    resetBaseModeHeader();
+    state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+    advanceBounty('freeSpins', 1);
+    const hit = recordPrestigeTierWin(totalBonusWin, { skipHistory: true });
+    recordBigHit('bonus', `${title} (${Object.keys(radarLocks).length} Radar Locks)`, totalBonusWin);
+    sfx.win(2, 4); spawnCoinShower(42);
+    await showCabinetOverlay({
+      kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'AIRBORNE ASSAULT COMPLETE',
+      title: `${Object.keys(radarLocks).length} RADAR CROSSHAIRS LOCKED`,
+      amount: `+${fmtNum(totalBonusWin)} Wb`, sub: `Total War Bonds won across ${guard} Airborne Spins!`,
+      btnText: 'COLLECT', autoMs: 2400, tierCls: hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+    });
+    checkAutoSmartStop('onBonus', `Airborne FS completed (+${fmtNum(totalBonusWin)} Wb)!`);
+    updateHud();
+    return totalBonusWin;
+  }
+
+  async function runConvoyEscortBonus(stake) {
+    const h = eraHelpers();
+    const jp = E.WWII_JACKPOTS;
+    await playWwiiCabinetFx('convoy');
+
+    if (state.fastBonusOn) {
+      const res = E.simConvoyEscortFast(LIVE_FS_STRIPS, h, stake, state.progMults);
+      if (res.tier !== 'SUPER_FS') state.progMults[res.tier] = 0;
+      state.runFeats.convoys = (state.runFeats.convoys || 0) + 1;
+      advanceBounty('convoys', 1);
+      recordBigHit('bonus', `Convoy Escort · ${res.tier} (${res.ringMult}×)`, res.total);
+      awardCredits(res.total, { popup: true, popupText: `CONVOY +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      sfx.win(2, 3);
+      checkAutoSmartStop('onBonus', `Atlantic Convoy completed (+${fmtNum(res.total)} Wb)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const ringMult = E.rollBonusRingMult();
+    const ps = h.payShare || 1;
+    const baseWaves = [12, 26, 52];
+    const clearOdds = [72, 58, 42];
+    let waveMult = 0, cleared = 0;
+
+    dom.ovKicker.textContent = 'ATLANTIC FLEET ESCORT!';
+    dom.ovTitle.textContent = 'NAVAL CONVOY SONAR WAVES';
+    dom.ovAmount.textContent = `COMMAND RING: ${ringMult}×`;
+    dom.ovSub.textContent = 'Escort Allied ships across 3 sonar sectors for Fleet Jackpots or Super Airborne FS!';
+    dom.ovCustomArea.innerHTML = `<div class="ring-mult-pill locked">COMMAND RING: ${ringMult}× ACTIVE</div>
+      <div class="joust-arena-card">
+        <div class="joust-versus-row"><span style="color:#9cf5a4;">🚢 ALLIED CONVOY</span><span id="convoyMid">SECTOR 1</span><span style="color:#82d8ff;">⚓ PORT</span></div>
+        <div class="joust-track"><div id="convoyBar" class="joust-bar-l" style="background:linear-gradient(90deg,#1a6b42,#7cf5a8);"></div></div>
+        <div class="joust-rounds-strip">
+          <div id="convoyW0" class="joust-rd-pill">WAVE 1</div>
+          <div id="convoyW1" class="joust-rd-pill">WAVE 2</div>
+          <div id="convoyW2" class="joust-rd-pill">WAVE 3</div>
+        </div>
+      </div>`;
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
+
+    for (let w = 0; w < 3; w++) {
+      waveMult += baseWaves[w];
+      const ok = csprngInt(100) < clearOdds[w];
+      if (ok) cleared++;
+      const bar = $('convoyBar'), mid = $('convoyMid'), pill = $(`convoyW${w}`);
+      if (mid) mid.textContent = `SECTOR ${w + 1} · ${ok ? 'CLEARED!' : 'CONTESTED'}`;
+      if (bar) bar.style.width = `${Math.round(((w + 1) / 3) * 100)}%`;
+      if (pill) {
+        pill.className = `joust-rd-pill ${ok ? 'won' : 'lost'}`;
+        pill.textContent = ok ? `W${w + 1} CLEAR ✓` : `W${w + 1} +${baseWaves[w]}×`;
+      }
+      sfx.win(ok ? 1 : 0, w + 2);
+      await sleep(scaleBonusMs(620, 260));
+    }
+
+    const convoyCash = waveMult * h.bonusPayMult * ps * ringMult * stake;
+    const superFs = cleared === 3 && csprngInt(100) < 25;
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+
+    state.runFeats.convoys = (state.runFeats.convoys || 0) + 1;
+    advanceBounty('convoys', 1);
+
+    if (superFs) {
+      awardCredits(convoyCash, { popup: true });
+      const fsWon = await runAirborneFreeSpins(stake, ringMult, { '1,1': 4, '2,2': 4, '3,1': 4 }, 'SUPER AIRBORNE FS (3× 4× LOCKS)');
+      const tot = convoyCash + fsWon;
+      recordBigHit('bonus', `Convoy Escort → Super Airborne FS`, tot);
+      checkAutoSmartStop('onBonus', `Convoy + Super Airborne FS (+${fmtNum(tot)} Wb)!`);
+      return tot;
+    }
+
+    const tier = cleared === 3 ? (csprngInt(100) < 8 ? 'GRAND' : 'MAJOR') : cleared === 2 ? (csprngInt(100) < 38 ? 'MAJOR' : 'MINOR') : cleared === 1 ? 'MINOR' : 'MINI';
+    const jpWin = (jp[tier].seed + (state.progMults[tier] || 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.72) * stake;
+    state.progMults[tier] = 0;
+    const total = convoyCash + jpWin;
+    awardCredits(total, { popup: true, popupText: `CONVOY ${tier} +${fmtNum(total)}!`, popupCls: 'big' });
+    recordBigHit('bonus', `Convoy Escort · ${tier} (${ringMult}×)`, total);
+    animateWinCountUp(total, 640);
+    sfx.win(2, 4); spawnCoinShower(42);
+    await showCabinetOverlay({
+      kicker: `${cleared}/3 SECTORS CLEARED · ${ringMult}× RING`, title: `${tier} FLEET JACKPOT!`,
+      amount: `+${fmtNum(total)} Wb`, sub: 'Convoy cargo & Fleet Jackpot secured!',
+      btnText: 'COLLECT', autoMs: 2200, tierCls: tier === 'GRAND' ? 'tier-jackpot' : 'tier-mega',
+    });
+    checkAutoSmartStop('onBonus', `Atlantic Convoy completed (+${fmtNum(total)} Wb)!`);
+    updateHud();
+    return total;
+  }
+
+  async function runEnigmaCipherBonus(stake) {
+    const h = eraHelpers();
+    const jp = E.WWII_JACKPOTS;
+    await playWwiiCabinetFx('enigma');
+
+    if (state.fastBonusOn) {
+      const res = E.simEnigmaCipherFast(h, stake, state.progMults);
+      state.progMults[res.chestTier] = 0;
+      state.runFeats.enigmas = (state.runFeats.enigmas || 0) + 1;
+      recordBigHit('bonus', `Enigma Cipher + ${res.chestTier}`, res.total);
+      awardCredits(res.total, { popup: true, popupText: `ENIGMA +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      sfx.win(2, 3);
+      checkAutoSmartStop('onBonus', `Enigma Codebreaker completed (+${fmtNum(res.total)} Wb)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const ps = h.payShare || 1;
+    let total = 0;
+    let wonTier = 'MINOR';
+
+    await new Promise((resolve) => {
+      let rotor = 0;
+      const renderRotor = () => {
+        dom.ovKicker.textContent = `BLETCHLEY PARK · ROTOR ${rotor + 1} / 3`;
+        dom.ovTitle.textContent = 'DECRYPT THE ENIGMA CIPHER!';
+        dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Wb` : 'SELECT A CIPHER SETTING';
+        dom.ovSub.textContent = 'Decrypt 3 Enigma Rotors for Ultra Intel payouts + unlock the Supreme Command Jackpot Vault!';
+        dom.ovCustomArea.innerHTML = `<div class="pick-seal-grid">${['ROTOR I · ALPHA', 'ROTOR II · ULTRA', 'ROTOR III · OMEGA'].map((lbl, i) =>
+          `<button class="seal-btn" data-enigma-rotor="${i}" type="button"><strong>${lbl}</strong><span>Decrypt Signal</span></button>`
+        ).join('')}</div>`;
+        dom.ovBtn.style.display = 'none';
+        dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
+        dom.ovCustomArea.querySelectorAll('[data-enigma-rotor]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            sfx.shieldFlip();
+            const m = 24 + csprngInt(46);
+            total += m * h.bonusPayMult * ps * stake;
+            rotor++;
+            if (rotor < 3) {
+              renderRotor();
+            } else {
+              const r = csprngInt(100);
+              wonTier = r < 26 ? 'MINI' : r < 70 ? 'MINOR' : r < 95 ? 'MAJOR' : 'GRAND';
+              const jpWin = (jp[wonTier].seed + (state.progMults[wonTier] || 0)) * h.jackpotMult * stake;
+              state.progMults[wonTier] = 0;
+              total += jpWin;
+              sfx.win(2, 4); spawnCoinShower(48);
+              dom.ovKicker.textContent = 'ULTRA CIPHER CRACKED!';
+              dom.ovTitle.textContent = `${wonTier} SUPREME COMMAND JACKPOT!`;
+              dom.ovAmount.textContent = `+${fmtNum(total)} Wb`;
+              dom.ovCustomArea.innerHTML = '';
+              await sleep(scaleBonusMs(1350, 550));
+              resolve();
+            }
+          });
+        });
+      };
+      renderRotor();
+    });
+
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+
+    state.runFeats.enigmas = (state.runFeats.enigmas || 0) + 1;
+    awardCredits(total, { popup: true, popupText: `ENIGMA ${wonTier} +${fmtNum(total)}!`, popupCls: 'big' });
+    recordBigHit('bonus', `Enigma Cipher + ${wonTier}`, total);
+    animateWinCountUp(total, 650);
+    await maybeCelebrateTieredWin(total);
+    checkAutoSmartStop('onBonus', `Enigma Codebreaker completed (+${fmtNum(total)} Wb)!`);
+    updateHud();
+    return total;
+  }
+
+  /* =========================================================================
+     10. UNIFIED 7-ERA SPIN ENGINE, GOLDEN RELIC EVENT & PASSIVE TRIBUTE TICK
      ========================================================================= */
   function resetBaseModeHeader() {
     const vol = activeVolatility();
@@ -5393,6 +6478,16 @@
         ? `5×4 Camelot · Blank Stones + Excalibur Expanding Wild Reels & Knight Mystery Shields!`
         : `5×4 Camelot · Excalibur Expanding Wild Reels & Knight Mystery Shields (1,024 Ways)!`;
       dom.modeRight.textContent = `EXCALIBUR · 1,024 WAYS`;
+    } else if (id === 'industrial') {
+      dom.modeInfo.textContent = vol === 'high'
+        ? `6×5 Grand Ironworks · Blank Stones + Pay-Anywhere Steam Tumbles & Brass Gear Mults (2×–50×)!`
+        : `6×5 Pay-Anywhere · Land 8+ anywhere for Steam Tumbles & Brass Gear Multipliers (2×–50×)!`;
+      dom.modeRight.textContent = `GEAR MULTS · PAY ANYWHERE`;
+    } else if (id === 'wwii') {
+      dom.modeInfo.textContent = vol === 'high'
+        ? `5×4 Operation Victory · Blank Stones + Sweeping Radar Lock-On (2×–8×) & Paratrooper Wild Drops!`
+        : `5×4 Tactical Ways · Sweeping Radar Lock-On Multipliers & Airborne Paratrooper Wild Drops!`;
+      dom.modeRight.textContent = `RADAR LOCK · 1,024 WAYS`;
     } else {
       dom.modeInfo.textContent = vol === 'high'
         ? 'Blank Stones replace low J/10 · +45% 4/5-of-a-kind pays & +25% Wilds/Bonuses!'
@@ -5473,8 +6568,12 @@
         await resolveRomeSpin(grid, preRomeEv, orbPrizes, h, vol, stake);
       } else if (id === 'norse') {
         await resolveNorseSpin(activeBaseStrips, stops, orbPrizes, h, vol, stake);
-      } else {
+      } else if (id === 'camelot') {
         await resolveCamelotSpin(grid, orbPrizes, h, vol, stake);
+      } else if (id === 'industrial') {
+        await resolveIndustrialSpin(activeBaseStrips, stops, orbPrizes, h, vol, stake);
+      } else {
+        await resolveWwiiSpin(grid, orbPrizes, h, vol, stake);
       }
 
       sampleSessionPoint(true);
@@ -5864,6 +6963,251 @@
     }
   }
 
+  async function animateIndustrialTumbleStep(step, orbMap, wildMult, stake, factoryMult = 1) {
+    renderStaticGrid(step.grid, orbMap, wildMult, stake, { winCellMask: step.winCellMask, anyWin: true, gearValGrid: step.gearValGrid });
+    const winPts = [];
+    for (let c = 0; c < 6; c++) for (let r = 0; r < 5; r++) if (step.shatterMask[c][r]) winPts.push({ col: c, row: r });
+    sfx.cascade(1);
+    if (winPts.length) spawnGridWinPopup(winPts, `+${fmtNum(step.stepRawWin * factoryMult)} Bn`);
+    await sleep(Math.round(310 / getSpinSpeed()));
+
+    for (const pt of winPts) {
+      const cellEl = dom.reelTracks[pt.col]?.children[pt.row];
+      if (cellEl) cellEl.classList.add('steam-shatter');
+    }
+    await sleep(Math.round(240 / getSpinSpeed()));
+
+    const nextOrbs = {};
+    for (let c = 0; c < 6; c++) {
+      for (let r = 0; r < 5; r++) {
+        if (step.nextGrid[c][r] === 'BULLION') {
+          const srcRow = r - step.dropRows[c][r];
+          const prevKey = `${c},${srcRow}`;
+          nextOrbs[`${c},${r}`] = (srcRow >= 0 && orbMap[prevKey]) ? orbMap[prevKey] : E.drawEraOrbPrize('industrial', hasMastery());
+        }
+      }
+    }
+    Object.keys(orbMap).forEach((k) => delete orbMap[k]);
+    Object.assign(orbMap, nextOrbs);
+
+    renderStaticGrid(step.nextGrid, orbMap, wildMult, stake, { gearValGrid: step.nextGearValGrid });
+    const cellH = getCellHeight();
+    const fallMs = Math.round(290 / getSpinSpeed());
+    for (let c = 0; c < 6; c++) {
+      const track = dom.reelTracks[c];
+      for (let r = 0; r < 5; r++) {
+        const drop = step.dropRows[c][r];
+        if (drop > 0 && track.children[r]) {
+          const cell = track.children[r];
+          cell.style.transition = 'none';
+          cell.style.transform = `translateY(${Math.round(-drop * cellH)}px)`;
+        }
+      }
+    }
+    void dom.reelsViewport.offsetHeight;
+    for (let c = 0; c < 6; c++) {
+      const track = dom.reelTracks[c];
+      for (let r = 0; r < 5; r++) {
+        const drop = step.dropRows[c][r];
+        if (drop > 0 && track.children[r]) {
+          const cell = track.children[r];
+          cell.style.transition = `transform ${fallMs}ms cubic-bezier(0.22, 0.9, 0.34, 1)`;
+          cell.style.transform = 'translateY(0px)';
+        }
+      }
+    }
+    await sleep(fallMs + 30);
+    for (let c = 0; c < 6; c++) {
+      const track = dom.reelTracks[c];
+      for (let r = 0; r < 5; r++) {
+        if (track.children[r]) { track.children[r].style.transition = ''; track.children[r].style.transform = ''; }
+      }
+    }
+  }
+
+  async function resolveIndustrialSpin(strips, stops, orbPrizes, h, vol, stake) {
+    const res = E.resolveIndustrialTumbles(strips, stops, h, 1, stake, false, 1);
+    let streakMult = 1;
+    if (res.totalWin > 0) {
+      runtime.hotStreak++;
+      if (runtime.hotStreak > state.stats.bestStreak) state.stats.bestStreak = runtime.hotStreak;
+      streakMult = getHotStreakMult(runtime.hotStreak);
+    } else {
+      runtime.hotStreak = 0;
+    }
+
+    const liveOrbs = { ...orbPrizes };
+    const initGears = res.steps.length ? res.steps[0].gearValGrid : res.finalGearValGrid;
+    const initGrid = res.steps.length ? res.steps[0].grid : res.finalGrid;
+    renderStaticGrid(initGrid, liveOrbs, h.wildMult, stake, { gearValGrid: initGears });
+
+    for (let si = 0; si < res.steps.length; si++) {
+      await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, 1);
+    }
+
+    if (res.rawSpinWin > 0 && res.spinGearSum > 0) {
+      const litSet = new Set(res.gearCoords.map((pt) => `${pt.col},${pt.row}`));
+      renderStaticGrid(res.finalGrid, liveOrbs, h.wildMult, stake, { gearValGrid: res.finalGearValGrid, gearLitSet: litSet });
+      showCascadeMultPill(res.spinGearSum, 'GEARS');
+      sfx.win(1, Math.min(8, res.gearCoords.length + 2));
+      spawnGridWinPopup(res.gearCoords, `BRASS GEARS: ${res.spinGearSum}×!`);
+      await sleep(Math.round(420 / getSpinSpeed()));
+      state.runFeats.gearWins = (state.runFeats.gearWins || 0) + 1;
+      advanceBounty('gearWins', 1);
+    }
+    hideCascadeMultPill();
+
+    runtime.currentGrid = res.finalGrid.map((col) => [...col]);
+    setAmbienceIntensity(runtime.hotStreak >= 2);
+    if (res.steps.some((st) => st.wins.some((w) => w.sym === 'LOCO'))) advanceBounty('topSymWays', 1);
+    if (hasP1() && res.bullionCoords.length > 0) advanceBounty('orbsLanded', res.bullionCoords.length);
+
+    const finalWin = res.totalWin * streakMult;
+    if (finalWin > 0) {
+      const isBig = getPrestigeWinPct(finalWin) >= 5;
+      awardCredits(finalWin, { popup: true, popupCls: isBig ? 'big' : '' });
+      const gTag = res.spinGearSum > 0 ? ` × ${res.spinGearSum}× GEARS` : '';
+      dom.winTickerMsg.textContent = `STEAM TUMBLE ×${res.cascadeCount}${gTag} → +${fmtNum(finalWin)} Bn!`;
+      if (!isBig) sfx.win(res.spinGearSum > 0 ? 1 : 0, runtime.hotStreak);
+      await animateWinCountUp(finalWin, isBig ? 740 : 440);
+      await maybeCelebrateTieredWin(finalWin);
+    } else {
+      dom.winTickerMsg.textContent = vol === 'extreme'
+        ? 'EXTREME IRONWORKS HUNT — Bullion, Boilers, Rail Tickets & Vault Keys only (2.2× Pays!)'
+        : 'No 8+ Pay-Anywhere match — land 8+ anywhere for Steam Tumbles & 2×–50× Brass Gears!';
+    }
+
+    const pPop = getEffectivePopPermille(h);
+    const boilerPop = hasP2() && res.boilerCoords.length > 0 && (res.boilerCoords.length >= 3 || csprngInt(1000) < pPop * res.boilerCoords.length);
+    const railPop = hasP3() && res.railCoords.length > 0 && (res.railCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * res.railCoords.length);
+    const safePop = hasP4() && res.safeCoords.length > 0 && (res.safeCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * res.safeCoords.length);
+
+    const indScatters = [];
+    if (hasP2()) for (const pt of res.boilerCoords) indScatters.push({ col: pt.col, row: pt.row, key: 'B' });
+    if (hasP3()) for (const pt of res.railCoords) indScatters.push({ col: pt.col, row: pt.row, key: 'G' });
+    if (hasP4()) for (const pt of res.safeCoords) indScatters.push({ col: pt.col, row: pt.row, key: 'R' });
+    const indPopMask = (boilerPop ? BIT_B : 0) | (railPop ? BIT_G : 0) | (safePop ? BIT_R : 0);
+    if (indScatters.length) await animateRelicOrbsToVessels(indScatters, indPopMask);
+
+    if (hasP1() && res.bullionCoords.length >= 6) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runIronFoundryBonus(res.bullionCoords, stake);
+    }
+    if (boilerPop) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runSteamworksFreeSpins(stake, 0, 3);
+    }
+    if (railPop) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runRailRaceBonus(stake);
+    }
+    if (safePop) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runVaultHeistBonus(stake);
+    }
+  }
+
+  async function animateWwiiTacticalReveal(ev, orbPrizes, wildMult, stake) {
+    const paraSet = new Set(ev.paraDrops.map((pt) => `${pt.col},${pt.row}`));
+    const newRadarSet = new Set(ev.newRadarCells.map((pt) => `${pt.col},${pt.row}`));
+    if (paraSet.size > 0 || newRadarSet.size > 0) {
+      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+        radarLocks: ev.radarLocks, newRadarSet, paraDropSet: paraSet,
+      });
+      if (paraSet.size > 0) {
+        sfx.shieldFlip();
+        spawnGridWinPopup(ev.paraDrops, `PARATROOPER WILD${paraSet.size > 1 ? 'S' : ''} DROPPED!`);
+      }
+      if (newRadarSet.size > 0) {
+        sfx.reelStop(3, true);
+        const upg = ev.newRadarCells.some((c) => c.upgraded);
+        spawnGridWinPopup(ev.newRadarCells, upg ? `RADAR UPGRADE ${Math.max(...ev.newRadarCells.map((x) => x.mult))}×!` : `RADAR LOCK-ON!`);
+      }
+      await sleep(Math.round(460 / getSpinSpeed()));
+    }
+    if (ev.totalWin > 0) {
+      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+        winCellMask: ev.winCellMask, anyWin: true, radarLocks: ev.radarLocks,
+      });
+    } else if (Object.keys(ev.radarLocks).length > 0) {
+      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, { radarLocks: ev.radarLocks });
+    }
+  }
+
+  async function resolveWwiiSpin(grid, orbPrizes, h, vol, stake) {
+    const ev = E.evaluateWwiiGrid(grid, h, 1, stake);
+    let streakMult = 1;
+    if (ev.totalWin > 0) {
+      runtime.hotStreak++;
+      if (runtime.hotStreak > state.stats.bestStreak) state.stats.bestStreak = runtime.hotStreak;
+      streakMult = getHotStreakMult(runtime.hotStreak);
+    } else {
+      runtime.hotStreak = 0;
+    }
+
+    await animateWwiiTacticalReveal(ev, orbPrizes, h.wildMult, stake);
+    runtime.currentGrid = ev.resolvedGrid.map((col) => [...col]);
+    setAmbienceIntensity(runtime.hotStreak >= 2);
+
+    if (ev.radarTriggered && ev.totalWin > 0) {
+      state.runFeats.radarHits = (state.runFeats.radarHits || 0) + 1;
+      advanceBounty('radarHits', 1);
+    }
+    if (ev.wins.some((w) => w.sym === 'SPITFIRE')) advanceBounty('topSymWays', 1);
+    if (hasP1() && ev.bondCoords.length > 0) advanceBounty('orbsLanded', ev.bondCoords.length);
+
+    const finalWin = ev.totalWin * streakMult;
+    if (finalWin > 0) {
+      const isBig = getPrestigeWinPct(finalWin) >= 5;
+      awardCredits(finalWin, { popup: true, popupCls: isBig ? 'big' : '' });
+      dom.winTickerMsg.textContent = formatWaysCallout(ev.wins, streakMult, ev.radarTriggered ? 'RADAR LOCK' : '');
+      if (!isBig) sfx.win(ev.radarTriggered ? 1 : 0, runtime.hotStreak);
+      await animateWinCountUp(finalWin, isBig ? 740 : 440);
+      await maybeCelebrateTieredWin(finalWin);
+    } else {
+      dom.winTickerMsg.textContent = vol === 'extreme'
+        ? 'EXTREME WWII HUNT — War Bonds, Airborne Wings, Convoys & Enigma Rotors only (2.2× Pays!)'
+        : 'No ways hit — watch for Sweeping Radar Lock-On crosshairs & Paratrooper Wild Drops!';
+    }
+
+    const pPop = getEffectivePopPermille(h);
+    const blitzPop = hasP2() && ev.blitzCoords.length > 0 && (ev.blitzCoords.length >= 3 || csprngInt(1000) < pPop * ev.blitzCoords.length);
+    const convoyPop = hasP3() && ev.convoyCoords.length > 0 && (ev.convoyCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * ev.convoyCoords.length);
+    const cipherPop = hasP4() && ev.cipherCoords.length > 0 && (ev.cipherCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * ev.cipherCoords.length);
+
+    const wwiiScatters = [];
+    if (hasP2()) for (const pt of ev.blitzCoords) wwiiScatters.push({ col: pt.col, row: pt.row, key: 'B' });
+    if (hasP3()) for (const pt of ev.convoyCoords) wwiiScatters.push({ col: pt.col, row: pt.row, key: 'G' });
+    if (hasP4()) for (const pt of ev.cipherCoords) wwiiScatters.push({ col: pt.col, row: pt.row, key: 'R' });
+    const wwiiPopMask = (blitzPop ? BIT_B : 0) | (convoyPop ? BIT_G : 0) | (cipherPop ? BIT_R : 0);
+    if (wwiiScatters.length) await animateRelicOrbsToVessels(wwiiScatters, wwiiPopMask);
+
+    if (hasP1() && ev.bondCoords.length >= 6) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runBattleshipStrikeBonus(ev.bondCoords, stake);
+    }
+    if (blitzPop) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runAirborneFreeSpins(stake, 0, null);
+    }
+    if (convoyPop) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runConvoyEscortBonus(stake);
+    }
+    if (cipherPop) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runEnigmaCipherBonus(stake);
+    }
+  }
+
   function spawnGoldenScarab() {
     if (runtime.activeScarabEl) return;
     const fromLeft = csprngInt(2) === 0;
@@ -5876,6 +7220,8 @@
       : id === 'rome' ? 'Imperial Golden Eagle'
       : id === 'norse' ? 'Valkyrie Golden Raven'
       : id === 'camelot' ? 'Crimson Royal Dragon'
+      : id === 'industrial' ? 'Golden Brass Airship'
+      : id === 'wwii' ? 'Allied Spitfire Ace'
       : 'Golden Scarab';
     el.title = `Click the drifting ${titleName} for a Blessing!`;
     el.innerHTML = id === 'greece'
@@ -5886,7 +7232,11 @@
           ? E.getEraSymbolSVG('norse', 'RAVEN')
           : id === 'camelot'
             ? E.getEraSymbolSVG('camelot', 'DRAGON')
-            : `<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+            : id === 'industrial'
+              ? E.getEraSymbolSVG('industrial', 'AIRSHIP')
+              : id === 'wwii'
+                ? E.getEraSymbolSVG('wwii', 'SPITFIRE')
+                : `<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
       <path d="M32,26 C20,12 6,12 3,24 C8,34 18,38 28,36 Z" fill="#fff2a6" stroke="#7a4405" stroke-width="2"/>
       <path d="M32,26 C44,12 58,12 61,24 C56,34 46,38 36,36 Z" fill="#fff2a6" stroke="#7a4405" stroke-width="2"/>
       <ellipse cx="32" cy="34" rx="12" ry="15" fill="#d97706" stroke="#fff8cc" stroke-width="2.2"/>
@@ -6080,17 +7430,32 @@
       btn.classList.toggle('locked', !unlocked);
       const titleEl = btn.querySelector('.era-tab-title');
       if (titleEl) {
-        const shortName = id === 'egypt' ? 'I. Egypt' : id === 'greece' ? 'II. Greece' : id === 'rome' ? 'III. Rome' : id === 'norse' ? 'IV. Norse' : 'V. England';
+        const shortName = id === 'egypt' ? 'I. Egypt'
+          : id === 'greece' ? 'II. Greece'
+          : id === 'rome' ? 'III. Rome'
+          : id === 'norse' ? 'IV. Norse'
+          : id === 'camelot' ? 'V. England'
+          : id === 'industrial' ? 'VI. Industrial'
+          : 'VII. WWII';
         titleEl.textContent = unlocked ? shortName : `${shortName} 🔒`;
       }
       if (!unlocked) {
-        sub.textContent = id === 'greece' ? 'Egypt P4' : id === 'rome' ? 'Greece P4' : id === 'norse' ? 'Rome P4' : 'Norse P4';
+        sub.textContent = id === 'greece' ? 'Egypt P4'
+          : id === 'rome' ? 'Greece P4'
+          : id === 'norse' ? 'Rome P4'
+          : id === 'camelot' ? 'Norse P4'
+          : id === 'industrial' ? 'England P4'
+          : 'Industrial P4';
       } else if (active) {
         sub.textContent = `${meta.cols}×${meta.rows} Active`;
       } else {
         const rate = getPassiveRateForEra(id);
         sub.textContent = `+${fmtNum(rate, 1)}/s ${meta.currencyShort}`;
       }
+    }
+    const activeBtn = dom.eraBtns[eraId()];
+    if (activeBtn && window.innerWidth <= 820 && activeBtn.scrollIntoView) {
+      activeBtn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
     }
   }
 
@@ -6100,7 +7465,7 @@
     const cfg = eraCfg();
     const { cols, rows } = meta;
 
-    dom.app.classList.remove('era-egypt', 'era-greece', 'era-rome', 'era-norse', 'era-camelot', 'sanctum-0', 'sanctum-1', 'sanctum-2', 'sanctum-3', 'sanctum-4');
+    dom.app.classList.remove('era-egypt', 'era-greece', 'era-rome', 'era-norse', 'era-camelot', 'era-industrial', 'era-wwii', 'sanctum-0', 'sanctum-1', 'sanctum-2', 'sanctum-3', 'sanctum-4');
     if (id !== 'egypt') dom.app.classList.add(`era-${id}`);
     if (state.activeSanctum > 0) dom.app.classList.add(`sanctum-${state.activeSanctum}`);
 
@@ -6111,10 +7476,10 @@
 
     dom.currencyLabel.textContent = meta.currencyName;
     dom.shardsLabel.textContent = meta.shardName;
-    dom.mTopColHdr.textContent = id === 'greece' ? 'ZEUS' : id === 'rome' ? 'CAES' : id === 'norse' ? 'ODIN' : id === 'camelot' ? 'ARTH' : 'SUN';
-    dom.mOrbColHdr.textContent = id === 'greece' ? 'PRL' : id === 'rome' ? 'DEN' : id === 'norse' ? 'BIF' : id === 'camelot' ? 'SOV' : 'ORB';
-    dom.mHrOddsLbl.textContent = id === 'greece' ? 'Poseidon Odds' : id === 'rome' ? 'Triumph Odds' : id === 'norse' ? 'Valhalla Odds' : id === 'camelot' ? 'Dragon Hoard' : 'Sun Vault Odds';
-    dom.mFsOddsLbl.textContent = id === 'greece' ? 'Olympus FS' : id === 'rome' ? 'Colosseum FS' : id === 'norse' ? 'Ragnarok FS' : id === 'camelot' ? 'Camelot Siege' : 'Free Spins Odds';
+    dom.mTopColHdr.textContent = id === 'greece' ? 'ZEUS' : id === 'rome' ? 'CAES' : id === 'norse' ? 'ODIN' : id === 'camelot' ? 'ARTH' : id === 'industrial' ? 'LOCO' : id === 'wwii' ? 'SPIT' : 'SUN';
+    dom.mOrbColHdr.textContent = id === 'greece' ? 'PRL' : id === 'rome' ? 'DEN' : id === 'norse' ? 'BIF' : id === 'camelot' ? 'SOV' : id === 'industrial' ? 'BUL' : id === 'wwii' ? 'BND' : 'ORB';
+    dom.mHrOddsLbl.textContent = id === 'greece' ? 'Poseidon Odds' : id === 'rome' ? 'Triumph Odds' : id === 'norse' ? 'Valhalla Odds' : id === 'camelot' ? 'Dragon Hoard' : id === 'industrial' ? 'Iron Foundry' : id === 'wwii' ? 'Battleship H&S' : 'Sun Vault Odds';
+    dom.mFsOddsLbl.textContent = id === 'greece' ? 'Olympus FS' : id === 'rome' ? 'Colosseum FS' : id === 'norse' ? 'Ragnarok FS' : id === 'camelot' ? 'Camelot Siege' : id === 'industrial' ? 'Steamworks FS' : id === 'wwii' ? 'Airborne FS' : 'Free Spins Odds';
 
     const s = cfg.sanctums[state.activeSanctum] || cfg.sanctums[0];
     dom.sanctumHeaderSub.textContent = `${meta.title} · ${s.name} (${s.mult}×) · ${meta.cols}×${meta.rows} ${meta.waysLabel}`;
@@ -6134,7 +7499,11 @@
           ? 'Reach Greece Prestige IV and build The Parthenon of Athena in the Pantheon tab!'
           : targetId === 'norse'
             ? 'Reach Rome Prestige IV and build The Colosseum of Imperium in the Pantheon tab!'
-            : 'Reach Norse Prestige IV and build Yggdrasil, The World Tree in the Pantheon tab!';
+            : targetId === 'camelot'
+              ? 'Reach Norse Prestige IV and build Yggdrasil, The World Tree in the Pantheon tab!'
+              : targetId === 'industrial'
+                ? 'Reach Medieval England Prestige IV and build Camelot Citadel in the Pantheon tab!'
+                : 'Reach Industrial Age Prestige IV and build The Crystal Palace in the Pantheon tab!';
       showToast(`${ERA_META[targetId].name} Locked`, req);
       return;
     }
@@ -6248,6 +7617,8 @@
         : eraId() === 'rome' ? 'CAESAR SUPER'
         : eraId() === 'norse' ? 'VALHALLA SUPER'
         : eraId() === 'camelot' ? 'CAMELOT SUPER'
+        : eraId() === 'industrial' ? 'IRONWORKS SUPER'
+        : eraId() === 'wwii' ? 'VICTORY SUPER'
         : 'SOLIS SUPER';
     }
 
@@ -6394,7 +7765,7 @@
       dom.vSubs.G.textContent = 'Yggdrasil Nine Realms Wheel';
       dom.vSubs.R.textContent = 'Construct Yggdrasil World Tree!';
       for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
-    } else {
+    } else if (id === 'camelot') {
       dom.vTitles.B.textContent = `SIEGE FS`;
       dom.vTitles.G.textContent = `ROYAL JOUST`;
       dom.vTitles.R.textContent = `DRAGON LAIR`;
@@ -6404,6 +7775,28 @@
       dom.vSubs.B.textContent = 'Sticky Mystery Shields & Excalibur';
       dom.vSubs.G.textContent = '3-Round Joust + 2×–5× Ring';
       dom.vSubs.R.textContent = 'Boss Strike + Jackpot Chest';
+      for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
+    } else if (id === 'industrial') {
+      dom.vTitles.B.textContent = `STEAMWORKS FS`;
+      dom.vTitles.G.textContent = `RAIL RACE`;
+      dom.vTitles.R.textContent = `VAULT HEIST`;
+      dom.vBadges.B.textContent = `${popPct}% POP`;
+      dom.vBadges.G.textContent = `${(Number(popPct) * 0.85).toFixed(1)}% POP`;
+      dom.vBadges.R.textContent = `${(Number(popPct) * 0.75).toFixed(1)}% POP`;
+      dom.vSubs.B.textContent = 'Never-Resetting Factory Gear Mult';
+      dom.vSubs.G.textContent = '4-Locomotive Race + Pressure Ring';
+      dom.vSubs.R.textContent = '3-Dial Safe Crack + Jackpot Chest';
+      for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
+    } else {
+      dom.vTitles.B.textContent = `AIRBORNE FS`;
+      dom.vTitles.G.textContent = `CONVOY ESCORT`;
+      dom.vTitles.R.textContent = `ENIGMA CIPHER`;
+      dom.vBadges.B.textContent = `${popPct}% POP`;
+      dom.vBadges.G.textContent = `${(Number(popPct) * 0.85).toFixed(1)}% POP`;
+      dom.vBadges.R.textContent = `${(Number(popPct) * 0.75).toFixed(1)}% POP`;
+      dom.vSubs.B.textContent = 'Upgrading Radar Locks (2×→16×)';
+      dom.vSubs.G.textContent = '3-Wave Sonar Escort + 2×–5× Ring';
+      dom.vSubs.R.textContent = '3-Rotor Decrypt + Jackpot Chest';
       for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
     }
   }
@@ -6675,7 +8068,7 @@
 
     if (id === 'addWilds' || id === 'addOrbs' || id === 'addRelics') {
       const label = id === 'addWilds' ? 'Wild'
-        : id === 'addOrbs' ? (eraId() === 'greece' ? 'Pearl' : eraId() === 'rome' ? 'Denarius' : eraId() === 'norse' ? 'Bifrost Orb' : eraId() === 'camelot' ? 'Sovereign' : 'Sun Orb')
+        : id === 'addOrbs' ? (eraId() === 'greece' ? 'Pearl' : eraId() === 'rome' ? 'Denarius' : eraId() === 'norse' ? 'Bifrost Orb' : eraId() === 'camelot' ? 'Sovereign' : eraId() === 'industrial' ? 'Gold Bullion' : eraId() === 'wwii' ? 'War Bond' : 'Sun Orb')
         : 'Bonus Scatter';
       showToast(`+${bulk.count} Craft Token${bulk.count > 1 ? 's' : ''} Ready!`, `Open the Craft tab to place your new ${label} on any reel!`);
     }
@@ -6821,8 +8214,8 @@
     dom.volExtremeBadge.textContent = extremeUnlocked ? 'BONUS ONLY' : 'PRESTIGE I 🔒';
 
     const tok = getUnspentCraftTokens();
-    const orbTitle = eraId() === 'greece' ? 'Poseidon Pearls' : eraId() === 'rome' ? 'Imperial Denarii' : eraId() === 'norse' ? 'Bifrost Orbs' : eraId() === 'camelot' ? 'Gold Sovereigns' : 'Golden Sun Orbs';
-    const scTitle = eraId() === 'greece' ? 'Olympus / Oracle Scatters' : eraId() === 'rome' ? 'Arena / Chariot Scatters' : eraId() === 'norse' ? 'Ragnarok / Yggdrasil Scatters' : eraId() === 'camelot' ? 'Siege / Joust / Lair Scatters' : 'Bonus Relics';
+    const orbTitle = eraId() === 'greece' ? 'Poseidon Pearls' : eraId() === 'rome' ? 'Imperial Denarii' : eraId() === 'norse' ? 'Bifrost Orbs' : eraId() === 'camelot' ? 'Gold Sovereigns' : eraId() === 'industrial' ? 'Gold Bullion Bars' : eraId() === 'wwii' ? 'Gold War Bonds' : 'Golden Sun Orbs';
+    const scTitle = eraId() === 'greece' ? 'Olympus / Oracle Scatters' : eraId() === 'rome' ? 'Arena / Chariot Scatters' : eraId() === 'norse' ? 'Ragnarok / Yggdrasil Scatters' : eraId() === 'camelot' ? 'Siege / Joust / Lair Scatters' : eraId() === 'industrial' ? 'Boiler / Rail / Vault Scatters' : eraId() === 'wwii' ? 'Airborne / Convoy / Enigma Scatters' : 'Bonus Relics';
 
     const groups = [
       { key: 'wilds',  title: 'Crafted Wilds',        cap: state.upg.addWilds || 0,  left: tok.wildLeft,  reels: cfg.wildReels, unlocked: true },
@@ -6995,7 +8388,9 @@
       { id: 'olympus',  label: 'OLYMPUS (GREECE)' },
       { id: 'imperial', label: 'IMPERIAL (ROME)' },
       { id: 'valhalla', label: 'VALHALLA (NORSE)' },
-      { id: 'camelot',  label: 'CAMELOT (ENGLAND)' },
+      { id: 'camelot',    label: 'CAMELOT (ENGLAND)' },
+      { id: 'industrial', label: 'IRONWORKS (INDUSTRIAL)' },
+      { id: 'victory',    label: 'VICTORY (WWII)' },
     ];
     dom.pantheonTree.innerHTML = branches.map((b) => {
       const nodes = PANTHEON_NODES.filter((n) => n.branch === b.id);
@@ -7037,9 +8432,9 @@
     await showCabinetOverlay({
       kicker: 'CIVILIZATION WONDER CONSTRUCTED!',
       title: w.name.toUpperCase(),
-      amount: nextId ? `ERA ${ERA_META[nextId].roman}: ${ERA_META[nextId].name.toUpperCase()} UNLOCKED!` : 'WORLD TREE APEX ACHIEVED!',
+      amount: nextId ? `ERA ${ERA_META[nextId].roman}: ${ERA_META[nextId].name.toUpperCase()} UNLOCKED!` : 'SUPREME VICTORY APEX ACHIEVED!',
       sub: w.buffText,
-      btnText: nextId ? `SAIL TO ${ERA_META[nextId].name.toUpperCase()}!` : 'HAIL VALHALLA!',
+      btnText: nextId ? `ADVANCE TO ${ERA_META[nextId].name.toUpperCase()}!` : 'SALUTE SUPREME COMMANDER!',
       autoMs: 0, tierCls: 'tier-jackpot', forceShow: true,
     });
     if (nextId && runtime.phase === 'IDLE') switchEra(nextId);

@@ -27,7 +27,7 @@
     SC_B: 'Sapphire Relic', SC_G: 'Emerald Relic', SC_R: 'Ruby Relic', ORB: 'Golden Sun Orb',
   };
 
-  const ERA_ORDER = ['egypt', 'greece', 'rome', 'norse', 'camelot'];
+  const ERA_ORDER = ['egypt', 'greece', 'rome', 'norse', 'camelot', 'industrial', 'wwii'];
 
   const ERA_META = {
     egypt: {
@@ -63,6 +63,20 @@
       currencyName: 'Gold Sovereigns', currencyShort: 'Sv',
       shardName: 'Grail Shards', cols: 5, rows: 4, waysLabel: '1,024 EXCALIBUR WAYS',
       unlockDesc: 'Complete Norse Prestige IV & build Yggdrasil',
+      nextEra: 'industrial',
+    },
+    industrial: {
+      id: 'industrial', roman: 'VI', name: 'Industrial Age', title: 'Grand Ironworks',
+      currencyName: 'Gold Bullion', currencyShort: 'Bn',
+      shardName: 'Steam Cogs', cols: 6, rows: 5, waysLabel: '6×5 PAY-ANYWHERE TUMBLE',
+      unlockDesc: 'Complete England Prestige IV & build Camelot Citadel',
+      nextEra: 'wwii',
+    },
+    wwii: {
+      id: 'wwii', roman: 'VII', name: 'World War II', title: 'Operation Victory',
+      currencyName: 'War Bonds', currencyShort: 'Wb',
+      shardName: 'Victory Stars', cols: 5, rows: 4, waysLabel: '1,024 RADAR TACTICAL WAYS',
+      unlockDesc: 'Complete Industrial Prestige IV & build The Crystal Palace',
       nextEra: null,
     },
   };
@@ -90,8 +104,18 @@
     },
     camelot: {
       id: 'camelot', name: 'Camelot Citadel', era: 'camelot', reqAsc: 4,
-      buffText: '+150% All-Era Payouts, +15% Bonus & Excalibur Power & Eternal Chivalry Crown!',
+      buffText: '+150% All-Era Payouts, +15% Bonus Power & unlocks Era VI: Industrial Age!',
       allPayMult: 2.50,
+    },
+    industrial: {
+      id: 'industrial', name: 'The Crystal Palace', era: 'industrial', reqAsc: 4,
+      buffText: '+180% All-Era Payouts, +20% Gear & Bonus Mults & unlocks Era VII: World War II!',
+      allPayMult: 2.80,
+    },
+    wwii: {
+      id: 'wwii', name: 'Monument of Victory', era: 'wwii', reqAsc: 4,
+      buffText: '+220% All-Era Payouts, +1 Extra FS/Hold Life & Supreme Commander Crown!',
+      allPayMult: 3.20, extraLife: 1,
     },
   };
 
@@ -122,10 +146,22 @@
     { id: 'pWorldTree',    branch: 'valhalla', tier: 4, cost: 7, req: 'pValkyrieCd',  name: 'Roots of Yggdrasil',  desc: '+15% All-Era Payouts & +25% Passive Era Tribute!' },
 
     // Camelot Branch (Medieval England)
-    { id: 'pExcaliburEdge',branch: 'camelot',  tier: 1, cost: 3, req: null,           name: 'Blade of Excalibur',  desc: '+12% All-Era Ways, Cascade, Cluster & Mystery Shield payouts.' },
-    { id: 'pDragonFire',   branch: 'camelot',  tier: 2, cost: 4, req: 'pExcaliburEdge',name: 'Dragonfire Forge',   desc: '+15% Hold & Spin Orb values & Jackpot seeds across all Eras.' },
-    { id: 'pRoundTable',   branch: 'camelot',  tier: 3, cost: 5, req: 'pDragonFire',  name: 'Chivalry of the Table',desc: '+15% Random Bonus Pop & Wheel/Joust/Maze payouts across all Eras.' },
-    { id: 'pHolyGrail',    branch: 'camelot',  tier: 4, cost: 8, req: 'pRoundTable',  name: 'Eternal Holy Grail',  desc: '+20% All-Era Payouts, +1 Extra Free Spin & +30% Passive Era Tribute!' },
+    { id: 'pExcaliburEdge',branch: 'camelot',   tier: 1, cost: 3, req: null,           name: 'Blade of Excalibur',  desc: '+12% All-Era Ways, Cascade, Cluster & Mystery Shield payouts.' },
+    { id: 'pDragonFire',   branch: 'camelot',   tier: 2, cost: 4, req: 'pExcaliburEdge',name: 'Dragonfire Forge',   desc: '+15% Hold & Spin Orb values & Jackpot seeds across all Eras.' },
+    { id: 'pRoundTable',   branch: 'camelot',   tier: 3, cost: 5, req: 'pDragonFire',  name: 'Chivalry of the Table',desc: '+15% Random Bonus Pop & Wheel/Joust/Maze payouts across all Eras.' },
+    { id: 'pHolyGrail',    branch: 'camelot',   tier: 4, cost: 8, req: 'pRoundTable',  name: 'Eternal Holy Grail',  desc: '+20% All-Era Payouts, +1 Extra Free Spin & +30% Passive Era Tribute!' },
+
+    // Ironworks Branch (Industrial Revolution)
+    { id: 'pSteamBoiler',  branch: 'industrial',tier: 1, cost: 4, req: null,           name: 'High-Pressure Boiler',desc: '+14% Pay-Anywhere, Cascade & All-Era Ways payouts.' },
+    { id: 'pBrassDynamo',  branch: 'industrial',tier: 2, cost: 5, req: 'pSteamBoiler', name: 'Brass Dynamo',        desc: '+18% Hold & Spin Crucible, Piston & Orb payouts across all Eras.' },
+    { id: 'pRailBaron',    branch: 'industrial',tier: 3, cost: 6, req: 'pBrassDynamo', name: 'Railroad Magnate',    desc: '+18% Base Stake & +15% Race/Wheel/Heist Bonus payouts.' },
+    { id: 'pCrystalCrown', branch: 'industrial',tier: 4, cost: 9, req: 'pRailBaron',   name: 'Crystal Exposition',  desc: '+25% All-Era Payouts & +35% Passive Era Tribute across all 7 Eras!' },
+
+    // Victory Branch (World War II)
+    { id: 'pRadarLock',    branch: 'victory',   tier: 1, cost: 4, req: null,           name: 'Radar Fire Control',  desc: '+15% Tactical Lock-On, Wild & All-Era Ways payouts.' },
+    { id: 'pEnigmaBreak',  branch: 'victory',   tier: 2, cost: 5, req: 'pRadarLock',   name: 'Enigma Decryption',   desc: '+18% Random Bonus Pop & +5% Hold & Spin Modifier Orb odds.' },
+    { id: 'pFleetCommand', branch: 'victory',   tier: 3, cost: 6, req: 'pEnigmaBreak', name: 'Supreme Fleet',       desc: '+25% Progressive Jackpot seeds & -15% Patron cooldowns.' },
+    { id: 'pVictoryMedal', branch: 'victory',   tier: 4, cost: 10,req: 'pFleetCommand',name: 'Medal of Victory',    desc: '+30% All-Era Payouts, +1 Extra Free Spin & +40% Era Tribute!' },
   ];
 
   // Swappable Patron Gods (3 per Era — Passive Playstyle + Active Cooldown Blessing)
@@ -260,6 +296,58 @@
         active: { kind: 'holdBoost', lockAdd: 22, orbMult: 1.3 },
       },
     ],
+    industrial: [
+      {
+        id: 'watt', name: 'James Watt', role: 'Steam / Gears', color: '#f6c854',
+        passiveDesc: '+15% Reel Speed & +20% Gear Multiplier power',
+        activeName: 'Full Steam Ahead', activeDesc: '2.2× All Pay-Anywhere & Gear Payouts for 20s',
+        cooldownSec: 75, durationSec: 20,
+        passive: { speedMult: 1.15, streakScale: 1.20 },
+        active: { kind: 'waysBoost', mult: 2.2 },
+      },
+      {
+        id: 'tesla', name: 'Nikola Tesla', role: 'Bonus Hunter', color: '#78e8ff',
+        passiveDesc: '+22% Steamworks, Rail & Vault Pop odds',
+        activeName: 'Tesla Coil Surge', activeDesc: '2.6× Bonus Pop chance for 22s',
+        cooldownSec: 80, durationSec: 22,
+        passive: { popScale: 1.22 },
+        active: { kind: 'popBoost', mult: 2.6 },
+      },
+      {
+        id: 'victoria', name: 'Queen Victoria', role: 'Bullion Treasury', color: '#ff94a8',
+        passiveDesc: '+20% Bullion Orb & Jackpot payouts',
+        activeName: 'Imperial Mint', activeDesc: '+22% Hold lock odds & 1.35× Bullion values (25s)',
+        cooldownSec: 85, durationSec: 25,
+        passive: { orbMult: 1.20 },
+        active: { kind: 'holdBoost', lockAdd: 22, orbMult: 1.35 },
+      },
+    ],
+    wwii: [
+      {
+        id: 'eisenhower', name: 'Gen. Eisenhower', role: 'Airborne / Ways', color: '#9cf5a4',
+        passiveDesc: '+16% Speed & +22% Radar/Streak scaling',
+        activeName: 'Airborne Overlord', activeDesc: '2.3× All Ways & Radar Lock-On Payouts for 20s',
+        cooldownSec: 75, durationSec: 20,
+        passive: { speedMult: 1.16, streakScale: 1.22 },
+        active: { kind: 'waysBoost', mult: 2.3 },
+      },
+      {
+        id: 'turing', name: 'Alan Turing', role: 'Cipher / Pop', color: '#82f0ff',
+        passiveDesc: '+24% Airborne, Convoy & Enigma Pop odds',
+        activeName: 'Ultra Decryption', activeDesc: '2.7× Bonus Pop chance for 22s',
+        cooldownSec: 78, durationSec: 22,
+        passive: { popScale: 1.24 },
+        active: { kind: 'popBoost', mult: 2.7 },
+      },
+      {
+        id: 'nimitz', name: 'Adm. Nimitz', role: 'Fleet / Jackpots', color: '#ffd65c',
+        passiveDesc: '+22% War Bond & Fleet Jackpot payouts',
+        activeName: 'Pacific Salvo', activeDesc: '+24% Hold lock odds & 1.35× Bond values (25s)',
+        cooldownSec: 85, durationSec: 25,
+        passive: { orbMult: 1.22 },
+        active: { kind: 'holdBoost', lockAdd: 24, orbMult: 1.35 },
+      },
+    ],
   };
 
   function getPantheonBonuses(pantheonNodes = {}, wonders = {}) {
@@ -268,23 +356,27 @@
     return {
       waysMult: (n.pSunWays ? 1.08 : 1.0) * (n.pNorseCluster ? 1.10 : 1.0) * (n.pWorldTree ? 1.15 : 1.0)
         * (n.pExcaliburEdge ? 1.12 : 1.0) * (n.pHolyGrail ? 1.20 : 1.0)
-        * (w.egypt ? 1.40 : 1.0) * (w.rome ? 2.0 : 1.0) * (w.norse ? 2.20 : 1.0) * (w.camelot ? 2.50 : 1.0),
+        * (n.pSteamBoiler ? 1.14 : 1.0) * (n.pCrystalCrown ? 1.25 : 1.0)
+        * (n.pRadarLock ? 1.15 : 1.0) * (n.pVictoryMedal ? 1.30 : 1.0)
+        * (w.egypt ? 1.40 : 1.0) * (w.rome ? 2.0 : 1.0) * (w.norse ? 2.20 : 1.0)
+        * (w.camelot ? 2.50 : 1.0) * (w.industrial ? 2.80 : 1.0) * (w.wwii ? 3.20 : 1.0),
       bonusMult: (n.pOracleEye ? 1.10 : 1.0) * (n.pPaxImperia ? 1.08 : 1.0) * (n.pRoundTable ? 1.15 : 1.0)
-        * (w.greece ? 1.60 : 1.0) * (w.camelot ? 1.15 : 1.0),
+        * (n.pRailBaron ? 1.15 : 1.0) * (w.greece ? 1.60 : 1.0) * (w.camelot ? 1.15 : 1.0) * (w.industrial ? 1.20 : 1.0),
       holdLockBonusPermille: n.pVaultKey ? 6 : 0,
-      popScale: (n.pPopAura ? 1.10 : 1.0) * (n.pRoundTable ? 1.15 : 1.0),
+      popScale: (n.pPopAura ? 1.10 : 1.0) * (n.pRoundTable ? 1.15 : 1.0) * (n.pEnigmaBreak ? 1.18 : 1.0),
       eternalQol: Boolean(n.pEternalQol),
-      streakCascadeScale: (n.pZeusFlow ? 1.10 : 1.0) * (w.norse ? 1.25 : 1.0) * (w.camelot ? 1.15 : 1.0),
+      streakCascadeScale: (n.pZeusFlow ? 1.10 : 1.0) * (w.norse ? 1.25 : 1.0) * (w.camelot ? 1.15 : 1.0) * (w.industrial ? 1.20 : 1.0),
       extraWildSym: n.pHephaestus ? 1 : 0,
       extraStripSym: 0,
-      tributeScale: (n.pAmbrosia ? 1.35 : 1.0) * (n.pWorldTree ? 1.25 : 1.0) * (n.pHolyGrail ? 1.30 : 1.0),
+      tributeScale: (n.pAmbrosia ? 1.35 : 1.0) * (n.pWorldTree ? 1.25 : 1.0) * (n.pHolyGrail ? 1.30 : 1.0)
+        * (n.pCrystalCrown ? 1.35 : 1.0) * (n.pVictoryMedal ? 1.40 : 1.0),
       wildAdd: (n.pGladEdge ? 0.25 : 0) + (w.camelot ? 0.25 : 0),
-      stakeMult: n.pLegionGold ? 1.15 : 1.0,
-      jpSeedMult: (n.pSenateJp ? 1.20 : 1.0) * (n.pDragonFire ? 1.15 : 1.0),
-      extraFsSpins: (n.pPaxImperia ? 1 : 0) + (w.rome ? 1 : 0) + (n.pHolyGrail ? 1 : 0),
-      extraHoldLives: w.rome ? 1 : 0,
-      modOrbBonusPct: n.pBifrostOrb ? 4 : 0,
-      patronCdScale: n.pValkyrieCd ? 0.80 : 1.0,
+      stakeMult: (n.pLegionGold ? 1.15 : 1.0) * (n.pRailBaron ? 1.18 : 1.0),
+      jpSeedMult: (n.pSenateJp ? 1.20 : 1.0) * (n.pDragonFire ? 1.15 : 1.0) * (n.pBrassDynamo ? 1.18 : 1.0) * (n.pFleetCommand ? 1.25 : 1.0),
+      extraFsSpins: (n.pPaxImperia ? 1 : 0) + (w.rome ? 1 : 0) + (n.pHolyGrail ? 1 : 0) + (n.pVictoryMedal ? 1 : 0) + (w.wwii ? 1 : 0),
+      extraHoldLives: (w.rome ? 1 : 0) + (w.wwii ? 1 : 0),
+      modOrbBonusPct: (n.pBifrostOrb ? 4 : 0) + (n.pEnigmaBreak ? 5 : 0),
+      patronCdScale: (n.pValkyrieCd ? 0.80 : 1.0) * (n.pFleetCommand ? 0.85 : 1.0),
     };
   }
 

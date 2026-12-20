@@ -531,6 +531,275 @@
   const ORIG_CAMELOT_STRIPS = generateCamelotBaseStrips();
 
   /* =========================================================================
+     ERA VI: INDUSTRIAL AGE (GRAND IRONWORKS — 6×5 PAY-ANYWHERE TUMBLE + BRASS GEARS)
+     ========================================================================= */
+  const IND_REG = ['LOCO', 'FACTORY', 'DYNAMO', 'AIRSHIP', 'TOPHAT', 'POCKETWATCH', 'ANVIL', 'LAMP', 'WRENCH'];
+  const IND_REG_SET = new Set(IND_REG);
+  const IND_SCATTERS = new Set(['BOILER', 'RAIL', 'SAFE']);
+  const isIndustrialScatter = (s) => IND_SCATTERS.has(s);
+  const isIndustrialWild = (s) => s === 'W_I' || s === 'GW_I';
+
+  const IND_SYM_META = {
+    LOCO: 'Iron Steam Locomotive', FACTORY: 'Grand Ironworks Foundry', DYNAMO: 'Tesla Brass Dynamo',
+    AIRSHIP: 'Victorian Brass Airship', TOPHAT: 'Tycoon Top Hat', POCKETWATCH: 'Brass Pocket Watch',
+    ANVIL: 'Forged Steel Anvil', LAMP: 'Victorian Gaslight Lamp', WRENCH: 'Iron Pipe Wrench',
+    GEAR_MULT: 'Brass Gear Multiplier (2×–50×)', W_I: 'Steam Piston Wild', GW_I: 'Golden Turbine Wild (2×)',
+    BULLION: 'Gold Bullion', BOILER: 'Steamworks Boiler', RAIL: 'Express Rail Ticket', SAFE: 'Tycoon Vault Key',
+    BLANK: 'Sooty Iron Blank',
+  };
+
+  // Pay-Anywhere on 6×5 (30 cells): pays for 8–9, 10–11, 12+ matching symbols anywhere on grid!
+  const IND_PAYTABLE = {
+    LOCO:        { 8: 40,  10: 98,  12: 250 },
+    FACTORY:     { 8: 29,  10: 72,  12: 180 },
+    DYNAMO:      { 8: 22,  10: 54,  12: 135 },
+    AIRSHIP:     { 8: 17,  10: 42,  12: 105 },
+    TOPHAT:      { 8: 12.5,10: 31,  12: 76  },
+    POCKETWATCH: { 8: 10,  10: 24,  12: 58  },
+    ANVIL:       { 8: 8.0, 10: 18.5,12: 44  },
+    LAMP:        { 8: 6.2, 10: 14.5,12: 34  },
+    WRENCH:      { 8: 4.8, 10: 11.5,12: 27  },
+  };
+
+  const IND_JACKPOTS = {
+    MINI:  { name: 'MINI',  seed: 22,    contrib: 0.012 },
+    MINOR: { name: 'MINOR', seed: 82,    contrib: 0.014 },
+    MAJOR: { name: 'MAJOR', seed: 350,   contrib: 0.016 },
+    GRAND: { name: 'GRAND', seed: 2000,  contrib: 0.020 },
+    SUPER: { name: 'SUPER', seed: 13500, contrib: 0.010, masteryOnly: true },
+  };
+
+  const IND_BULLION_TABLE = [
+    { label: '2×',    mult: 2.0,   weight: 160, tier: null },
+    { label: '3×',    mult: 3.0,   weight: 140, tier: null },
+    { label: '5×',    mult: 5.0,   weight: 115, tier: null },
+    { label: '8×',    mult: 8.0,   weight: 85,  tier: null },
+    { label: '12×',   mult: 12.0,  weight: 50,  tier: null },
+    { label: '18×',   mult: 18.0,  weight: 28,  tier: null },
+    { label: '28×',   mult: 28.0,  weight: 16,  tier: null },
+    { label: 'MINI',  mult: 22.0,  weight: 26,  tier: 'MINI' },
+    { label: 'MINOR', mult: 82.0,  weight: 7,   tier: 'MINOR' },
+    { label: 'MAJOR', mult: 350.0, weight: 3,   tier: 'MAJOR' },
+  ];
+  const IND_BULLION_LUT = [];
+  for (const e of IND_BULLION_TABLE) for (let i = 0; i < e.weight; i++) IND_BULLION_LUT.push(e);
+
+  const IND_GEAR_TABLE = [
+    { mult: 2,  weight: 260 },
+    { mult: 3,  weight: 220 },
+    { mult: 4,  weight: 160 },
+    { mult: 5,  weight: 130 },
+    { mult: 6,  weight: 85  },
+    { mult: 8,  weight: 60  },
+    { mult: 10, weight: 40  },
+    { mult: 12, weight: 22  },
+    { mult: 15, weight: 12  },
+    { mult: 20, weight: 6   },
+    { mult: 25, weight: 3   },
+    { mult: 50, weight: 2   },
+  ];
+  const IND_GEAR_LUT = [];
+  for (const e of IND_GEAR_TABLE) for (let i = 0; i < e.weight; i++) IND_GEAR_LUT.push(e.mult);
+
+  const IND_SANCTUMS = [
+    { id: 0, name: 'I. Coal Mill Workshop',   mult: 1.0,  cost: 0,           desc: 'Humble soot-stained workshop of the iron age.' },
+    { id: 1, name: 'II. Steam Ironworks',     mult: 1.6,  cost: 1200000,     desc: '1.6× ALL Gold Bullion payouts & jackpots this run.' },
+    { id: 2, name: 'III. Grand Rail Terminus',mult: 2.8,  cost: 48000000,    desc: '2.8× ALL Gold Bullion payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Electric Dynamo Hall',mult: 5.0,  cost: 2200000000,  desc: '5.0× ALL Gold Bullion payouts & jackpots this run.' },
+    { id: 4, name: 'V. Crystal Palace Dome',  mult: 10.0, cost: 95000000000, desc: '10× ALL Gold Bullion payouts & jackpots this run.' },
+  ];
+
+  const IND_LADDER = [
+    { tier: 1, roman: 'I',   title: 'Iron Foundry Hold & Extreme',          short: 'Gold Bullion, Molten Crucibles, Steam Pistons & Extreme Vol', desc: 'Unveils Iron Foundry Hold & Spin on the full 6×5 board! Molten Crucibles pour liquid gold onto neighboring cells while Steam Pistons slam across entire rows!' },
+    { tier: 2, roman: 'II',  title: 'Grand Steamworks Free Spins',          short: 'Never-Resetting Total Factory Multiplier from Brass Gears', desc: 'Unveils Grand Steamworks Free Spins! Every Brass Gear Multiplier (2×–50×) on a winning tumble adds permanently to your Total Factory Multiplier!' },
+    { tier: 3, roman: 'III', title: 'Transcontinental Rail Race',           short: 'Express Rail Tickets & 4-Locomotive Steam Race + Pressure Ring', desc: 'Unveils the Transcontinental Rail Race! Four iron locomotives race across the brass track with a 2×–5× Pressure Ring for Jackpots or Super Steamworks FS!' },
+    { tier: 4, roman: 'IV',  title: 'Tycoon Vault Heist & Crystal Palace',  short: 'Tycoon Vault Safe-Crack, 2× Mastery & The Crystal Palace Wonder!', desc: 'Completes the Industrial Age! Unlocks the Tycoon Vault Heist bonus and lets you construct THE CRYSTAL PALACE to unlock Era VII: World War II!' },
+    { tier: 5, roman: 'V',   title: 'Grand Tycoon: Age of Steam Mastery',   short: 'Golden Turbine 2× Wilds, IRONWORKS SUPER Jackpot & Endless Trials', desc: 'Master the Age of Steam with Golden Turbine 2× Wilds and the IRONWORKS SUPER Jackpot!' },
+  ];
+
+  const IND_UPGRADES = [
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Imperial Bullion Press',      max: 35, baseCost: 6800,     growth: 2.50, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Bessemer Steel Refining',     max: 30, baseCost: 11000,    growth: 2.64, effectText: (l) => `Pay-Anywhere pays ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Clockwork Auto-Engine',       max: 5,  baseCost: 14000,    growth: 3.45, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
+    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Steam Pressure & Gear Gauge', max: 8,  baseCost: 18000,    growth: 2.98, effectText: (l) => `Gear Mult boost +${l * 12}% & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
+    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Watt Flywheel Governor',      max: 4,  baseCost: 23000,    growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
+    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'High-Torque Brass Gears',     max: 4,  baseCost: 48000,    growth: 7.45, effectText: (l) => `Gear Multiplier floor +${l}× → +${l + 1}× & Wild boost` },
+    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Piston Forge (+Craft Wild)',  max: 6,  baseCost: 68000,    growth: 4.50, effectText: (l) => `+${l} → +${l + 1} crafted Steam Piston Wilds (Craft tab)` },
+    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Melt Pipe Wrenches (→ Loco)', max: 8,  baseCost: 90000,    growth: 4.10, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Wrenches upgraded on strips` },
+    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Bullion Foundry (+Craft Bar)',max: 6,  baseCost: 280000,   growth: 5.00, effectText: (l) => `+${l} → +${l + 1} crafted Gold Bullion bars (Craft tab)` },
+    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Crucible & Piston Mastery',   max: 6,  baseCost: 420000,   growth: 4.80, effectText: (l) => `${15 + l * 2.5}% Crucible/Piston rate · ${(1 + l * 0.45).toFixed(2)}× Bullion value` },
+    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Bank of London Treasury',     max: 10, baseCost: 320000,   growth: 4.00, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Bullion & Jackpots` },
+    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Grand Depot (+Craft Scatter)',max: 6,  baseCost: 800000,   growth: 5.10, effectText: (l) => `+${l} → +${l + 1} crafted Boiler/Rail/Vault Scatters` },
+    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Tesla Coil Resonance',        max: 8,  baseCost: 700000,   growth: 4.40, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
+    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Steamworks Dynamo Mastery',   max: 6,  baseCost: 1200000,  growth: 4.80, effectText: (l) => `Steamworks/Rail/Vault pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
+    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',        max: 1,  baseCost: 7500000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
+  ];
+
+  const IND_BOUNTIES = [
+    { id: 'iSpins12',   minP: 0, type: 'spins',       goal: 12, text: 'Spin the 6×5 Grand Ironworks 12 times',         multEv: 5 },
+    { id: 'iGears3',    minP: 0, type: 'gearWins',    goal: 3,  text: 'Land 3 winning Brass Gear Multiplier tumbles',  multEv: 7 },
+    { id: 'iLoco3',     minP: 0, type: 'topSymWays',  goal: 3,  text: 'Hit 3 Steam Locomotive Pay-Anywhere wins',      multEv: 6 },
+    { id: 'iBigWin1',   minP: 0, type: 'bigWins',     goal: 1,  text: 'Land a Big Win (5%+ of Prestige Goal)',         multEv: 7 },
+    { id: 'iVault1',    minP: 1, type: 'vaults',      goal: 1,  text: 'Complete an Iron Foundry Hold & Spin',          multEv: 7 },
+    { id: 'iOrbs18',    minP: 1, type: 'orbsLanded',  goal: 18, text: 'Land 18 Gold Bullion bars on the reels',        multEv: 6 },
+    { id: 'iFs1',       minP: 2, type: 'freeSpins',   goal: 1,  text: 'Trigger Grand Steamworks Free Spins',           multEv: 7 },
+    { id: 'iRail1',     minP: 3, type: 'railRaces',   goal: 1,  text: 'Complete a Transcontinental Rail Race',         multEv: 8 },
+  ];
+
+  function generateIndustrialBaseStrips() {
+    const weights = [
+      ['LOCO', 5], ['FACTORY', 6], ['DYNAMO', 6], ['AIRSHIP', 7],
+      ['TOPHAT', 8], ['POCKETWATCH', 9], ['ANVIL', 9], ['LAMP', 10], ['WRENCH', 10],
+      ['GEAR_MULT', 2],
+    ];
+    const strips = [];
+    for (let r = 0; r < 6; r++) {
+      const arr = [];
+      let seed = 1851 + r * 227;
+      const next = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
+      for (const [sym, cnt] of weights) for (let i = 0; i < cnt; i++) arr.push(sym);
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = next() % (i + 1);
+        const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+      }
+      if (r >= 1 && r <= 4) arr.splice(18, 0, 'W_I');
+      arr.splice(7, 0, 'BULLION', 'BULLION');
+      arr.splice(38, 0, 'BULLION', 'BULLION');
+      arr.splice(12, 0, 'BOILER');
+      arr.splice(31, 0, 'RAIL');
+      arr.splice(54, 0, 'SAFE');
+      strips.push(arr);
+    }
+    return strips;
+  }
+  const ORIG_IND_STRIPS = generateIndustrialBaseStrips();
+
+  /* =========================================================================
+     ERA VII: WORLD WAR II (OPERATION VICTORY — 5×4 1,024 WAYS + RADAR LOCK-ON + PARATROOPERS)
+     ========================================================================= */
+  const WWII_REG = ['SPITFIRE', 'BATTLESHIP', 'SHERMAN', 'RADAR', 'ENIGMA', 'MEDAL', 'COMPASS', 'RADIO', 'DOG_TAGS'];
+  const WWII_REG_SET = new Set(WWII_REG);
+  const WWII_SCATTERS = new Set(['BLITZ_FS', 'CONVOY', 'CIPHER']);
+  const isWwiiScatter = (s) => WWII_SCATTERS.has(s);
+  const isWwiiWild = (s) => s === 'W_W' || s === 'GW_W';
+
+  const WWII_SYM_META = {
+    SPITFIRE: 'Spitfire Mk IX Fighter', BATTLESHIP: 'Allied Dreadnought Battleship', SHERMAN: 'M4 Sherman Tank',
+    RADAR: 'Tactical Radar Dish', ENIGMA: 'Enigma Cipher Machine', MEDAL: 'Medal of Valor',
+    COMPASS: 'Officer Field Compass', RADIO: 'Command Field Radio', DOG_TAGS: 'Allied Dog Tags',
+    W_W: 'Airborne Paratrooper Wild', GW_W: 'Supreme Allied Wild (2×)',
+    BOND: 'Gold War Bond', BLITZ_FS: 'Airborne Assault Wings', CONVOY: 'Atlantic Convoy', CIPHER: 'Enigma Code Rotor',
+    BLANK: 'Armored Steel Blank',
+  };
+
+  const WWII_PAYTABLE = {
+    SPITFIRE:   { 3: 7.5, 4: 20,   5: 60 },
+    BATTLESHIP: { 3: 5.5, 4: 14,   5: 42 },
+    SHERMAN:    { 3: 4.0, 4: 10.5, 5: 30 },
+    RADAR:      { 3: 3.2, 4: 8.5,  5: 24 },
+    ENIGMA:     { 3: 2.4, 4: 6.2,  5: 17 },
+    MEDAL:      { 3: 1.9, 4: 4.8,  5: 13 },
+    COMPASS:    { 3: 1.5, 4: 3.8,  5: 10 },
+    RADIO:      { 3: 1.2, 4: 3.0,  5: 8.0 },
+    DOG_TAGS:   { 3: 0.9, 4: 2.3,  5: 6.0 },
+  };
+
+  const WWII_JACKPOTS = {
+    MINI:  { name: 'MINI',  seed: 24,    contrib: 0.012 },
+    MINOR: { name: 'MINOR', seed: 90,    contrib: 0.014 },
+    MAJOR: { name: 'MAJOR', seed: 380,   contrib: 0.016 },
+    GRAND: { name: 'GRAND', seed: 2200,  contrib: 0.020 },
+    SUPER: { name: 'SUPER', seed: 15000, contrib: 0.010, masteryOnly: true },
+  };
+
+  const WWII_BOND_TABLE = [
+    { label: '2×',    mult: 2.0,   weight: 160, tier: null },
+    { label: '3×',    mult: 3.0,   weight: 140, tier: null },
+    { label: '5×',    mult: 5.0,   weight: 115, tier: null },
+    { label: '8×',    mult: 8.0,   weight: 85,  tier: null },
+    { label: '12×',   mult: 12.0,  weight: 50,  tier: null },
+    { label: '18×',   mult: 18.0,  weight: 28,  tier: null },
+    { label: '30×',   mult: 30.0,  weight: 16,  tier: null },
+    { label: 'MINI',  mult: 24.0,  weight: 26,  tier: 'MINI' },
+    { label: 'MINOR', mult: 90.0,  weight: 7,   tier: 'MINOR' },
+    { label: 'MAJOR', mult: 380.0, weight: 3,   tier: 'MAJOR' },
+  ];
+  const WWII_BOND_LUT = [];
+  for (const e of WWII_BOND_TABLE) for (let i = 0; i < e.weight; i++) WWII_BOND_LUT.push(e);
+
+  const WWII_SANCTUMS = [
+    { id: 0, name: 'I. Forward Outpost',      mult: 1.0,  cost: 0,            desc: 'Allied field camp on the eve of Operation Victory.' },
+    { id: 1, name: 'II. Bletchley Park',      mult: 1.6,  cost: 7500000,      desc: '1.6× ALL War Bond payouts & jackpots this run.' },
+    { id: 2, name: 'III. RAF Airfield Base',  mult: 2.8,  cost: 300000000,    desc: '2.8× ALL War Bond payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Atlantic Fleet HQ',   mult: 5.0,  cost: 14000000000,  desc: '5.0× ALL War Bond payouts & jackpots this run.' },
+    { id: 4, name: 'V. Supreme Allied HQ',    mult: 10.0, cost: 650000000000, desc: '10× ALL War Bond payouts & jackpots this run.' },
+  ];
+
+  const WWII_LADDER = [
+    { tier: 1, roman: 'I',   title: 'Battleship Strike Hold & Extreme',    short: 'Gold War Bonds, Artillery Salvos (×1.75) & Extreme Vol', desc: 'Unveils Battleship Strike Hold & Spin! Naval Artillery Salvos bombard up to 4 locked War Bonds per strike, multiplying their values ×1.75!' },
+    { tier: 2, roman: 'II',  title: 'Airborne Assault Free Spins',         short: 'Persistent Upgrading Radar Crosshairs (2×→16×) & Paratrooper Drops', desc: 'Unveils Airborne Assault Free Spins! Radar Lock-On crosshairs stay locked across spins and upgrade 2× → 4× → 8× → 16× while Paratroopers drop onto reels!' },
+    { tier: 3, roman: 'III', title: 'Atlantic Convoy Escort',              short: '3-Wave Animated Naval Convoy Escort + 2×–5× Command Ring', desc: 'Unveils the Atlantic Convoy Escort! Guide Allied ships through 3 sonar waves with a 2×–5× Command Ring for Fleet Jackpots or Super Airborne FS!' },
+    { tier: 4, roman: 'IV',  title: 'Enigma Codebreaker & Victory Wonder', short: 'Enigma 3-Rotor Cipher Bonus, 2× Mastery & Monument of Victory!', desc: 'Completes World War II! Unlocks the Enigma Codebreaker bonus and lets you erect the MONUMENT OF VICTORY across all 7 Eras!' },
+    { tier: 5, roman: 'V',   title: 'Supreme Commander: Victory Mastery',  short: 'Supreme Allied 2× Wilds, VICTORY SUPER Jackpot & Endless Trials', desc: 'Command the final frontier with Supreme Allied 2× Wilds and the VICTORY SUPER Jackpot!' },
+  ];
+
+  const WWII_UPGRADES = [
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'War Bonds Treasury Press',    max: 35, baseCost: 36000,    growth: 2.52, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Combined Arms Doctrine',      max: 30, baseCost: 58000,    growth: 2.66, effectText: (l) => `Tactical 1,024 ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Automated Command Desk',      max: 5,  baseCost: 72000,    growth: 3.45, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
+    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Radar Lock & Momentum',       max: 8,  baseCost: 95000,    growth: 3.00, effectText: (l) => `Radar Lock power +${Math.floor(l / 2)}× & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
+    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Merlin Aero-Engine Drive',    max: 4,  baseCost: 120000,   growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
+    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Radar Fire-Control Optics',   max: 4,  baseCost: 250000,   growth: 7.50, effectText: (l) => `Radar Lock & Paratrooper Mult +${l}× → +${l + 1}×` },
+    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'C-47 Airlift (+Craft Wild)',  max: 6,  baseCost: 360000,   growth: 4.55, effectText: (l) => `+${l} → +${l + 1} crafted Paratrooper Wilds (Craft tab)` },
+    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Promote Dog Tags (→ Spitfire)',max: 8, baseCost: 480000,   growth: 4.15, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Dog Tags upgraded on strips` },
+    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'War Bond Drive (+Craft Bond)',max: 6,  baseCost: 1500000,  growth: 5.05, effectText: (l) => `+${l} → +${l + 1} crafted Gold War Bonds (Craft tab)` },
+    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Battleship Broadside Mastery',max: 6,  baseCost: 2200000,  growth: 4.85, effectText: (l) => `${16 + l * 3}% Artillery Salvo rate · ${(1 + l * 0.45).toFixed(2)}× Bond value` },
+    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Allied Reserve Treasury',     max: 10, baseCost: 1700000,  growth: 4.05, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Bonds & Jackpots` },
+    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Signal Corps (+Craft Scatter)',max: 6, baseCost: 4200000,  growth: 5.15, effectText: (l) => `+${l} → +${l + 1} crafted Airborne/Convoy/Cipher Scatters` },
+    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Ultra Signal Intercept',      max: 8,  baseCost: 3800000,  growth: 4.45, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
+    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Operation Overlord Mastery',  max: 6,  baseCost: 6400000,  growth: 4.85, effectText: (l) => `Airborne/Convoy/Enigma pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
+    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',        max: 1,  baseCost: 40000000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
+  ];
+
+  const WWII_BOUNTIES = [
+    { id: 'wSpins12',   minP: 0, type: 'spins',       goal: 12, text: 'Spin the 5×4 Command Grid 12 times',            multEv: 5 },
+    { id: 'wRadar3',    minP: 0, type: 'radarHits',   goal: 3,  text: 'Score 3 Radar Lock-On multiplied wins',         multEv: 7 },
+    { id: 'wSpit3',     minP: 0, type: 'topSymWays',  goal: 3,  text: 'Land 3 Spitfire Fighter ways wins',             multEv: 6 },
+    { id: 'wBigWin1',   minP: 0, type: 'bigWins',     goal: 1,  text: 'Land a Big Win (5%+ of Prestige Goal)',         multEv: 7 },
+    { id: 'wVault1',    minP: 1, type: 'vaults',      goal: 1,  text: 'Complete a Battleship Strike Hold & Spin',      multEv: 7 },
+    { id: 'wOrbs18',    minP: 1, type: 'orbsLanded',  goal: 18, text: 'Land 18 Gold War Bonds on the reels',           multEv: 6 },
+    { id: 'wFs1',       minP: 2, type: 'freeSpins',   goal: 1,  text: 'Trigger Airborne Assault Free Spins',           multEv: 7 },
+    { id: 'wConvoy1',   minP: 3, type: 'convoys',     goal: 1,  text: 'Complete an Atlantic Convoy Escort',            multEv: 8 },
+  ];
+
+  function generateWwiiBaseStrips() {
+    const weights = [
+      ['SPITFIRE', 4], ['BATTLESHIP', 5], ['SHERMAN', 6], ['RADAR', 6],
+      ['ENIGMA', 7], ['MEDAL', 8], ['COMPASS', 8], ['RADIO', 9], ['DOG_TAGS', 9],
+    ];
+    const strips = [];
+    for (let r = 0; r < 5; r++) {
+      const arr = [];
+      let seed = 1944 + r * 263;
+      const next = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
+      for (const [sym, cnt] of weights) for (let i = 0; i < cnt; i++) arr.push(sym);
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = next() % (i + 1);
+        const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+      }
+      if (r >= 1 && r <= 3) { arr.splice(15, 0, 'W_W'); arr.splice(42, 0, 'W_W'); }
+      arr.splice(7, 0, 'BOND', 'BOND');
+      arr.splice(35, 0, 'BOND', 'BOND');
+      arr.splice(4, 0, 'BLITZ_FS');
+      arr.splice(26, 0, 'CONVOY');
+      arr.splice(49, 0, 'CIPHER');
+      strips.push(arr);
+    }
+    return strips;
+  }
+  const ORIG_WWII_STRIPS = generateWwiiBaseStrips();
+
+  /* =========================================================================
      ERA THRESHOLDS & MILESTONES
      ========================================================================= */
   function getEraPrestigeThreshold(eraId, asc) {
@@ -542,6 +811,22 @@
       if (asc === 2) return 1350000000000;
       if (asc === 3) return 105000000000000;
       return Math.round(5500000000000000 * Math.pow(18, asc - 4));
+    }
+    if (eraId === 'industrial') {
+      // Era VI endgame scaling accounts for 5 built Wonders & expanded Pantheon tree (~60×-90× cross-era mults)
+      if (asc === 0) return 1800000;
+      if (asc === 1) return 2400000000;
+      if (asc === 2) return 9500000000000;
+      if (asc === 3) return 850000000000000;
+      return Math.round(45000000000000000 * Math.pow(18, asc - 4));
+    }
+    if (eraId === 'wwii') {
+      // Era VII endgame scaling accounts for 6 built Wonders & deep Pantheon tree (~200×-300× cross-era mults)
+      if (asc === 0) return 11000000;
+      if (asc === 1) return 16000000000;
+      if (asc === 2) return 68000000000000;
+      if (asc === 3) return 6800000000000000;
+      return Math.round(380000000000000000 * Math.pow(20, asc - 4));
     }
     const scale = eraId === 'norse' ? 1.55 : eraId === 'rome' ? 1.35 : 1.15;
     if (asc === 0) return Math.round(9000 * scale);
@@ -580,6 +865,24 @@
       if (asc === 4) return { label: 'Defeat 2 Dragon’s Lair Boss Chests this run', cur: f.lairs || 0, req: 2 };
       const reqV = 3 + Math.min(6, asc - 4);
       return { label: `Chivalry Mastery: Complete ${reqV} Dragon’s Hoards`, cur: f.vaults || 0, req: reqV };
+    }
+    if (eraId === 'industrial') {
+      if (asc === 0) return { label: 'Land 4 winning Brass Gear Multiplier tumbles', cur: f.gearWins || 0, req: 4 };
+      if (asc === 1) return { label: 'Complete 4 Iron Foundry Hold & Spins this run', cur: f.vaults || 0, req: 4 };
+      if (asc === 2) return { label: 'Trigger 3 Grand Steamworks Free Spins this run', cur: f.freeSpins || 0, req: 3 };
+      if (asc === 3) return { label: 'Complete 3 Transcontinental Rail Races', cur: f.railRaces || 0, req: 3 };
+      if (asc === 4) return { label: 'Crack 2 Tycoon Vault Heists this run', cur: f.vaultHeists || 0, req: 2 };
+      const reqV = 3 + Math.min(6, asc - 4);
+      return { label: `Ironworks Mastery: Complete ${reqV} Iron Foundries`, cur: f.vaults || 0, req: reqV };
+    }
+    if (eraId === 'wwii') {
+      if (asc === 0) return { label: 'Score 5 Radar Lock-On multiplied wins this run', cur: f.radarHits || 0, req: 5 };
+      if (asc === 1) return { label: 'Complete 4 Battleship Strike Hold & Spins', cur: f.vaults || 0, req: 4 };
+      if (asc === 2) return { label: 'Trigger 3 Airborne Assault Free Spins this run', cur: f.freeSpins || 0, req: 3 };
+      if (asc === 3) return { label: 'Complete 3 Atlantic Convoy Escorts this run', cur: f.convoys || 0, req: 3 };
+      if (asc === 4) return { label: 'Decrypt 2 Enigma Codebreakers this run', cur: f.enigmas || 0, req: 2 };
+      const reqV = 3 + Math.min(6, asc - 4);
+      return { label: `Supreme Mastery: Complete ${reqV} Battleship Strikes`, cur: f.vaults || 0, req: reqV };
     }
     // Norse Valhalla
     if (asc === 0) return { label: 'Hit 3 Large Clusters (8+ symbols) this run', cur: f.clusters8 || 0, req: 3 };
@@ -647,19 +950,21 @@
     const isGreece = eraId === 'greece';
     const isNorse = eraId === 'norse';
     const isCamelot = eraId === 'camelot';
-    const orig = isGreece ? ORIG_GREECE_STRIPS : isNorse ? ORIG_NORSE_STRIPS : isCamelot ? ORIG_CAMELOT_STRIPS : ORIG_ROME_STRIPS;
-    const cols = (isGreece || isNorse) ? 6 : 5;
-    const orbSym = isGreece ? 'PEARL' : isNorse ? 'BIFROST' : isCamelot ? 'SOVEREIGN' : 'DENARIUS';
-    const wildSym = isGreece ? 'W_G' : isNorse ? 'W_N' : isCamelot ? 'W_C' : 'W_R';
-    const gWildSym = isGreece ? 'GW_G' : isNorse ? 'GW_N' : isCamelot ? 'GW_C' : 'GW_R';
-    const low1 = isGreece ? 'OMEGA' : isNorse ? 'RUNE' : isCamelot ? 'ROSE' : 'COIN_LOW';
-    const low2 = isGreece ? 'LAUREL' : isNorse ? 'AXE' : isCamelot ? 'CROWN' : 'SWORD';
-    const top1 = isGreece ? 'ZEUS' : isNorse ? 'ODIN' : isCamelot ? 'ARTHUR' : 'CAESAR';
-    const top2 = isGreece ? 'ATHENA' : isNorse ? 'THOR' : isCamelot ? 'DRAGON' : 'GLAD';
-    const sc1 = isGreece ? 'BOLT' : isNorse ? 'RAGNAROK' : isCamelot ? 'SIEGE' : 'ARENA';
-    const sc2 = isGreece ? 'ORACLE' : isNorse ? 'YGGDRASIL' : isCamelot ? 'JOUST' : 'RACE';
-    const sc3 = isGreece ? 'LABYRINTH' : isNorse ? null : isCamelot ? 'LAIR' : 'TRIUMPH';
-    const regPool = isGreece ? GREECE_REG : isNorse ? NORSE_REG : isCamelot ? CAMELOT_REG : ROME_REG;
+    const isIndustrial = eraId === 'industrial';
+    const isWwii = eraId === 'wwii';
+    const orig = isGreece ? ORIG_GREECE_STRIPS : isNorse ? ORIG_NORSE_STRIPS : isCamelot ? ORIG_CAMELOT_STRIPS : isIndustrial ? ORIG_IND_STRIPS : isWwii ? ORIG_WWII_STRIPS : ORIG_ROME_STRIPS;
+    const cols = (isGreece || isNorse || isIndustrial) ? 6 : 5;
+    const orbSym = isGreece ? 'PEARL' : isNorse ? 'BIFROST' : isCamelot ? 'SOVEREIGN' : isIndustrial ? 'BULLION' : isWwii ? 'BOND' : 'DENARIUS';
+    const wildSym = isGreece ? 'W_G' : isNorse ? 'W_N' : isCamelot ? 'W_C' : isIndustrial ? 'W_I' : isWwii ? 'W_W' : 'W_R';
+    const gWildSym = isGreece ? 'GW_G' : isNorse ? 'GW_N' : isCamelot ? 'GW_C' : isIndustrial ? 'GW_I' : isWwii ? 'GW_W' : 'GW_R';
+    const low1 = isGreece ? 'OMEGA' : isNorse ? 'RUNE' : isCamelot ? 'ROSE' : isIndustrial ? 'WRENCH' : isWwii ? 'DOG_TAGS' : 'COIN_LOW';
+    const low2 = isGreece ? 'LAUREL' : isNorse ? 'AXE' : isCamelot ? 'CROWN' : isIndustrial ? 'LAMP' : isWwii ? 'RADIO' : 'SWORD';
+    const top1 = isGreece ? 'ZEUS' : isNorse ? 'ODIN' : isCamelot ? 'ARTHUR' : isIndustrial ? 'LOCO' : isWwii ? 'SPITFIRE' : 'CAESAR';
+    const top2 = isGreece ? 'ATHENA' : isNorse ? 'THOR' : isCamelot ? 'DRAGON' : isIndustrial ? 'FACTORY' : isWwii ? 'BATTLESHIP' : 'GLAD';
+    const sc1 = isGreece ? 'BOLT' : isNorse ? 'RAGNAROK' : isCamelot ? 'SIEGE' : isIndustrial ? 'BOILER' : isWwii ? 'BLITZ_FS' : 'ARENA';
+    const sc2 = isGreece ? 'ORACLE' : isNorse ? 'YGGDRASIL' : isCamelot ? 'JOUST' : isIndustrial ? 'RAIL' : isWwii ? 'CONVOY' : 'RACE';
+    const sc3 = isGreece ? 'LABYRINTH' : isNorse ? null : isCamelot ? 'LAIR' : isIndustrial ? 'SAFE' : isWwii ? 'CIPHER' : 'TRIUMPH';
+    const regPool = isGreece ? GREECE_REG : isNorse ? NORSE_REG : isCamelot ? CAMELOT_REG : isIndustrial ? IND_REG : isWwii ? WWII_REG : ROME_REG;
 
     const filterFn = (strips) => strips.map((st, r) => st.map((sym, idx) => {
       if (sym === orbSym && !h.hasP1) return regPool[(r * 5 + idx * 3) % regPool.length];
@@ -687,7 +992,7 @@
     }
 
     // 2. Crafted Wilds
-    const wildReels = (isGreece || isNorse) ? [1, 2, 3, 4] : [1, 2, 3];
+    const wildReels = (isGreece || isNorse || isIndustrial) ? [1, 2, 3, 4] : [1, 2, 3];
     const wildTargets = (craft.wilds || []).slice(0, h.upg.addWilds || 0);
     for (let i = 0; i < wildExtra; i++) wildTargets.push(wildReels[i % wildReels.length]);
     if (h.volatility === 'high') { wildTargets.push(1, 3); }
@@ -742,7 +1047,7 @@
     }
 
     // 5. Volatility Base-Strip Transformation
-    const isSc = isGreece ? isGreeceScatter : isNorse ? isNorseScatter : isCamelot ? isCamelotScatter : isRomeScatter;
+    const isSc = isGreece ? isGreeceScatter : isNorse ? isNorseScatter : isCamelot ? isCamelotScatter : isIndustrial ? isIndustrialScatter : isWwii ? isWwiiScatter : isRomeScatter;
     if (h.volatility === 'high') {
       for (let r = 0; r < cols; r++) {
         base[r] = base[r].map((sym, idx) => ((sym === low1 || sym === low2) && (idx % 5 !== 0)) ? 'BLANK' : sym);
@@ -770,6 +1075,14 @@
     if (eraId === 'camelot') {
       if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 11000, tier: 'SUPER' };
       return CAMELOT_SOV_LUT[csprngInt(CAMELOT_SOV_LUT.length)];
+    }
+    if (eraId === 'industrial') {
+      if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 13500, tier: 'SUPER' };
+      return IND_BULLION_LUT[csprngInt(IND_BULLION_LUT.length)];
+    }
+    if (eraId === 'wwii') {
+      if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 15000, tier: 'SUPER' };
+      return WWII_BOND_LUT[csprngInt(WWII_BOND_LUT.length)];
     }
     if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 10000, tier: 'SUPER' };
     return ROME_DENARIUS_LUT[csprngInt(ROME_DENARIUS_LUT.length)];
@@ -1708,12 +2021,551 @@
     return { total: dmgMult * h.bonusPayMult * ps * stake + chestWin, chestTier, dmgMult };
   }
 
+  /* =========================================================================
+     ERA VI: INDUSTRIAL 6×5 PAY-ANYWHERE TUMBLE + BRASS GEAR MULTIPLIERS & BONUSES
+     ========================================================================= */
+  function rollIndustrialGearMult(h, isFs = false) {
+    let raw = IND_GEAR_LUT[csprngInt(IND_GEAR_LUT.length)];
+    const floorAdd = Math.min(4, (h.upg.wildMult || 0));
+    const scale = 1 + (h.upg.hotStreak || 0) * 0.12;
+    let m = Math.round((raw + floorAdd) * scale * (isFs ? 1.15 : 1.0));
+    return Math.max(2, Math.min(50, m));
+  }
+
+  function evalIndustrialGridOnce(grid, h, stake) {
+    const counts = {};
+    const coords = {};
+    const wildCoords = [];
+    let wildBonus = 0;
+    for (let c = 0; c < 6; c++) {
+      for (let r = 0; r < 5; r++) {
+        const s = grid[c][r];
+        if (IND_REG_SET.has(s)) {
+          counts[s] = (counts[s] || 0) + 1;
+          if (!coords[s]) coords[s] = [];
+          coords[s].push({ col: c, row: r });
+        } else if (s === 'W_I') {
+          wildBonus += 1;
+          wildCoords.push({ col: c, row: r });
+        } else if (s === 'GW_I') {
+          wildBonus += 2;
+          wildCoords.push({ col: c, row: r });
+        }
+      }
+    }
+    const wins = [];
+    let rawTotal = 0;
+    const winCellMask = Array.from({ length: 6 }, () => [false, false, false, false, false]);
+    let usedWild = false;
+
+    for (const sym of IND_REG) {
+      const nat = counts[sym] || 0;
+      if (nat < 5) continue;
+      const tot = nat + wildBonus;
+      if (tot < 8) continue;
+      const pays = IND_PAYTABLE[sym];
+      const tierKey = tot >= 12 ? 12 : tot >= 10 ? 10 : 8;
+      const boost = tot >= 12 ? h.fiveKindBoost : tot >= 10 ? h.fourKindBoost : h.lowKindBoost;
+      const payout = (pays[tierKey] / BASE_COST) * h.payMult * boost * stake;
+      rawTotal += payout;
+      wins.push({ sym, count: tot, natCount: nat, payout });
+      for (const pt of coords[sym]) winCellMask[pt.col][pt.row] = true;
+      if (wildCoords.length) usedWild = true;
+    }
+    if (usedWild) {
+      for (const pt of wildCoords) winCellMask[pt.col][pt.row] = true;
+    }
+    return { wins, rawTotal, winCellMask };
+  }
+
+  function resolveIndustrialTumbles(strips, stops, h, persistMult = 1, stake = 1, isFs = false, baseGlobalMult = 1) {
+    const cursors = stops.slice();
+    const grid = Array.from({ length: 6 }, (_, c) => {
+      const st = strips[c], L = st.length, s = stops[c];
+      return [st[s % L], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L], st[(s + 4) % L]];
+    });
+    // Track per-cell rolled Gear Multiplier so Gears stay intact across tumbles!
+    const gearValGrid = Array.from({ length: 6 }, (_, c) =>
+      grid[c].map((s) => (s === 'GEAR_MULT' ? rollIndustrialGearMult(h, isFs) : 0))
+    );
+
+    const steps = [];
+    let rawSpinWin = 0;
+
+    for (let stepIdx = 0; stepIdx < 12; stepIdx++) {
+      const ev = evalIndustrialGridOnce(grid, h, stake);
+      if (ev.rawTotal <= 0) break;
+      rawSpinWin += ev.rawTotal;
+
+      const beforeGrid = grid.map((col) => [...col]);
+      const beforeGears = gearValGrid.map((col) => [...col]);
+      const shatterMask = Array.from({ length: 6 }, () => [false, false, false, false, false]);
+      const dropRows = Array.from({ length: 6 }, () => [0, 0, 0, 0, 0]);
+
+      for (let c = 0; c < 6; c++) {
+        const kept = [];
+        for (let r = 4; r >= 0; r--) {
+          const sym = grid[c][r];
+          const shatter = ev.winCellMask[c][r] && (IND_REG_SET.has(sym) || isIndustrialWild(sym));
+          shatterMask[c][r] = shatter;
+          if (!shatter) kept.unshift({ sym, gearVal: gearValGrid[c][r], fromRow: r });
+        }
+        const need = 5 - kept.length;
+        const st = strips[c], L = st.length;
+        const incoming = [];
+        for (let k = 0; k < need; k++) {
+          cursors[c] = (cursors[c] - 1 + L) % L;
+          const ns = st[cursors[c]];
+          incoming.unshift({ sym: ns, gearVal: ns === 'GEAR_MULT' ? rollIndustrialGearMult(h, isFs) : 0, fromRow: -(k + 1) });
+        }
+        const fullCol = incoming.concat(kept);
+        grid[c] = fullCol.map((x) => x.sym);
+        gearValGrid[c] = fullCol.map((x) => x.gearVal);
+        for (let r = 0; r < 5; r++) dropRows[c][r] = r - fullCol[r].fromRow;
+      }
+
+      steps.push({
+        grid: beforeGrid,
+        gearValGrid: beforeGears,
+        nextGrid: grid.map((col) => [...col]),
+        nextGearValGrid: gearValGrid.map((col) => [...col]),
+        winCellMask: ev.winCellMask,
+        shatterMask,
+        dropRows,
+        wins: ev.wins,
+        stepRawWin: ev.rawTotal,
+      });
+    }
+
+    const gearCoords = [];
+    let spinGearSum = 0;
+    const bullionCoords = [], boilerCoords = [], railCoords = [], safeCoords = [];
+    for (let c = 0; c < 6; c++) {
+      for (let r = 0; r < 5; r++) {
+        const s = grid[c][r];
+        if (s === 'GEAR_MULT') {
+          const mv = gearValGrid[c][r] || 2;
+          gearCoords.push({ col: c, row: r, mult: mv });
+          spinGearSum += mv;
+        } else if (s === 'BULLION') bullionCoords.push({ col: c, row: r });
+        else if (s === 'BOILER') boilerCoords.push({ col: c, row: r });
+        else if (s === 'RAIL') railCoords.push({ col: c, row: r });
+        else if (s === 'SAFE') safeCoords.push({ col: c, row: r });
+      }
+    }
+
+    let appliedGearMult = 1;
+    let endPersistMult = persistMult;
+    if (rawSpinWin > 0) {
+      if (isFs) {
+        if (spinGearSum > 0) {
+          endPersistMult = Math.min(200, (persistMult <= 1 ? 0 : persistMult) + spinGearSum);
+        }
+        appliedGearMult = Math.max(1, endPersistMult);
+      } else {
+        appliedGearMult = spinGearSum > 0 ? spinGearSum : 1;
+      }
+    }
+    const totalWin = rawSpinWin * appliedGearMult * baseGlobalMult;
+
+    return {
+      finalGrid: grid,
+      finalGearValGrid: gearValGrid,
+      steps,
+      cascadeCount: steps.length,
+      rawSpinWin,
+      spinGearSum,
+      appliedGearMult,
+      endPersistMult,
+      totalWin,
+      gearCoords,
+      bullionCoords,
+      boilerCoords,
+      railCoords,
+      safeCoords,
+    };
+  }
+
+  function simIronFoundryFast(initCount, h, stake = 1, progMults = null) {
+    const jp = IND_JACKPOTS;
+    const totalCells = 30; // 6×5 Iron Foundry board!
+    const locked = [];
+    const hitTiers = new Set();
+    const valOf = (p) => p.tier
+      ? (jp[p.tier].seed + (progMults ? (progMults[p.tier] || 0) : 0)) * h.jackpotMult * stake
+      : p.mult * h.orbCrownMult * stake;
+
+    for (let i = 0; i < initCount; i++) {
+      const p = drawEraOrbPrize('industrial', h.hasMastery);
+      if (p.tier) hitTiers.add(p.tier);
+      locked.push({ val: valOf(p), role: 'BULLION' });
+    }
+    let maxLives = h.holdStartLives;
+    let lives = maxLives;
+    const foundryPermille = 150 + (h.upg.vaultMastery || 0) * 25;
+    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+
+    while (lives > 0 && locked.length < totalCells) {
+      const emp = totalCells - locked.length;
+      let got = 0;
+      for (let i = 0; i < emp; i++) {
+        if (csprngInt(1000) < h.holdHitPermille) {
+          got++;
+          const rRoll = csprngInt(1000);
+          if (rRoll < modPermille) {
+            const mo = drawModifierOrb(maxLives < 5);
+            const std = locked.filter((x) => x.role === 'BULLION');
+            if (mo.mod === 'COLLECT') {
+              const sum = std.reduce((a, x) => a + x.val, 0) * 0.72;
+              locked.push({ val: Math.max(stake * h.orbCrownMult * 4, sum), role: 'COLLECT' });
+            } else if (mo.mod === 'DOUBLE') {
+              const picks = Math.min(std.length, 3);
+              for (let k = 0; k < picks; k++) std[csprngInt(std.length)].val *= 2;
+              locked.push({ val: stake * h.orbCrownMult * 3.5, role: 'DOUBLE' });
+            } else {
+              maxLives = Math.min(5, maxLives + 1);
+              locked.push({ val: stake * h.orbCrownMult * 4, role: 'LIFE' });
+            }
+          } else if (rRoll < modPermille + foundryPermille) {
+            const std = locked.filter((x) => x.role === 'BULLION');
+            if (csprngInt(2) === 0) {
+              // Molten Crucible: pours molten gold onto up to 4 neighboring locked cells (×1.65)
+              const hits = Math.min(std.length, 3 + csprngInt(2));
+              for (let k = 0; k < hits; k++) std[csprngInt(std.length)].val *= 1.65;
+              locked.push({ val: stake * h.orbCrownMult * 5, role: 'CRUCIBLE' });
+            } else {
+              // Steam Piston: slams across a row of up to 5 locked cells (×1.55)
+              const hits = Math.min(std.length, 3 + csprngInt(3));
+              for (let k = 0; k < hits; k++) std[csprngInt(std.length)].val *= 1.55;
+              locked.push({ val: stake * h.orbCrownMult * 4.5, role: 'PISTON' });
+            }
+          } else {
+            const p = drawEraOrbPrize('industrial', h.hasMastery);
+            if (p.tier) hitTiers.add(p.tier);
+            locked.push({ val: valOf(p), role: 'BULLION' });
+          }
+        }
+      }
+      if (got > 0) lives = maxLives;
+      else lives--;
+    }
+
+    let total = locked.reduce((a, x) => a + x.val, 0);
+    const hitGrand = locked.length >= totalCells;
+    if (hitGrand) {
+      total = total * 1.5 + (jp.GRAND.seed + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * stake;
+      hitTiers.add('GRAND');
+    } else if (locked.length >= Math.ceil(totalCells * 0.75)) {
+      total *= 1.35;
+    }
+    return { total, lockedCount: locked.length, hitGrand, hitTiers };
+  }
+
+  function simSteamworksFsFast(stripsFs, h, stake = 1, progMults = null, bonusSpins = 0, startMult = 3) {
+    let spinsLeft = h.baseFsSpins + bonusSpins;
+    let factoryMult = Math.max(3, startMult);
+    let total = 0, guard = 0;
+    while (spinsLeft > 0 && guard < 120) {
+      spinsLeft--; guard++;
+      const stops = stripsFs.map((st) => csprngInt(st.length));
+      const res = resolveIndustrialTumbles(stripsFs, stops, h, factoryMult, stake, true, h.bonusPayMult * 7.8);
+      total += res.totalWin;
+      factoryMult = res.endPersistMult;
+      if (res.boilerCoords.length >= 3) spinsLeft += 4;
+      if (h.hasP1 && res.bullionCoords.length >= 6) {
+        total += simIronFoundryFast(res.bullionCoords.length, h, stake, progMults).total;
+      }
+    }
+    return { total, endFactoryMult: factoryMult, spinsPlayed: guard };
+  }
+
+  function simRailRaceFast(stripsFs, h, stake = 1, progMults = null) {
+    const jp = IND_JACKPOTS;
+    const pos = [0, 0, 0, 0];
+    const tiers = ['MINI', 'MINOR', 'MAJOR', 'GRAND'];
+    const weights = [28, 32, 28, 12];
+    let winner = 0, laps = 0;
+    while (laps < 42) {
+      laps++;
+      const roll = csprngInt(100);
+      let acc = 0, pick = 0;
+      for (let i = 0; i < 4; i++) { acc += weights[i]; if (roll < acc) { pick = i; break; } }
+      pos[pick]++;
+      if (pos[pick] >= 6) { winner = pick; break; }
+    }
+    const tier = tiers[winner];
+    const ringMult = rollBonusRingMult();
+    const ps = h.payShare || 1;
+    const lapBonus = laps * 4.5 * h.bonusPayMult * ps * ringMult * stake;
+    if ((tier === 'MAJOR' || tier === 'GRAND') && csprngInt(100) < 25) {
+      const fs = simSteamworksFsFast(stripsFs, h, stake, progMults, ringMult, 3);
+      return { total: lapBonus + fs.total, winnerTier: 'SUPER_FS', laps, ringMult };
+    }
+    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.72) * stake;
+    return { total: jpWin + lapBonus, winnerTier: tier, laps, ringMult };
+  }
+
+  function simVaultHeistFast(h, stake = 1, progMults = null) {
+    const jp = IND_JACKPOTS;
+    const ps = h.payShare || 1;
+    let dialMult = 0;
+    for (let i = 0; i < 3; i++) dialMult += 22 + csprngInt(42);
+    const rChest = csprngInt(100);
+    const chestTier = rChest < 28 ? 'MINI' : rChest < 72 ? 'MINOR' : rChest < 96 ? 'MAJOR' : 'GRAND';
+    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * stake;
+    return { total: dialMult * h.bonusPayMult * ps * stake + chestWin, chestTier, dialMult };
+  }
+
+  /* =========================================================================
+     ERA VII: WORLD WAR II 5×4 RADAR LOCK-ON + PARATROOPER DROPS & BONUSES
+     ========================================================================= */
+  function rollWwiiRadarMult(h) {
+    const r = csprngInt(100);
+    let base = r < 54 ? 2 : r < 82 ? 3 : r < 95 ? 4 : 5;
+    base += Math.min(3, Math.floor((h.upg.wildMult || 0) / 2) + Math.floor((h.upg.hotStreak || 0) / 4));
+    return Math.min(8, base);
+  }
+
+  function evaluateWwiiGrid(rawGrid, h, globalMult = 1, stake = 1, opts = {}) {
+    const { persistentLocks = null, isFs = false } = opts;
+    const grid = rawGrid.map((col) => [...col]);
+
+    // 1. Airborne Paratrooper Wild Drops (reels 2–4 over non-bonus cells)
+    const paraDrops = [];
+    const dropChance = isFs ? 68 : 16;
+    if (h.volatility !== 'extreme' && csprngInt(100) < dropChance) {
+      const dropCnt = csprngInt(100) < (isFs ? 55 : 35) ? 2 : 1;
+      for (let d = 0; d < dropCnt; d++) {
+        const c = 1 + csprngInt(3);
+        const r = csprngInt(4);
+        const cur = grid[c][r];
+        if (!isWwiiScatter(cur) && cur !== 'BOND' && !isWwiiWild(cur) && cur !== 'BLANK') {
+          grid[c][r] = (h.hasMastery && csprngInt(100) < 25) ? 'GW_W' : 'W_W';
+          paraDrops.push({ col: c, row: r, sym: grid[c][r] });
+        }
+      }
+    }
+
+    // 2. Tactical Sweeping Radar Lock-On Multipliers
+    const radarLocks = persistentLocks ? { ...persistentLocks } : {};
+    const newRadarCells = [];
+    if (h.volatility !== 'extreme' && (isFs || csprngInt(100) < 42)) {
+      const sweepCnt = isFs ? 2 : (1 + csprngInt(3));
+      for (let s = 0; s < sweepCnt; s++) {
+        const c = csprngInt(5);
+        const r = csprngInt(4);
+        const key = `${c},${r}`;
+        if (isFs) {
+          if (radarLocks[key]) {
+            radarLocks[key] = Math.min(16, radarLocks[key] * 2);
+            newRadarCells.push({ col: c, row: r, mult: radarLocks[key], upgraded: true });
+          } else if (Object.keys(radarLocks).length < 7) {
+            radarLocks[key] = 2;
+            newRadarCells.push({ col: c, row: r, mult: 2, upgraded: false });
+          }
+        } else if (!radarLocks[key]) {
+          const mv = rollWwiiRadarMult(h);
+          radarLocks[key] = mv;
+          newRadarCells.push({ col: c, row: r, mult: mv, upgraded: false });
+        }
+      }
+    }
+
+    const wins = [];
+    let waysTotal = 0;
+    let radarTriggered = false;
+    const winCellMask = Array.from({ length: 5 }, () => [false, false, false, false]);
+
+    for (const sym of WWII_REG) {
+      const pays = WWII_PAYTABLE[sym];
+      let count = 0, effWays = 1, radarAddSum = 0;
+      const matched = [];
+      for (let c = 0; c < 5; c++) {
+        let mSym = 0, mW = 0, mGW = 0;
+        const rowsHit = [];
+        for (let r = 0; r < 4; r++) {
+          const cell = grid[c][r];
+          if (cell === sym) { mSym++; rowsHit.push(r); }
+          else if (cell === 'W_W') { mW++; rowsHit.push(r); }
+          else if (cell === 'GW_W') { mGW++; rowsHit.push(r); }
+        }
+        if (mSym + mW + mGW === 0) break;
+        count++;
+        effWays *= (mSym + mW * h.wildMult + mGW * h.wildMult * 2);
+        for (const r of rowsHit) {
+          const lk = radarLocks[`${c},${r}`];
+          if (lk && lk > 1) radarAddSum += (lk - 1);
+        }
+        matched.push(rowsHit);
+      }
+      if (pays[count]) {
+        const boost = count >= 5 ? h.fiveKindBoost : count === 4 ? h.fourKindBoost : h.lowKindBoost;
+        const radarMultTotal = radarAddSum > 0 ? (1 + radarAddSum * 0.72) : 1;
+        if (radarAddSum > 0) radarTriggered = true;
+        const payout = (pays[count] / BASE_COST) * effWays * radarMultTotal * globalMult * h.payMult * boost * stake;
+        waysTotal += payout;
+        wins.push({ sym, count, effWays, radarMultTotal, payout });
+        for (let c = 0; c < count; c++) for (const r of matched[c]) winCellMask[c][r] = true;
+      }
+    }
+
+    const bondCoords = [], blitzCoords = [], convoyCoords = [], cipherCoords = [];
+    for (let c = 0; c < 5; c++) {
+      for (let r = 0; r < 4; r++) {
+        const s = grid[c][r];
+        if (s === 'BOND') bondCoords.push({ col: c, row: r });
+        else if (s === 'BLITZ_FS') blitzCoords.push({ col: c, row: r });
+        else if (s === 'CONVOY') convoyCoords.push({ col: c, row: r });
+        else if (s === 'CIPHER') cipherCoords.push({ col: c, row: r });
+      }
+    }
+
+    return {
+      resolvedGrid: grid,
+      wins,
+      waysTotal,
+      totalWin: waysTotal,
+      winCellMask,
+      paraDrops,
+      radarLocks,
+      newRadarCells,
+      radarTriggered,
+      bondCoords,
+      blitzCoords,
+      convoyCoords,
+      cipherCoords,
+    };
+  }
+
+  function simBattleshipStrikeFast(initCount, h, stake = 1, progMults = null) {
+    const jp = WWII_JACKPOTS;
+    const totalCells = 20;
+    const locked = [];
+    const hitTiers = new Set();
+    const valOf = (p) => p.tier
+      ? (jp[p.tier].seed + (progMults ? (progMults[p.tier] || 0) : 0)) * h.jackpotMult * stake
+      : p.mult * h.orbCrownMult * stake;
+
+    for (let i = 0; i < initCount; i++) {
+      const p = drawEraOrbPrize('wwii', h.hasMastery);
+      if (p.tier) hitTiers.add(p.tier);
+      locked.push({ val: valOf(p), role: 'BOND' });
+    }
+    let maxLives = h.holdStartLives;
+    let lives = maxLives;
+    const salvoPermille = 160 + (h.upg.vaultMastery || 0) * 30;
+    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+
+    while (lives > 0 && locked.length < totalCells) {
+      const emp = totalCells - locked.length;
+      let got = 0;
+      for (let i = 0; i < emp; i++) {
+        if (csprngInt(1000) < h.holdHitPermille) {
+          got++;
+          const r = csprngInt(1000);
+          if (r < modPermille) {
+            const mo = drawModifierOrb(maxLives < 5);
+            const std = locked.filter((x) => x.role === 'BOND');
+            if (mo.mod === 'COLLECT') {
+              const sum = std.reduce((a, x) => a + x.val, 0) * 0.75;
+              locked.push({ val: Math.max(stake * h.orbCrownMult * 4, sum), role: 'COLLECT' });
+            } else if (mo.mod === 'DOUBLE') {
+              const picks = Math.min(std.length, 3);
+              for (let k = 0; k < picks; k++) std[csprngInt(std.length)].val *= 2;
+              locked.push({ val: stake * h.orbCrownMult * 3.5, role: 'DOUBLE' });
+            } else {
+              maxLives = Math.min(5, maxLives + 1);
+              locked.push({ val: stake * h.orbCrownMult * 4, role: 'LIFE' });
+            }
+          } else if (r < modPermille + salvoPermille) {
+            const std = locked.filter((x) => x.role === 'BOND');
+            const hits = Math.min(std.length, 3 + csprngInt(2));
+            for (let k = 0; k < hits; k++) std[csprngInt(std.length)].val *= 1.75;
+            locked.push({ val: stake * h.orbCrownMult * 5, role: 'SALVO' });
+          } else {
+            const p = drawEraOrbPrize('wwii', h.hasMastery);
+            if (p.tier) hitTiers.add(p.tier);
+            locked.push({ val: valOf(p), role: 'BOND' });
+          }
+        }
+      }
+      if (got > 0) lives = maxLives;
+      else lives--;
+    }
+
+    let total = locked.reduce((a, x) => a + x.val, 0);
+    const hitGrand = locked.length >= totalCells;
+    if (hitGrand) {
+      total = total * 1.5 + (jp.GRAND.seed + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * stake;
+      hitTiers.add('GRAND');
+    } else if (locked.length >= Math.ceil(totalCells * 0.75)) {
+      total *= 1.35;
+    }
+    return { total, lockedCount: locked.length, hitGrand, hitTiers };
+  }
+
+  function simAirborneFsFast(stripsFs, h, stake = 1, progMults = null, bonusSpins = 0, seedLocks = null) {
+    let spinsLeft = h.baseFsSpins + bonusSpins;
+    let radarLocks = seedLocks ? { ...seedLocks } : { '1,1': 2, '3,2': 2 };
+    let total = 0, guard = 0;
+    while (spinsLeft > 0 && guard < 120) {
+      spinsLeft--; guard++;
+      const grid = stripsFs.map((st) => {
+        const L = st.length, s = csprngInt(L);
+        return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
+      });
+      const ev = evaluateWwiiGrid(grid, h, h.bonusPayMult * 6.8, stake, { persistentLocks: radarLocks, isFs: true });
+      radarLocks = ev.radarLocks;
+      total += ev.totalWin;
+      if (ev.blitzCoords.length >= 3) spinsLeft += 4;
+      if (h.hasP1 && ev.bondCoords.length >= 6) {
+        total += simBattleshipStrikeFast(ev.bondCoords.length, h, stake, progMults).total;
+      }
+    }
+    return { total, lockCount: Object.keys(radarLocks).length, spinsPlayed: guard };
+  }
+
+  function simConvoyEscortFast(stripsFs, h, stake = 1, progMults = null) {
+    const jp = WWII_JACKPOTS;
+    const ringMult = rollBonusRingMult();
+    const ps = h.payShare || 1;
+    let waveMult = 0;
+    let cleared = 0;
+    const baseWaves = [12, 26, 52];
+    const clearOdds = [72, 58, 42];
+    for (let w = 0; w < 3; w++) {
+      waveMult += baseWaves[w];
+      if (csprngInt(100) < clearOdds[w]) cleared++;
+    }
+    const convoyCash = waveMult * h.bonusPayMult * ps * ringMult * stake;
+    if (cleared === 3 && csprngInt(100) < 25) {
+      const fs = simAirborneFsFast(stripsFs, h, stake, progMults, ringMult, { '1,1': 4, '2,2': 4, '3,1': 4 });
+      return { total: convoyCash + fs.total, tier: 'SUPER_FS', cleared, ringMult };
+    }
+    const tier = cleared === 3 ? (csprngInt(100) < 8 ? 'GRAND' : 'MAJOR') : cleared === 2 ? (csprngInt(100) < 38 ? 'MAJOR' : 'MINOR') : cleared === 1 ? 'MINOR' : 'MINI';
+    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.72) * stake;
+    return { total: convoyCash + jpWin, tier, cleared, ringMult };
+  }
+
+  function simEnigmaCipherFast(h, stake = 1, progMults = null) {
+    const jp = WWII_JACKPOTS;
+    const ps = h.payShare || 1;
+    let intelMult = 0;
+    for (let i = 0; i < 3; i++) intelMult += 24 + csprngInt(46);
+    const rChest = csprngInt(100);
+    const chestTier = rChest < 26 ? 'MINI' : rChest < 70 ? 'MINOR' : rChest < 95 ? 'MAJOR' : 'GRAND';
+    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * stake;
+    return { total: intelMult * h.bonusPayMult * ps * stake + chestWin, chestTier, intelMult };
+  }
+
   function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount = 2400) {
     const h = getEraHelpers(eraId, eraState, meta);
     const isGreece = eraId === 'greece';
     const isNorse = eraId === 'norse';
     const isCamelot = eraId === 'camelot';
-    const jp = isGreece ? GREECE_JACKPOTS : isNorse ? NORSE_JACKPOTS : isCamelot ? CAMELOT_JACKPOTS : ROME_JACKPOTS;
+    const isIndustrial = eraId === 'industrial';
+    const isWwii = eraId === 'wwii';
+    const jp = isGreece ? GREECE_JACKPOTS : isNorse ? NORSE_JACKPOTS : isCamelot ? CAMELOT_JACKPOTS : isIndustrial ? IND_JACKPOTS : isWwii ? WWII_JACKPOTS : ROME_JACKPOTS;
     const progPerSpin = h.hasP1
       ? Object.values(jp).filter((j) => !j.masteryOnly || h.hasMastery).reduce((a, j) => a + j.contrib, 0) * h.jackpotMult
       : 0;
@@ -1803,6 +2655,62 @@
             ret += simDragonLairFast(h, 1, null).total;
           }
         }
+      } else if (isIndustrial) {
+        const res = resolveIndustrialTumbles(stripsBase, stops, h, 1, 1, false, 1);
+        baseWaysSum += res.totalWin;
+        ret += res.totalWin;
+        if (h.hasP1 && res.bullionCoords.length >= 6) {
+          hrHits++;
+          ret += simIronFoundryFast(res.bullionCoords.length, h, 1, null).total;
+        }
+        if (h.hasP2 && res.boilerCoords.length > 0) {
+          if (res.boilerCoords.length >= 3 || csprngInt(1000) < h.basePopPermille * res.boilerCoords.length) {
+            fsHits++;
+            ret += simSteamworksFsFast(stripsFs, h, 1, null).total;
+          }
+        }
+        if (h.hasP3 && res.railCoords.length > 0) {
+          if (res.railCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.85) * res.railCoords.length) {
+            spHits++;
+            ret += simRailRaceFast(stripsFs, h, 1, null).total;
+          }
+        }
+        if (h.hasP4 && res.safeCoords.length > 0) {
+          if (res.safeCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.75) * res.safeCoords.length) {
+            spHits++;
+            ret += simVaultHeistFast(h, 1, null).total;
+          }
+        }
+      } else if (isWwii) {
+        const grid = stripsBase.map((st, c) => {
+          const L = st.length, s = stops[c];
+          return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
+        });
+        const ev = evaluateWwiiGrid(grid, h, 1, 1);
+        baseWaysSum += ev.totalWin;
+        ret += ev.totalWin;
+        if (h.hasP1 && ev.bondCoords.length >= 6) {
+          hrHits++;
+          ret += simBattleshipStrikeFast(ev.bondCoords.length, h, 1, null).total;
+        }
+        if (h.hasP2 && ev.blitzCoords.length > 0) {
+          if (ev.blitzCoords.length >= 3 || csprngInt(1000) < h.basePopPermille * ev.blitzCoords.length) {
+            fsHits++;
+            ret += simAirborneFsFast(stripsFs, h, 1, null).total;
+          }
+        }
+        if (h.hasP3 && ev.convoyCoords.length > 0) {
+          if (ev.convoyCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.85) * ev.convoyCoords.length) {
+            spHits++;
+            ret += simConvoyEscortFast(stripsFs, h, 1, null).total;
+          }
+        }
+        if (h.hasP4 && ev.cipherCoords.length > 0) {
+          if (ev.cipherCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.75) * ev.cipherCoords.length) {
+            spHits++;
+            ret += simEnigmaCipherFast(h, 1, null).total;
+          }
+        }
       } else {
         const grid = stripsBase.map((st, c) => {
           const L = st.length, s = stops[c];
@@ -1844,6 +2752,11 @@
         else if (isCamelot) {
           const g = stripsFs.map((s, c) => [s[st[c]], s[(st[c] + 1) % s.length], s[(st[c] + 2) % s.length], s[(st[c] + 3) % s.length]]);
           refSum += evaluateCamelotGrid(g, h, 1, 1).totalWin;
+        } else if (isIndustrial) {
+          refSum += resolveIndustrialTumbles(stripsFs, st, h, 1, 1, false, 1).totalWin;
+        } else if (isWwii) {
+          const g = stripsFs.map((s, c) => [s[st[c]], s[(st[c] + 1) % s.length], s[(st[c] + 2) % s.length], s[(st[c] + 3) % s.length]]);
+          refSum += evaluateWwiiGrid(g, h, 1, 1).totalWin;
         } else {
           const g = stripsFs.map((s, c) => [s[st[c]], s[(st[c] + 1) % s.length], s[(st[c] + 2) % s.length], s[(st[c] + 3) % s.length]]);
           refSum += evaluateRomeGrid(g, h, 1, 1, null).totalWin;
@@ -1873,9 +2786,87 @@
      ========================================================================= */
   function getEraSymbolSVG(eraId, sym, wildMult = 1, duelMult = null) {
     if (sym === 'BLANK') {
-      const stroke = eraId === 'greece' ? '#395575' : eraId === 'norse' ? '#3a6678' : eraId === 'camelot' ? '#5e4b3c' : '#63413a';
-      const fill = eraId === 'greece' ? '#0e1622' : eraId === 'norse' ? '#0b1822' : eraId === 'camelot' ? '#191412' : '#1a1110';
+      const stroke = eraId === 'greece' ? '#395575' : eraId === 'norse' ? '#3a6678' : eraId === 'camelot' ? '#5e4b3c' : eraId === 'industrial' ? '#7a5a3a' : eraId === 'wwii' ? '#4a644e' : '#63413a';
+      const fill = eraId === 'greece' ? '#0e1622' : eraId === 'norse' ? '#0b1822' : eraId === 'camelot' ? '#191412' : eraId === 'industrial' ? '#1a1410' : eraId === 'wwii' ? '#121914' : '#1a1110';
       return `<svg viewBox="0 0 100 100"><polygon points="22,14 78,14 86,22 86,78 78,86 22,86 14,78 14,22" fill="${fill}" stroke="${stroke}" stroke-width="2"/><polygon points="50,34 62,50 50,66 38,50" fill="none" stroke="${stroke}" stroke-width="1.8" opacity="0.65"/></svg>`;
+    }
+
+    if (eraId === 'wwii') {
+      switch (sym) {
+        case 'SPITFIRE':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#132620" stroke="#9cf5a4" stroke-width="2.8"/><path d="M50,12 L56,34 L86,44 L86,52 L56,50 L54,74 L68,82 L68,87 L50,83 L32,87 L32,82 L46,74 L44,50 L14,52 L14,44 L44,34 Z" fill="#829e88" stroke="#e4f5e8" stroke-width="2" stroke-linejoin="round"/><ellipse cx="50" cy="44" rx="4.5" ry="9" fill="#7cf2ff" stroke="#182e24" stroke-width="1.4"/><circle cx="28" cy="47" r="4.5" fill="#1d4ea8" stroke="#fff" stroke-width="1.2"/><circle cx="28" cy="47" r="2" fill="#d92b32"/><circle cx="72" cy="47" r="4.5" fill="#1d4ea8" stroke="#fff" stroke-width="1.2"/><circle cx="72" cy="47" r="2" fill="#d92b32"/><line x1="40" y1="15" x2="60" y2="15" stroke="#ffe484" stroke-width="2.8" stroke-linecap="round"/></svg>`;
+        case 'BATTLESHIP':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#0d1e2e" stroke="#82d8ff" stroke-width="2.8"/><path d="M12,72 Q30,66 50,72 Q70,78 88,72 L88,82 L12,82 Z" fill="#1c4c70" opacity="0.85"/><polygon points="14,62 86,62 78,74 22,74" fill="#6e7e8c" stroke="#dce8f2" stroke-width="2" stroke-linejoin="round"/><rect x="34" y="42" width="32" height="20" rx="2" fill="#8494a3" stroke="#dce8f2" stroke-width="1.8"/><rect x="44" y="28" width="12" height="14" fill="#5e6e7c" stroke="#ffe484" stroke-width="1.5"/><line x1="50" y1="16" x2="50" y2="28" stroke="#ffe484" stroke-width="2.4"/><line x1="42" y1="22" x2="58" y2="22" stroke="#ffe484" stroke-width="2"/><line x1="22" y1="54" x2="36" y2="48" stroke="#ffe484" stroke-width="3.2" stroke-linecap="round"/><line x1="78" y1="54" x2="64" y2="48" stroke="#ffe484" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+        case 'SHERMAN':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#1b2416" stroke="#c8d88a" stroke-width="2.8"/><rect x="20" y="56" width="60" height="18" rx="9" fill="#2e3628" stroke="#9eb87a" stroke-width="2.4"/><g fill="#6d7c58" stroke="#dce8b8" stroke-width="1.2"><circle cx="30" cy="65" r="5"/><circle cx="43" cy="65" r="5"/><circle cx="57" cy="65" r="5"/><circle cx="70" cy="65" r="5"/></g><polygon points="24,56 32,44 70,44 76,56" fill="#4f633e" stroke="#dce8b8" stroke-width="2"/><path d="M36,44 Q38,30 50,30 Q62,30 64,44 Z" fill="#5e754a" stroke="#dce8b8" stroke-width="2"/><line x1="60" y1="36" x2="88" y2="32" stroke="#dce8b8" stroke-width="4.5" stroke-linecap="round"/><polygon points="50,34 52,38 56,38 53,40 54,44 50,41 46,44 47,40 44,38 48,38" fill="#ffffff"/></svg>`;
+        case 'RADAR':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#082418" stroke="#5cf59b" stroke-width="2.8"/><circle cx="50" cy="50" r="30" fill="none" stroke="#2cb86b" stroke-width="1.6"/><circle cx="50" cy="50" r="18" fill="none" stroke="#2cb86b" stroke-width="1.4"/><line x1="50" y1="12" x2="50" y2="88" stroke="#2cb86b" stroke-width="1.4"/><line x1="12" y1="50" x2="88" y2="50" stroke="#2cb86b" stroke-width="1.4"/><path d="M50,50 L74,24 A34,34 0 0,1 84,50 Z" fill="#5cf59b" opacity="0.45"/><line x1="50" y1="50" x2="74" y2="24" stroke="#b8ffd4" stroke-width="3" stroke-linecap="round"/><circle cx="64" cy="36" r="4" fill="#ffe866"/><circle cx="36" cy="62" r="3" fill="#5cf59b"/></svg>`;
+        case 'ENIGMA':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#1e1b18" stroke="#f0be64" stroke-width="2.6"/><rect x="20" y="22" width="60" height="58" rx="6" fill="#4f3722" stroke="#ffe484" stroke-width="2.2"/><rect x="28" y="28" width="12" height="18" rx="2" fill="#d8c89e" stroke="#2b1a0c" stroke-width="1.4"/><rect x="44" y="28" width="12" height="18" rx="2" fill="#d8c89e" stroke="#2b1a0c" stroke-width="1.4"/><rect x="60" y="28" width="12" height="18" rx="2" fill="#d8c89e" stroke="#2b1a0c" stroke-width="1.4"/><g fill="#ffe878"><circle cx="32" cy="56" r="3.5"/><circle cx="44" cy="56" r="3.5"/><circle cx="56" cy="56" r="3.5"/><circle cx="68" cy="56" r="3.5"/></g><g fill="#dce4ec"><circle cx="36" cy="68" r="3"/><circle cx="50" cy="68" r="3"/><circle cx="64" cy="68" r="3"/></g></svg>`;
+        case 'MEDAL':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#1e162e" stroke="#ffe484" stroke-width="2.6"/><rect x="34" y="14" width="32" height="24" fill="#1d4ea8" stroke="#ffe484" stroke-width="1.6"/><rect x="45" y="14" width="10" height="24" fill="#d92b32"/><polygon points="50,36 58,52 76,54 62,66 66,84 50,74 34,84 38,66 24,54 42,52" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2" stroke-linejoin="round"/><circle cx="50" cy="60" r="7" fill="#fff4b8"/></svg>`;
+        case 'COMPASS':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="#1c2b22" stroke="#f0be64" stroke-width="3"/><circle cx="50" cy="50" r="30" fill="#101a14" stroke="#8ad49c" stroke-width="1.6"/><polygon points="50,20 57,50 50,46 43,50" fill="#e03a3e"/><polygon points="50,80 57,50 50,54 43,50" fill="#dce8f2"/><circle cx="50" cy="50" r="4.5" fill="url(#gGoldSun)"/></svg>`;
+        case 'RADIO':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#18221a" stroke="#9ec494" stroke-width="2.4"/><line x1="68" y1="12" x2="68" y2="34" stroke="#ffe484" stroke-width="2.6" stroke-linecap="round"/><rect x="24" y="34" width="52" height="44" rx="5" fill="#465942" stroke="#dce8c8" stroke-width="2.2"/><rect x="30" y="42" width="26" height="16" rx="2" fill="#14291b" stroke="#5cf59b" stroke-width="1.4"/><path d="M33,50 L39,46 L44,54 L53,48" fill="none" stroke="#5cf59b" stroke-width="2"/><circle cx="66" cy="48" r="5" fill="url(#gGoldSun)"/><circle cx="66" cy="64" r="5" fill="url(#gGoldSun)"/><line x1="30" y1="66" x2="54" y2="66" stroke="#dce8c8" stroke-width="2.4"/></svg>`;
+        case 'DOG_TAGS':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="#1a2228" stroke="#a6b8c4" stroke-width="2.6"/><path d="M36,18 Q50,8 64,18" fill="none" stroke="#ffe484" stroke-width="2.4" stroke-dasharray="3 2"/><rect x="24" y="26" width="34" height="50" rx="14" transform="rotate(-10 41 51)" fill="#7e8e9c" stroke="#dce8f2" stroke-width="2"/><rect x="42" y="28" width="34" height="50" rx="14" transform="rotate(10 59 53)" fill="#9eb0bf" stroke="#ffffff" stroke-width="2"/><line x1="48" y1="48" x2="66" y2="51" stroke="#24303a" stroke-width="2.2"/><line x1="46" y1="58" x2="64" y2="61" stroke="#24303a" stroke-width="2.2"/></svg>`;
+        case 'W_W':
+        case 'GW_W': {
+          const isG = sym === 'GW_W';
+          const lbl = isG ? `ALLIED ${Math.round(wildMult * 2)}×` : 'PARATROOP';
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="${isG ? 'url(#gGoldenWild)' : '#1a422c'}" stroke="#9cf5a4" stroke-width="3"/><path d="M22,42 A28,24 0 0,1 78,42 Z" fill="#eef6ea" stroke="#244230" stroke-width="2"/><line x1="28" y1="42" x2="50" y2="60" stroke="#ffe484" stroke-width="1.8"/><line x1="50" y1="42" x2="50" y2="60" stroke="#ffe484" stroke-width="1.8"/><line x1="72" y1="42" x2="50" y2="60" stroke="#ffe484" stroke-width="1.8"/><circle cx="50" cy="60" r="5" fill="#ffe484" stroke="#182e20" stroke-width="1.5"/><rect x="8" y="68" width="84" height="22" rx="5" fill="#0d2216" stroke="#9cf5a4" stroke-width="1.8"/><text x="50" y="83" text-anchor="middle" fill="#ffe794" font-family="Georgia,serif" font-weight="800" font-size="11">${lbl}</text></svg>`;
+        }
+        case 'BOND':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="39" fill="none" stroke="#ffcf54" stroke-width="2.6" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="33" fill="#183324" stroke="#ffe89e" stroke-width="2.8"/><polygon points="50,22 56,36 72,38 60,48 63,62 50,54 37,62 40,48 28,38 44,36" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.6"/><text x="50" y="74" text-anchor="middle" fill="#ffe89e" font-family="Georgia,serif" font-weight="900" font-size="12">BOND</text></svg>`;
+        case 'BLITZ_FS':
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="#163b26" stroke="#9cf5a4" stroke-width="2.8"/><path d="M16,38 L44,44 L44,54 L20,48 Z M84,38 L56,44 L56,54 L80,48 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.6"/><path d="M36,36 A14,12 0 0,1 64,36 Z" fill="#eef6ea" stroke="#ffe484" stroke-width="1.6"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#0b2416" stroke="#9cf5a4" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="11">AIRBORNE</text></svg>`;
+        case 'CONVOY':
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="#102c48" stroke="#82d8ff" stroke-width="2.8"/><polygon points="18,52 82,52 74,62 26,62" fill="#b8cce0" stroke="#fff" stroke-width="1.8"/><rect x="38" y="34" width="24" height="18" fill="#82a4c4" stroke="#fff" stroke-width="1.6"/><rect x="46" y="22" width="8" height="12" fill="#ffe484"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#081a30" stroke="#82d8ff" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="11">CONVOY</text></svg>`;
+        default:
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="#2e2414" stroke="#ffe484" stroke-width="2.8"/><circle cx="50" cy="40" r="20" fill="#1a140c" stroke="#ffe484" stroke-width="3" stroke-dasharray="6 4"/><circle cx="50" cy="40" r="10" fill="url(#gGoldSun)"/><text x="50" y="45" text-anchor="middle" fill="#241608" font-family="Georgia,serif" font-weight="900" font-size="12">E</text><rect x="10" y="70" width="80" height="20" rx="5" fill="#1f180b" stroke="#ffe484" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="11">ENIGMA</text></svg>`;
+      }
+    }
+
+    if (eraId === 'industrial') {
+      switch (sym) {
+        case 'LOCO':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#2c160c" stroke="#f6c854" stroke-width="3"/><circle cx="30" cy="24" r="7" fill="#d8e2ec" opacity="0.72"/><circle cx="42" cy="18" r="9" fill="#eef4fa" opacity="0.62"/><rect x="24" y="28" width="11" height="18" rx="2" fill="#3a322c" stroke="#f6c854" stroke-width="1.6"/><rect x="20" y="42" width="46" height="24" rx="5" fill="#241e1b" stroke="#e09a42" stroke-width="2.2"/><rect x="54" y="30" width="24" height="36" rx="3" fill="#8f241c" stroke="#f6c854" stroke-width="2"/><rect x="60" y="36" width="12" height="11" rx="2" fill="#ffdf78" stroke="#5c2804" stroke-width="1.4"/><polygon points="10,66 22,52 22,66" fill="#d48a34" stroke="#ffe484" stroke-width="1.6"/><line x1="20" y1="52" x2="54" y2="52" stroke="#f6c854" stroke-width="2.4"/><circle cx="30" cy="70" r="8" fill="#5c3a14" stroke="#f6c854" stroke-width="2.4"/><circle cx="49" cy="70" r="9" fill="#5c3a14" stroke="#f6c854" stroke-width="2.4"/><circle cx="69" cy="70" r="9" fill="#5c3a14" stroke="#f6c854" stroke-width="2.4"/><line x1="30" y1="70" x2="69" y2="70" stroke="#ffe484" stroke-width="2.6"/></svg>`;
+        case 'FACTORY':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#26140e" stroke="#e09446" stroke-width="2.8"/><circle cx="32" cy="20" r="7" fill="#c7d0da" opacity="0.65"/><circle cx="56" cy="18" r="8" fill="#d8e0e8" opacity="0.6"/><rect x="24" y="24" width="10" height="30" fill="#593a28" stroke="#f0b65c" stroke-width="1.6"/><rect x="46" y="22" width="11" height="32" fill="#593a28" stroke="#f0b65c" stroke-width="1.6"/><polygon points="16,52 38,38 38,52 60,38 60,52 84,38 84,78 16,78" fill="#8a3c22" stroke="#f6c854" stroke-width="2" stroke-linejoin="round"/><rect x="24" y="58" width="10" height="12" rx="1.5" fill="#ffcf54"/><rect x="45" y="58" width="10" height="12" rx="1.5" fill="#ffcf54"/><rect x="66" y="58" width="10" height="12" rx="1.5" fill="#ffcf54"/></svg>`;
+        case 'DYNAMO':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#102230" stroke="#78e8ff" stroke-width="2.8"/><rect x="26" y="68" width="48" height="12" rx="3" fill="#5c3c1e" stroke="#f6c854" stroke-width="1.8"/><rect x="34" y="34" width="32" height="34" rx="4" fill="#b86b28" stroke="#ffe484" stroke-width="2"/><line x1="34" y1="42" x2="66" y2="42" stroke="#ffe484" stroke-width="2.4"/><line x1="34" y1="50" x2="66" y2="50" stroke="#ffe484" stroke-width="2.4"/><line x1="34" y1="58" x2="66" y2="58" stroke="#ffe484" stroke-width="2.4"/><circle cx="50" cy="24" r="10" fill="url(#gGoldSun)" stroke="#fff6cc" stroke-width="2"/><path d="M18,26 L34,24 L26,34 M82,26 L66,24 L74,34 M50,14 L46,8 L54,8" fill="none" stroke="#7cf2ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        case 'AIRSHIP':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#1e1c2e" stroke="#f0be64" stroke-width="2.8"/><ellipse cx="50" cy="40" rx="34" ry="18" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2.2"/><path d="M18,40 L82,40 M34,24 Q38,40 34,56 M50,22 L50,58 M66,24 Q62,40 66,56" fill="none" stroke="#7a4410" stroke-width="1.6"/><polygon points="74,30 88,22 86,36" fill="#9c2824" stroke="#ffe484" stroke-width="1.4"/><polygon points="74,50 88,58 86,44" fill="#9c2824" stroke="#ffe484" stroke-width="1.4"/><line x1="38" y1="57" x2="40" y2="68" stroke="#ffe484" stroke-width="1.8"/><line x1="62" y1="57" x2="60" y2="68" stroke="#ffe484" stroke-width="1.8"/><path d="M34,68 L66,68 L62,78 L38,78 Z" fill="#5c3318" stroke="#f6c854" stroke-width="2"/><circle cx="44" cy="73" r="2.2" fill="#7cf2ff"/><circle cx="56" cy="73" r="2.2" fill="#7cf2ff"/></svg>`;
+        case 'TOPHAT':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#2a141c" stroke="#f6c854" stroke-width="2.6"/><path d="M26,64 L32,20 Q50,14 68,20 L74,64 Z" fill="#242024" stroke="#d8c094" stroke-width="2.2"/><rect x="28" y="54" width="44" height="10" fill="#9e1e26" stroke="#f6c854" stroke-width="1.6"/><ellipse cx="50" cy="66" rx="34" ry="8" fill="#181418" stroke="#f6c854" stroke-width="2.2"/><circle cx="42" cy="40" r="8" fill="#8ad4ff" stroke="#f6c854" stroke-width="2.4"/><circle cx="60" cy="40" r="8" fill="#8ad4ff" stroke="#f6c854" stroke-width="2.4"/><line x1="50" y1="40" x2="52" y2="40" stroke="#f6c854" stroke-width="2.4"/></svg>`;
+        case 'POCKETWATCH':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="56" r="34" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2.4"/><circle cx="50" cy="56" r="26" fill="#fff7e2" stroke="#8a5410" stroke-width="2"/><circle cx="50" cy="18" r="7" fill="none" stroke="#f6c854" stroke-width="3.2"/><rect x="46" y="21" width="8" height="6" rx="2" fill="#f6c854"/><line x1="50" y1="56" x2="50" y2="38" stroke="#2c1808" stroke-width="3.2" stroke-linecap="round"/><line x1="50" y1="56" x2="64" y2="62" stroke="#9e1e26" stroke-width="2.6" stroke-linecap="round"/><circle cx="50" cy="56" r="3.5" fill="#5c3605"/><g fill="#5c3605"><circle cx="50" cy="34" r="2"/><circle cx="72" cy="56" r="2"/><circle cx="50" cy="78" r="2"/><circle cx="28" cy="56" r="2"/></g></svg>`;
+        case 'ANVIL':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#221916" stroke="#d48c44" stroke-width="2.6"/><path d="M12,42 L34,36 L82,36 L82,48 L66,54 L66,68 L78,76 L24,76 L36,68 L36,54 L12,48 Z" fill="#6b7480" stroke="#ffe484" stroke-width="2.2" stroke-linejoin="round"/><line x1="34" y1="40" x2="78" y2="40" stroke="#dce6f2" stroke-width="2.5"/><path d="M44,24 L56,16 L60,22 L48,30 Z" fill="#ff9d2e"/><circle cx="38" cy="28" r="2.2" fill="#ffe866"/><circle cx="64" cy="26" r="2" fill="#ff7828"/></svg>`;
+        case 'LAMP':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#181c28" stroke="#f0be64" stroke-width="2.4"/><polygon points="36,30 64,30 58,62 42,62" fill="#ffe888" stroke="#d48c34" stroke-width="2.4"/><polygon points="32,30 50,16 68,30" fill="#3a322c" stroke="#f6c854" stroke-width="2"/><rect x="44" y="62" width="12" height="22" rx="2" fill="#3a322c" stroke="#f6c854" stroke-width="1.8"/><ellipse cx="50" cy="46" rx="7" ry="10" fill="#fff8d4"/><circle cx="50" cy="48" r="4" fill="#ff9c24"/></svg>`;
+        case 'WRENCH':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="#1e2228" stroke="#a8b4c2" stroke-width="2.6"/><path d="M30,24 C20,30 20,44 30,50 L62,82 C66,86 74,86 78,82 C82,78 82,70 78,66 L46,34 C46,24 38,18 30,24 Z" fill="#9aa8b8" stroke="#eef6ff" stroke-width="2.2" stroke-linejoin="round"/><polygon points="22,28 34,26 36,36 26,42" fill="#1e2228"/><circle cx="70" cy="74" r="4" fill="#1e2228" stroke="#ffe484" stroke-width="1.4"/></svg>`;
+        case 'GEAR_MULT': {
+          const gLbl = duelMult ? `${duelMult}×` : 'GEAR';
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="43" fill="#2b1408" stroke="#ffe484" stroke-width="2.6"/><g fill="url(#gGoldSun)" stroke="#5c3004" stroke-width="1.8"><rect x="44" y="8" width="12" height="84" rx="3"/><rect x="8" y="44" width="84" height="12" rx="3"/><rect x="44" y="8" width="12" height="84" rx="3" transform="rotate(45 50 50)"/><rect x="8" y="44" width="84" height="12" rx="3" transform="rotate(45 50 50)"/></g><circle cx="50" cy="50" r="30" fill="url(#gGoldSun)" stroke="#fff4b8" stroke-width="2.4"/><circle cx="50" cy="50" r="22" fill="#3b160a" stroke="#ffe484" stroke-width="2"/><text x="50" y="57" text-anchor="middle" fill="#ffe878" font-family="Georgia,serif" font-weight="900" font-size="${duelMult && duelMult >= 10 ? 20 : 22}">${gLbl}</text></svg>`;
+        }
+        case 'W_I':
+        case 'GW_I': {
+          const isG = sym === 'GW_I';
+          const lbl = isG ? 'TURBINE 2×' : 'PISTON WILD';
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="${isG ? 'url(#gGoldenWild)' : '#7a3b14'}" stroke="#ffe89e" stroke-width="3"/><rect x="30" y="18" width="40" height="22" rx="4" fill="#d4dee8" stroke="#5c3605" stroke-width="2"/><rect x="44" y="40" width="12" height="24" fill="#f6c854" stroke="#5c3605" stroke-width="1.6"/><circle cx="24" cy="30" r="5" fill="#7cf2ff" opacity="0.8"/><circle cx="76" cy="30" r="5" fill="#7cf2ff" opacity="0.8"/><rect x="8" y="68" width="84" height="22" rx="5" fill="#241208" stroke="#ffe484" stroke-width="1.8"/><text x="50" y="83" text-anchor="middle" fill="#ffe794" font-family="Georgia,serif" font-weight="800" font-size="11">${lbl}</text></svg>`;
+        }
+        case 'BULLION':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="39" fill="none" stroke="#ffcf54" stroke-width="2.6" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="33" fill="#3a1c08" stroke="#ffe89e" stroke-width="2.6"/><polygon points="24,60 32,36 68,36 76,60" fill="url(#gGoldSun)" stroke="#fff4b8" stroke-width="2.2" stroke-linejoin="round"/><polygon points="32,36 68,36 62,46 38,46" fill="#fff3b0"/><text x="50" y="57" text-anchor="middle" fill="#5c2804" font-family="Georgia,serif" font-weight="900" font-size="13">Bn</text></svg>`;
+        case 'BOILER':
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="url(#gScRed)" stroke="#ffe484" stroke-width="2.8"/><rect x="24" y="22" width="52" height="40" rx="12" fill="#4a2818" stroke="#f6c854" stroke-width="2.4"/><circle cx="50" cy="42" r="13" fill="#fff6d6" stroke="#c97b24" stroke-width="2.4"/><line x1="50" y1="42" x2="59" y2="35" stroke="#d92b32" stroke-width="2.8" stroke-linecap="round"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#38080b" stroke="#ffe484" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="11">STEAM FS</text></svg>`;
+        case 'RAIL':
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="#183c34" stroke="#ffe484" stroke-width="2.8"/><line x1="20" y1="62" x2="40" y2="20" stroke="#ffe484" stroke-width="4"/><line x1="80" y1="62" x2="60" y2="20" stroke="#ffe484" stroke-width="4"/><line x1="25" y1="54" x2="75" y2="54" stroke="#d48c34" stroke-width="4"/><line x1="30" y1="42" x2="70" y2="42" stroke="#d48c34" stroke-width="3.5"/><line x1="36" y1="30" x2="64" y2="30" stroke="#d48c34" stroke-width="3"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#0d2620" stroke="#8cf5be" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="11">RAIL RACE</text></svg>`;
+        default:
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="#332014" stroke="#f6c854" stroke-width="2.8"/><rect x="22" y="18" width="56" height="46" rx="6" fill="#4f5a66" stroke="#ffe484" stroke-width="2.4"/><circle cx="50" cy="41" r="14" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><line x1="50" y1="29" x2="50" y2="53" stroke="#5c3605" stroke-width="2.4"/><line x1="38" y1="41" x2="62" y2="41" stroke="#5c3605" stroke-width="2.4"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#24140a" stroke="#f6c854" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="11">VAULT</text></svg>`;
+      }
     }
 
     if (eraId === 'camelot') {
@@ -2036,6 +3027,12 @@
     if (eraId === 'camelot') {
       return `<svg viewBox="0 0 80 56" width="64" height="44" aria-hidden="true"><path d="M12,50 L12,24 L20,24 L20,28 L26,28 L26,18 L34,18 L34,12 L46,12 L46,18 L54,18 L54,28 L60,28 L60,24 L68,24 L68,50 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><polygon points="34,12 40,3 46,12" fill="#c9222c"/><polygon points="12,24 16,16 20,24" fill="#1d7854"/><polygon points="60,24 64,16 68,24" fill="#1d7854"/><path d="M33,50 L33,36 A7,7 0 0,1 47,36 L47,50 Z" fill="#2b0c12" stroke="#ffe484" stroke-width="1.5"/></svg>`;
     }
+    if (eraId === 'industrial') {
+      return `<svg viewBox="0 0 80 56" width="64" height="44" aria-hidden="true"><path d="M10,50 L10,30 L24,30 A16,16 0 0,1 56,30 L70,30 L70,50 Z" fill="#78d6f0" stroke="#ffe484" stroke-width="2"/><path d="M24,30 L24,50 M40,14 L40,50 M56,30 L56,50 M10,40 L70,40" stroke="#ffe484" stroke-width="1.5"/><path d="M34,50 L34,38 A6,6 0 0,1 46,38 L46,50 Z" fill="#2c180c" stroke="#ffe484" stroke-width="1.4"/></svg>`;
+    }
+    if (eraId === 'wwii') {
+      return `<svg viewBox="0 0 80 56" width="64" height="44" aria-hidden="true"><rect x="14" y="44" width="52" height="7" rx="2" fill="#8ea492" stroke="#ffe484" stroke-width="1.6"/><polygon points="34,44 37,14 43,14 46,44" fill="#d8e6dc" stroke="#ffe484" stroke-width="1.8"/><polygon points="40,4 43,11 50,12 45,16 46,23 40,19 34,23 35,16 30,12 37,11" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.2"/></svg>`;
+    }
     if (eraId === 'norse') {
       return `<svg viewBox="0 0 80 56" width="64" height="44" aria-hidden="true"><circle cx="40" cy="22" r="18" fill="#18544a" stroke="#78f5be" stroke-width="2"/><circle cx="28" cy="24" r="11" fill="#227564" opacity="0.9"/><circle cx="52" cy="24" r="11" fill="#227564" opacity="0.9"/><path d="M40,50 L40,22 M40,34 L28,22 M40,34 L52,22 M40,48 L24,52 M40,48 L56,52" stroke="#ffe484" stroke-width="3.5" stroke-linecap="round"/></svg>`;
     }
@@ -2083,6 +3080,26 @@
         wildReels: [1, 2, 3], cols: 5, rows: 4,
       };
     }
+    if (eraId === 'industrial') {
+      return {
+        regSyms: IND_REG, regSet: IND_REG_SET, symMeta: IND_SYM_META, paytable: IND_PAYTABLE,
+        jackpots: IND_JACKPOTS, sanctums: IND_SANCTUMS, ladder: IND_LADDER,
+        upgrades: IND_UPGRADES, bounties: IND_BOUNTIES,
+        isScatter: isIndustrialScatter, isWild: isIndustrialWild,
+        orbSym: 'BULLION', wildSym: 'W_I', gWildSym: 'GW_I', topSym: 'LOCO',
+        wildReels: [1, 2, 3, 4], cols: 6, rows: 5,
+      };
+    }
+    if (eraId === 'wwii') {
+      return {
+        regSyms: WWII_REG, regSet: WWII_REG_SET, symMeta: WWII_SYM_META, paytable: WWII_PAYTABLE,
+        jackpots: WWII_JACKPOTS, sanctums: WWII_SANCTUMS, ladder: WWII_LADDER,
+        upgrades: WWII_UPGRADES, bounties: WWII_BOUNTIES,
+        isScatter: isWwiiScatter, isWild: isWwiiWild,
+        orbSym: 'BOND', wildSym: 'W_W', gWildSym: 'GW_W', topSym: 'SPITFIRE',
+        wildReels: [1, 2, 3], cols: 5, rows: 4,
+      };
+    }
     return {
       regSyms: M.REGULAR_SYMS, regSet: M.REG_SET, symMeta: M.SYM_META, paytable: M.PAYTABLE,
       jackpots: M.JACKPOTS, sanctums: M.SANCTUMS, ladder: M.PRESTIGE_LADDER,
@@ -2098,14 +3115,18 @@
     ROME_REG, ROME_SYM_META, ROME_PAYTABLE, ROME_JACKPOTS, ROME_SANCTUMS, ROME_LADDER, ROME_UPGRADES, ROME_BOUNTIES,
     NORSE_REG, NORSE_SYM_META, NORSE_PAYTABLE, NORSE_JACKPOTS, NORSE_SANCTUMS, NORSE_LADDER, NORSE_UPGRADES, NORSE_BOUNTIES,
     CAMELOT_REG, CAMELOT_SYM_META, CAMELOT_PAYTABLE, CAMELOT_JACKPOTS, CAMELOT_SANCTUMS, CAMELOT_LADDER, CAMELOT_UPGRADES, CAMELOT_BOUNTIES,
-    isGreeceScatter, isGreeceWild, isRomeScatter, isRomeWild, isNorseScatter, isNorseWild, isCamelotScatter, isCamelotWild,
+    IND_REG, IND_SYM_META, IND_PAYTABLE, IND_JACKPOTS, IND_SANCTUMS, IND_LADDER, IND_UPGRADES, IND_BOUNTIES,
+    WWII_REG, WWII_SYM_META, WWII_PAYTABLE, WWII_JACKPOTS, WWII_SANCTUMS, WWII_LADDER, WWII_UPGRADES, WWII_BOUNTIES,
+    isGreeceScatter, isGreeceWild, isRomeScatter, isRomeWild, isNorseScatter, isNorseWild, isCamelotScatter, isCamelotWild, isIndustrialScatter, isIndustrialWild, isWwiiScatter, isWwiiWild,
     getEraConfig, getEraPrestigeThreshold, getEraPrestigeMilestone, getEraHelpers, buildEraStrips,
-    drawEraOrbPrize, rollGladiatorDuelMult, resolveGreeceCascades, evaluateRomeGrid, evaluateCamelotGrid,
+    drawEraOrbPrize, rollGladiatorDuelMult, rollIndustrialGearMult, rollWwiiRadarMult, resolveGreeceCascades, evaluateRomeGrid, evaluateCamelotGrid, resolveIndustrialTumbles, evaluateWwiiGrid,
     createEmptyRuneSpots, cloneRuneSpots, getNorseClusterPay, resolveNorseClusters,
     simPoseidonCollectorFast, simOlympusFsFast, simOracleWheelFast, simLabyrinthFast,
     simCaesarTriumphFast, simColosseumFsFast, simChariotRaceFast,
     simValhallaHoardFast, simRagnarokFsFast, simNineRealmsWheelFast,
     simDragonHoardFast, simCamelotSiegeFsFast, simJoustTournamentFast, simDragonLairFast,
+    simIronFoundryFast, simSteamworksFsFast, simRailRaceFast, simVaultHeistFast,
+    simBattleshipStrikeFast, simAirborneFsFast, simConvoyEscortFast, simEnigmaCipherFast,
     rollBonusRingMult, runEraSample,
     getEraSymbolSVG, getWonderSVG,
   };
