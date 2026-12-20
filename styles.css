@@ -2564,7 +2564,26 @@ html, body {
    ========================================================================= */
 @media (max-width: 820px) {
   html, body { overscroll-behavior-y: none; background-color: #120e0a; overflow-x: clip; max-width: 100%; }
-  .clicker-app { width: 100%; max-width: 100%; overflow-x: clip; }
+  .clicker-app { width: 100%; max-width: 100%; min-height: 100vh; min-height: 100dvh; overflow-x: clip; }
+  html.no-page-scroll,
+  body.no-page-scroll {
+    overflow: hidden !important;
+    height: 100%;
+    max-height: 100dvh;
+    overscroll-behavior: none;
+  }
+  .clicker-app.no-page-scroll {
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    touch-action: pan-x;
+  }
+  .clicker-app.no-page-scroll .workspace-grid { padding-bottom: 8px; }
+  .clicker-app.no-page-scroll .overlay-card,
+  .clicker-app.no-page-scroll .modal-card,
+  .clicker-app.no-page-scroll .big-hits-list,
+  .clicker-app.no-page-scroll .top-actions { touch-action: pan-y; }
   .clicker-app::before { display: none; }
   .sym-cell-inner, .vol-card, .seal-btn, .p-node { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 

@@ -872,6 +872,8 @@
     mobileBonusBanner: $('mobileBonusBanner'), mobileBonusText: $('mobileBonusText'), mobileBonusCta: $('mobileBonusCta'),
     btnMobileControlsToggle: $('btnMobileControlsToggle'), mctSummary: $('mctSummary'), mctChevron: $('mctChevron'),
     workspaceGrid: document.querySelector('.workspace-grid'),
+    leftPane: document.querySelector('.left-pane'),
+    rightPane: document.querySelector('.right-pane'),
     playBountyPill: $('playBountyPill'), playBountyText: $('playBountyText'), playBountyReward: $('playBountyReward'),
     mobileBottomBar: $('mobileBottomBar'), mobileNavBar: $('mobileNavBar'),
     mobBtnAuto: $('mobBtnAuto'), mobAutoSub: $('mobAutoSub'),
@@ -1342,6 +1344,7 @@
         });
       }
       syncMobileBonusBanner();
+      scheduleMobileScrollLock();
       return;
     }
     dom.app.setAttribute('data-mobile-view', 'shop');
@@ -1353,6 +1356,38 @@
       });
     }
     syncMobileBonusBanner();
+    scheduleMobileScrollLock();
+  }
+
+  let scrollLockRaf = 0;
+  function syncMobileScrollLock() {
+    scrollLockRaf = 0;
+    if (!dom.app) return;
+    if (window.innerWidth > 820) {
+      document.documentElement.classList.remove('no-page-scroll');
+      document.body.classList.remove('no-page-scroll');
+      dom.app.classList.remove('no-page-scroll');
+      return;
+    }
+    const view = dom.app.getAttribute('data-mobile-view') || 'play';
+    const activePane = view === 'play' ? dom.leftPane : dom.rightPane;
+    if (!activePane) return;
+    const dockRect = dom.mobileBottomBar ? dom.mobileBottomBar.getBoundingClientRect() : null;
+    const dockTop = (dockRect && dockRect.height > 0) ? dockRect.top : (window.innerHeight - 118);
+    const paneRect = activePane.getBoundingClientRect();
+    const contentBottom = paneRect.bottom + window.scrollY;
+    const fitsWithoutScroll = contentBottom + 8 <= dockTop;
+    document.documentElement.classList.toggle('no-page-scroll', fitsWithoutScroll);
+    document.body.classList.toggle('no-page-scroll', fitsWithoutScroll);
+    dom.app.classList.toggle('no-page-scroll', fitsWithoutScroll);
+    if (fitsWithoutScroll && window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  }
+
+  function scheduleMobileScrollLock() {
+    if (scrollLockRaf) return;
+    scrollLockRaf = requestAnimationFrame(syncMobileScrollLock);
   }
 
   function activateShopPane(paneId) {
@@ -1365,6 +1400,7 @@
     else if (paneId === 'panePantheon') renderPantheonTab();
     else if (paneId === 'paneMath') renderLiveMathTab();
     else if (paneId === 'paneStats') { renderStats(); renderTrophies(); }
+    scheduleMobileScrollLock();
   }
 
   function syncMobileBonusBanner() {
@@ -1379,6 +1415,7 @@
       setText(dom.mobileBonusText, runtime.mobileBonusBannerLabel || (waiting ? 'INTERACTIVE BONUS READY' : 'BONUS ROUND RUNNING'));
       setText(dom.mobileBonusCta, waiting ? 'Tap to Play →' : 'Tap to Watch →');
     }
+    scheduleMobileScrollLock();
   }
 
   function ensureMobilePlayForBonus(mode = 'bonus', label = '') {
@@ -1402,6 +1439,7 @@
       dom.btnMobileControlsToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
     if (dom.mctChevron) setText(dom.mctChevron, open ? 'Hide ▴' : 'Show ▾');
+    scheduleMobileScrollLock();
   }
 
   function applyMobileSwipesUI() {
@@ -7604,24 +7642,19 @@
     const cutoff = now - 15000;
     while (runtime.recentEarnings.length && runtime.recentEarnings[0].t < cutoff) runtime.recentEarnings.shift();
 
-    const interval = getAutoIntervalMs();
-    if (interval && state.autoPlayOn && runtime.phase === 'IDLE') {
-      const breather = Math.max(140, (interval - (1560 / getMotorMult())) / getRegularSpinSpeed());
-      if (now - runtime.lastSpinEndAt >= breather) executeSpin(true);
-    }
-
     // Unlockable Automation: Auto-Claim Bounties (P1+ or Eternal QoL) & Auto-Buy Upgrades (P2+ or Eternal QoL or Mastery)
+    // Run BEFORE Auto-Play triggers the next spin so Auto-Play never starves Auto-Buy!
     const canAutoClaim = hasP1() || getPB().eternalQol || getMasteredEraCount() > 0;
     if (canAutoClaim && rootState.autoClaimBounties) {
       const bDef = getActiveBountyDef();
       if (state.bounty.prog >= bDef.goal) claimBounty();
     }
     const canAutoBuy = hasP2() || getPB().eternalQol || getMasteredEraCount() > 0;
-    if (canAutoBuy && rootState.autoBuyUpgrades && runtime.phase === 'IDLE' && (!runtime.lastAutoBuyAt || now - runtime.lastAutoBuyAt >= 2400)) {
+    if (canAutoBuy && rootState.autoBuyUpgrades && (!runtime.lastAutoBuyAt || now - runtime.lastAutoBuyAt >= 1200)) {
       runtime.lastAutoBuyAt = now;
       const visible = eraCfg().upgrades.filter((u) => u.minPrestige <= state.ascensions);
       let boughtAny = false;
-      for (let k = 0; k < 6; k++) {
+      for (let k = 0; k < 8; k++) {
         let bestU = null, bestCost = Infinity;
         for (const u of visible) {
           const lvl = state.upg[u.id] || 0;
@@ -7640,9 +7673,18 @@
         rebuildLiveStripsAndMath();
         applyProgressiveRevealUI();
         patchUpgradeCardsInPlace();
+        if (runtime.activeTab === 'paneCraft') renderCraftTab();
+        if (runtime.activeTab === 'paneMath') renderLiveMathTab();
+        updateVesselsUI();
         updateHud();
         updateTabNotificationDots();
       }
+    }
+
+    const interval = getAutoIntervalMs();
+    if (interval && state.autoPlayOn && runtime.phase === 'IDLE') {
+      const breather = Math.max(140, (interval - (1560 / getMotorMult())) / getRegularSpinSpeed());
+      if (now - runtime.lastSpinEndAt >= breather) executeSpin(true);
     }
 
     if (!document.hidden) {
@@ -9928,6 +9970,16 @@
   applyMobileControlsUI();
   applyMobileSwipesUI();
   updateSpeedDialsUI();
+  if (typeof ResizeObserver !== 'undefined') {
+    const mobScrollRo = new ResizeObserver(() => scheduleMobileScrollLock());
+    if (dom.leftPane) mobScrollRo.observe(dom.leftPane);
+    if (dom.rightPane) mobScrollRo.observe(dom.rightPane);
+    if (dom.mobileBottomBar) mobScrollRo.observe(dom.mobileBottomBar);
+  }
+  window.addEventListener('resize', scheduleMobileScrollLock, { passive: true });
+  window.addEventListener('orientationchange', scheduleMobileScrollLock, { passive: true });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleMobileScrollLock, { passive: true });
+  scheduleMobileScrollLock();
   rebuildLiveStripsAndMath({ immediate: true });
   applyEraLayoutAndTheme();
   centerActiveEraTab(false);
