@@ -679,6 +679,15 @@
 
     offlineModal: $('offlineModal'), offTime: $('offTime'), offEarned: $('offEarned'),
     offDetail: $('offDetail'), btnClaimOffline: $('btnClaimOffline'), toastStack: $('toastStack'),
+
+    btnMobileSettings: $('btnMobileSettings'), topActionsDrawer: $('topActionsDrawer'),
+    mobileBottomBar: $('mobileBottomBar'), mobileNavBar: $('mobileNavBar'),
+    mobBtnAuto: $('mobBtnAuto'), mobAutoSub: $('mobAutoSub'),
+    mobBtnPatron: $('mobBtnPatron'), mobPatronTitle: $('mobPatronTitle'), mobPatronTimer: $('mobPatronTimer'),
+    mobBtnSpin: $('mobBtnSpin'), mobSpinLabel: $('mobSpinLabel'), mobSpinSub: $('mobSpinSub'),
+    mobDotUpgrades: $('mobDotUpgrades'), mobDotCraft: $('mobDotCraft'),
+    mobDotPrestige: $('mobDotPrestige'), mobDotPantheon: $('mobDotPantheon'),
+    subMathBtnMobile: $('subMathBtnMobile'), btnMobileBackStats: $('btnMobileBackStats'),
   };
 
   function makeInitialGridForEra(id) {
@@ -1030,8 +1039,48 @@
     res();
   }
 
+  function setMobileView(target) {
+    if (!dom.app) return;
+    if (target === 'play') {
+      dom.app.setAttribute('data-mobile-view', 'play');
+      if (dom.mobileNavBar) {
+        dom.mobileNavBar.querySelectorAll('.mob-nav-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.mobNav === 'play');
+        });
+      }
+      return;
+    }
+    dom.app.setAttribute('data-mobile-view', 'shop');
+    activateShopPane(target);
+    if (dom.mobileNavBar) {
+      const navKey = target === 'paneMath' ? 'paneStats' : target;
+      dom.mobileNavBar.querySelectorAll('.mob-nav-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mobNav === navKey);
+      });
+    }
+  }
+
+  function activateShopPane(paneId) {
+    runtime.activeTab = paneId;
+    document.querySelectorAll('.shop-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.pane === paneId));
+    document.querySelectorAll('.shop-pane').forEach((p) => p.classList.toggle('active', p.id === paneId));
+    if (paneId === 'paneUpgrades') renderUpgrades();
+    else if (paneId === 'paneCraft') renderCraftTab();
+    else if (paneId === 'panePrestige') renderPrestigeTab();
+    else if (paneId === 'panePantheon') renderPantheonTab();
+    else if (paneId === 'paneMath') renderLiveMathTab();
+    else if (paneId === 'paneStats') { renderStats(); renderTrophies(); }
+  }
+
+  function ensureMobilePlayForBonus() {
+    if (window.innerWidth <= 820 && dom.app && dom.app.getAttribute('data-mobile-view') !== 'play') {
+      setMobileView('play');
+    }
+  }
+
   function showCabinetOverlay({ kicker, title, amount, sub, btnText = 'CONTINUE', autoMs = 2300, tierCls = '', forceShow = false }) {
     if (state.fastBonusOn && !forceShow) return Promise.resolve();
+    ensureMobilePlayForBonus();
     runtime.overlayAllowBackdrop = true;
     dom.ovCustomArea.innerHTML = '';
     dom.ovBtn.style.display = 'inline-block';
@@ -1064,6 +1113,7 @@
       const tmp = options[i]; options[i] = options[j]; options[j] = tmp;
     }
     if (state.fastBonusOn) return options[0];
+    ensureMobilePlayForBonus();
 
     runtime.overlayAllowBackdrop = false;
     dom.overlayCard.className = 'overlay-card tier-reveal';
@@ -2981,6 +3031,7 @@
       return won;
     }
 
+    ensureMobilePlayForBonus();
     runtime.overlayAllowBackdrop = false;
     dom.overlayCard.className = 'overlay-card tier-reveal';
     dom.ovKicker.textContent = 'ORACLE OF DELPHI · PRESTIGE III';
@@ -3050,6 +3101,7 @@
 
     const multSteps = [8, 16, 30, 55, 110];
     let floor = 0, bankMult = 0;
+    ensureMobilePlayForBonus();
     runtime.overlayAllowBackdrop = false;
     dom.overlayCard.className = 'overlay-card tier-reveal';
     dom.ovKicker.textContent = 'LABYRINTH OF CRETE · PRESTIGE IV';
@@ -3474,6 +3526,7 @@
     ];
     const pos = [0, 0, 0, 0];
 
+    ensureMobilePlayForBonus();
     runtime.overlayAllowBackdrop = false;
     dom.overlayCard.className = 'overlay-card tier-mega';
     dom.ovKicker.textContent = 'CIRCUS MAXIMUS · PRESTIGE III';
@@ -3848,6 +3901,7 @@
       return won;
     }
 
+    ensureMobilePlayForBonus();
     runtime.overlayAllowBackdrop = false;
     dom.overlayCard.className = 'overlay-card tier-reveal';
     dom.ovKicker.textContent = 'YGGDRASIL WORLD TREE · PRESTIGE III';
@@ -4438,18 +4492,27 @@
 
     const isRunning = runtime.patronActiveUntil > now;
     const isCd = !isRunning && runtime.patronCooldownUntil > now;
+    const activeTitle = active.activeName.toUpperCase();
     dom.btnPatronActive.classList.toggle('running', isRunning);
     dom.btnPatronActive.classList.toggle('ready', !isRunning && !isCd);
     if (dom.btnPatronActive.disabled !== (isRunning || isCd)) dom.btnPatronActive.disabled = isRunning || isCd;
 
+    let timerTxt = 'READY';
     if (isRunning) {
       const rem = Math.max(1, Math.ceil((runtime.patronActiveUntil - now) / 1000));
-      setText(dom.patronActiveTimer, `ACTIVE ${rem}s`);
+      timerTxt = `ACTIVE ${rem}s`;
     } else if (isCd) {
       const rem = Math.max(1, Math.ceil((runtime.patronCooldownUntil - now) / 1000));
-      setText(dom.patronActiveTimer, `CD ${rem}s`);
-    } else {
-      setText(dom.patronActiveTimer, 'READY');
+      timerTxt = `CD ${rem}s`;
+    }
+    setText(dom.patronActiveTimer, timerTxt);
+
+    if (dom.mobBtnPatron) {
+      dom.mobBtnPatron.classList.toggle('running', isRunning);
+      dom.mobBtnPatron.classList.toggle('ready', !isRunning && !isCd);
+      if (dom.mobBtnPatron.disabled !== (isRunning || isCd)) dom.mobBtnPatron.disabled = isRunning || isCd;
+      setText(dom.mobPatronTitle, activeTitle);
+      setText(dom.mobPatronTimer, timerTxt);
     }
   }
 
@@ -4610,6 +4673,7 @@
     updateTabNotificationDots();
     resetBaseModeHeader();
     saveState();
+    ensureMobilePlayForBonus();
     showToast(`Entered Era ${eraMeta().roman}: ${eraMeta().name}!`, `${eraMeta().title} (${cols}×${rows} ${eraMeta().waysLabel})`);
   }
 
@@ -4622,18 +4686,28 @@
       const lvl = state.upg[u.id] || 0;
       if (lvl < u.max && computeBulkBuy(u, lvl, state.credits, '1').affordable) { anyUpgAffordable = true; break; }
     }
-    dom.dotUpgrades.className = 'tab-dot' + ((anyUpgAffordable || bountyReady) ? ' dot-gold' : '');
+    const upgDotCls = 'tab-dot' + ((anyUpgAffordable || bountyReady) ? ' dot-gold' : '');
+    dom.dotUpgrades.className = upgDotCls;
+    if (dom.mobDotUpgrades) dom.mobDotUpgrades.className = upgDotCls;
 
     const tok = getUnspentCraftTokens();
-    dom.dotCraft.className = 'tab-dot' + (tok.total > 0 ? ' dot-gold' : '');
+    const craftDotCls = 'tab-dot' + (tok.total > 0 ? ' dot-gold' : '');
+    dom.dotCraft.className = craftDotCls;
+    if (dom.mobDotCraft) dom.mobDotCraft.className = craftDotCls;
 
     const pReady = isPrestigeReady();
-    dom.dotPrestige.className = 'tab-dot' + (pReady ? ' dot-blue' : '');
+    const pDotCls = 'tab-dot' + (pReady ? ' dot-blue' : '');
+    dom.dotPrestige.className = pDotCls;
     dom.tabPrestigeBtn.classList.toggle('ready-glow', pReady);
+    if (dom.mobDotPrestige) dom.mobDotPrestige.className = pDotCls;
+    const mobPrestigeNav = dom.mobileNavBar?.querySelector('[data-mob-nav="panePrestige"]');
+    if (mobPrestigeNav) mobPrestigeNav.classList.toggle('ready-glow', pReady);
 
     const anyWonderReady = ERA_ORDER.some((id) => canBuildWonder(id));
     const anyPantheonBuy = PANTHEON_NODES.some((n) => !rootState.pantheon.nodes[n.id] && (!n.req || rootState.pantheon.nodes[n.req]) && rootState.pantheon.points >= n.cost);
-    dom.dotPantheon.className = 'tab-dot' + ((anyWonderReady || anyPantheonBuy) ? ' dot-gold' : '');
+    const panDotCls = 'tab-dot' + ((anyWonderReady || anyPantheonBuy) ? ' dot-gold' : '');
+    dom.dotPantheon.className = panDotCls;
+    if (dom.mobDotPantheon) dom.mobDotPantheon.className = panDotCls;
   }
 
   function applyProgressiveRevealUI() {
@@ -4661,6 +4735,7 @@
     dom.btnFastBonus.style.display = isFastBonusUnlocked() ? 'inline-flex' : 'none';
     const autoUnlocked = getEffAutoLevel() >= 1;
     dom.btnAutoToggle.classList.toggle('unlocked', autoUnlocked);
+    if (dom.mobBtnAuto) dom.mobBtnAuto.classList.toggle('unlocked', autoUnlocked);
     if (dom.smartStopsRow) dom.smartStopsRow.style.display = autoUnlocked ? 'flex' : 'none';
     updateSmartStopsUI();
     if (!autoUnlocked) state.autoPlayOn = false;
@@ -4722,14 +4797,28 @@
     dom.btnVolExtreme.textContent = extremeUnlocked ? 'Extreme' : 'Extreme 🔒';
 
     const interval = getAutoIntervalMs();
-    dom.btnAutoToggle.classList.toggle('on', Boolean(interval && state.autoPlayOn));
-    dom.autoBtnSub.textContent = state.autoPlayOn ? `${(1000 / (interval || 3200)).toFixed(2)}/s` : 'OFF';
+    const autoOn = Boolean(interval && state.autoPlayOn);
+    const autoSubTxt = state.autoPlayOn ? `${(1000 / (interval || 3200)).toFixed(2)}/s` : 'OFF';
+    dom.btnAutoToggle.classList.toggle('on', autoOn);
+    dom.autoBtnSub.textContent = autoSubTxt;
 
-    dom.spinBtnLabel.textContent = runtime.phase === 'SPINNING' ? 'STOP FASTER'
+    const spinLbl = runtime.phase === 'SPINNING' ? 'STOP FASTER'
       : (vol === 'extreme' ? 'BONUS HUNT' : 'SPIN REELS');
-    dom.spinBtnSub.textContent = vol === 'extreme'
+    const spinSubTxt = vol === 'extreme'
       ? 'FREE · 2.2× BONUS PAYS'
       : `FREE · ${fmtNum(getEffectiveStake())} ${eraMeta().currencyShort}`;
+    dom.spinBtnLabel.textContent = spinLbl;
+    dom.spinBtnSub.textContent = spinSubTxt;
+
+    if (dom.mobBtnAuto) {
+      dom.mobBtnAuto.classList.toggle('on', autoOn);
+      setText(dom.mobAutoSub, autoSubTxt);
+    }
+    if (dom.mobBtnSpin) {
+      dom.mobBtnSpin.classList.toggle('extreme-btn', vol === 'extreme');
+      setText(dom.mobSpinLabel, spinLbl);
+      setText(dom.mobSpinSub, spinSubTxt);
+    }
   }
 
   function updateVesselsUI() {
@@ -5789,10 +5878,59 @@
   }
 
   dom.btnSpin.addEventListener('click', () => handleSpinAction());
-  dom.btnAutoToggle.addEventListener('click', () => {
+  const toggleAutoPlay = () => {
     if (getEffAutoLevel() < 1) return;
     sfx.unlock(); state.autoPlayOn = !state.autoPlayOn; updateSpinDeckUI(); saveState();
-  });
+  };
+  dom.btnAutoToggle.addEventListener('click', toggleAutoPlay);
+
+  if (dom.mobBtnSpin) dom.mobBtnSpin.addEventListener('click', () => handleSpinAction());
+  if (dom.mobBtnAuto) dom.mobBtnAuto.addEventListener('click', toggleAutoPlay);
+  if (dom.mobBtnPatron) dom.mobBtnPatron.addEventListener('click', () => activatePatronBlessing());
+
+  const closeMobileSettings = () => {
+    if (dom.topActionsDrawer) dom.topActionsDrawer.classList.remove('mobile-settings-open');
+    if (dom.btnMobileSettings) {
+      dom.btnMobileSettings.classList.remove('open');
+      dom.btnMobileSettings.setAttribute('aria-expanded', 'false');
+    }
+  };
+  if (dom.btnMobileSettings && dom.topActionsDrawer) {
+    dom.btnMobileSettings.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const open = dom.topActionsDrawer.classList.toggle('mobile-settings-open');
+      dom.btnMobileSettings.classList.toggle('open', open);
+      dom.btnMobileSettings.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.addEventListener('click', (ev) => {
+      if (dom.topActionsDrawer.classList.contains('mobile-settings-open') && !ev.target.closest('#topActionsDrawer') && !ev.target.closest('#btnMobileSettings')) {
+        closeMobileSettings();
+      }
+    });
+  }
+
+  if (dom.mobileNavBar) {
+    dom.mobileNavBar.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-mob-nav]');
+      if (!btn) return;
+      closeMobileSettings();
+      hideSymbolPopover();
+      setMobileView(btn.dataset.mobNav);
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+  }
+  if (dom.subMathBtnMobile) {
+    dom.subMathBtnMobile.addEventListener('click', () => {
+      activateShopPane('paneMath');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+  }
+  if (dom.btnMobileBackStats) {
+    dom.btnMobileBackStats.addEventListener('click', () => {
+      activateShopPane('paneStats');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+  }
 
   dom.btnVolMedium.addEventListener('click', () => setVolatility('medium'));
   dom.btnVolHigh.addEventListener('click', () => setVolatility('high'));
@@ -5861,18 +5999,7 @@
   });
 
   document.querySelectorAll('.shop-tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const paneId = btn.dataset.pane;
-      runtime.activeTab = paneId;
-      document.querySelectorAll('.shop-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
-      document.querySelectorAll('.shop-pane').forEach((p) => p.classList.toggle('active', p.id === paneId));
-      if (paneId === 'paneUpgrades') renderUpgrades();
-      else if (paneId === 'paneCraft') renderCraftTab();
-      else if (paneId === 'panePrestige') renderPrestigeTab();
-      else if (paneId === 'panePantheon') renderPantheonTab();
-      else if (paneId === 'paneMath') renderLiveMathTab();
-      else if (paneId === 'paneStats') { renderStats(); renderTrophies(); }
-    });
+    btn.addEventListener('click', () => activateShopPane(btn.dataset.pane));
   });
 
   dom.subStatsBtn.addEventListener('click', () => {
