@@ -117,6 +117,8 @@
       masterVol: 0.75,
       lowFx: false,
       wakeLockOn: true,
+      mobileSwipesOn: true,
+      mobileControlsExpanded: false,
       autoClaimBounties: false,
       autoBuyUpgrades: false,
       cabinetSkin: 'default',
@@ -219,6 +221,8 @@
       masterVol: (typeof p.masterVol === 'number' && p.masterVol >= 0 && p.masterVol <= 1) ? p.masterVol : 0.75,
       lowFx: Boolean(p.lowFx),
       wakeLockOn: p.wakeLockOn !== false,
+      mobileSwipesOn: p.mobileSwipesOn !== false,
+      mobileControlsExpanded: Boolean(p.mobileControlsExpanded),
       autoClaimBounties: Boolean(p.autoClaimBounties),
       autoBuyUpgrades: Boolean(p.autoBuyUpgrades),
       cabinetSkin: typeof p.cabinetSkin === 'string' ? p.cabinetSkin : 'default',
@@ -864,7 +868,10 @@
     btnDesktopSpeed: $('btnDesktopSpeed'), speedDialsPanel: $('speedDialsPanel'),
     rngSpinSpeed: $('rngSpinSpeed'), rngBonusSpeed: $('rngBonusSpeed'),
     spinSpeedVal: $('spinSpeedVal'), bonusSpeedVal: $('bonusSpeedVal'),
-    btnWakeLock: $('btnWakeLock'), btnReloadApp: $('btnReloadApp'),
+    btnWakeLock: $('btnWakeLock'), btnMobileSwipes: $('btnMobileSwipes'), btnReloadApp: $('btnReloadApp'),
+    mobileBonusBanner: $('mobileBonusBanner'), mobileBonusText: $('mobileBonusText'), mobileBonusCta: $('mobileBonusCta'),
+    btnMobileControlsToggle: $('btnMobileControlsToggle'), mctSummary: $('mctSummary'), mctChevron: $('mctChevron'),
+    workspaceGrid: document.querySelector('.workspace-grid'),
     playBountyPill: $('playBountyPill'), playBountyText: $('playBountyText'), playBountyReward: $('playBountyReward'),
     mobileBottomBar: $('mobileBottomBar'), mobileNavBar: $('mobileNavBar'),
     mobBtnAuto: $('mobBtnAuto'), mobAutoSub: $('mobAutoSub'),
@@ -1109,15 +1116,18 @@
   }
 
   function showToast(title, body = '') {
+    const isMob = window.innerWidth <= 820;
+    const maxToasts = isMob ? 1 : 4;
+    while (dom.toastStack.children.length >= maxToasts) dom.toastStack.firstChild.remove();
     const el = document.createElement('div');
     el.className = 'toast-item';
     el.innerHTML = `<strong style="color:#ffe89e;">${title}</strong>${body ? `<div style="margin-top:2px;color:#d6c3a1;">${body}</div>` : ''}`;
+    el.addEventListener('click', () => el.remove());
     dom.toastStack.appendChild(el);
-    while (dom.toastStack.children.length > 4) dom.toastStack.firstChild.remove();
     setTimeout(() => {
-      el.style.opacity = '0'; el.style.transition = 'opacity 0.25s';
-      setTimeout(() => el.remove(), 260);
-    }, 3800);
+      el.style.opacity = '0'; el.style.transition = 'opacity 0.22s';
+      setTimeout(() => el.remove(), 230);
+    }, isMob ? 2600 : 3800);
   }
 
   function animateWinCountUp(targetAmount, durationMs = 580) {
@@ -1331,6 +1341,7 @@
           b.classList.toggle('active', b.dataset.mobNav === 'play');
         });
       }
+      syncMobileBonusBanner();
       return;
     }
     dom.app.setAttribute('data-mobile-view', 'shop');
@@ -1341,6 +1352,7 @@
         b.classList.toggle('active', b.dataset.mobNav === navKey);
       });
     }
+    syncMobileBonusBanner();
   }
 
   function activateShopPane(paneId) {
@@ -1355,10 +1367,58 @@
     else if (paneId === 'paneStats') { renderStats(); renderTrophies(); }
   }
 
-  function ensureMobilePlayForBonus() {
-    if (window.innerWidth <= 820 && dom.app && dom.app.getAttribute('data-mobile-view') !== 'play') {
-      setMobileView('play');
+  function syncMobileBonusBanner() {
+    if (!dom.mobileBonusBanner || !dom.app) return;
+    const onShop = window.innerWidth <= 820 && dom.app.getAttribute('data-mobile-view') !== 'play';
+    const isInteractive = Boolean(dom.cabinetOverlay && dom.cabinetOverlay.classList.contains('active') && dom.cabinetOverlay.classList.contains('no-backdrop-dismiss'));
+    const active = onShop && (runtime.phase === 'BONUS' || isInteractive || Boolean(runtime.mobileBonusBannerMode));
+    dom.mobileBonusBanner.classList.toggle('visible', active);
+    const waiting = isInteractive || runtime.mobileBonusBannerMode === 'interactive';
+    dom.mobileBonusBanner.classList.toggle('interactive-waiting', active && waiting);
+    if (active) {
+      setText(dom.mobileBonusText, runtime.mobileBonusBannerLabel || (waiting ? 'INTERACTIVE BONUS READY' : 'BONUS ROUND RUNNING'));
+      setText(dom.mobileBonusCta, waiting ? 'Tap to Play →' : 'Tap to Watch →');
     }
+  }
+
+  function ensureMobilePlayForBonus(mode = 'bonus', label = '') {
+    runtime.mobileBonusBannerMode = mode;
+    runtime.mobileBonusBannerLabel = label || (mode === 'interactive' ? 'INTERACTIVE BONUS READY' : 'BONUS ROUND RUNNING');
+    syncMobileBonusBanner();
+  }
+
+  function clearMobileBonusBanner() {
+    runtime.mobileBonusBannerMode = null;
+    runtime.mobileBonusBannerLabel = '';
+    syncMobileBonusBanner();
+  }
+
+  function applyMobileControlsUI() {
+    if (!dom.app) return;
+    const open = Boolean(rootState.mobileControlsExpanded);
+    dom.app.classList.toggle('mobile-controls-open', open);
+    if (dom.btnMobileControlsToggle) {
+      dom.btnMobileControlsToggle.classList.toggle('open', open);
+      dom.btnMobileControlsToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    if (dom.mctChevron) setText(dom.mctChevron, open ? 'Hide ▴' : 'Show ▾');
+  }
+
+  function applyMobileSwipesUI() {
+    if (!dom.btnMobileSwipes) return;
+    const on = rootState.mobileSwipesOn !== false;
+    dom.btnMobileSwipes.classList.toggle('active', on);
+    setText(dom.btnMobileSwipes, on ? 'Swipes: On' : 'Swipes: Off');
+  }
+
+  function playMobileSwipeAnim(dir) {
+    const el = dom.workspaceGrid;
+    if (!el || rootState.lowFx) return;
+    const cls = dir === 'right' ? 'swipe-from-right' : 'swipe-from-left';
+    el.classList.remove('swipe-from-right', 'swipe-from-left');
+    void el.offsetWidth;
+    el.classList.add(cls);
+    setTimeout(() => el.classList.remove('swipe-from-right', 'swipe-from-left'), 240);
   }
 
   function showCabinetOverlay({ kicker, title, amount, sub, btnText = 'CONTINUE', autoMs = 2300, tierCls = '', forceShow = false }) {
@@ -1397,7 +1457,7 @@
       const tmp = options[i]; options[i] = options[j]; options[j] = tmp;
     }
     if (state.fastBonusOn) return options[0];
-    ensureMobilePlayForBonus();
+    ensureMobilePlayForBonus('interactive', 'PICK-A-RELIC READY');
 
     runtime.overlayAllowBackdrop = false;
     dom.overlayCard.className = 'overlay-card tier-reveal';
@@ -5974,6 +6034,7 @@
         </div>`).join('')}</div>`;
     dom.ovBtn.style.display = 'none';
     dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
+    ensureMobilePlayForBonus('interactive', 'RAIL RACE RUNNING');
     const rPill = $('railRingPill');
     for (let k = 0; k < 6; k++) {
       const mShow = k === 5 ? ringMult : [2, 3, 4, 5][k % 4];
@@ -6064,6 +6125,7 @@
       let rotDeg = 0;
       const renderDial = () => {
         dom.ovKicker.textContent = `TYCOON VAULT HEIST · TUMBLER ${dial + 1} / 3`;
+        ensureMobilePlayForBonus('interactive', 'VAULT HEIST READY');
         dom.ovTitle.textContent = 'CRACK THE BRASS VAULT!';
         dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Bn` : 'TURN THE VAULT DIAL';
         dom.ovSub.textContent = 'Crack 3 Brass Vault Tumblers for Gold Bullion + blast open the guaranteed Tycoon Jackpot Safe!';
@@ -6525,6 +6587,7 @@
       </div>`;
     dom.ovBtn.style.display = 'none';
     dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
+    ensureMobilePlayForBonus('interactive', 'CONVOY ESCORT RUNNING');
     const cPill = $('convoyRingPill');
     for (let k = 0; k < 5; k++) {
       const mShow = k === 4 ? ringMult : [2, 3, 4, 5][k % 4];
@@ -6615,6 +6678,7 @@
       const renderRotor = () => {
         const litCount = rotor === 0 ? 0 : rotor === 1 ? 2 : rotor === 2 ? 4 : 5;
         dom.ovKicker.textContent = `BLETCHLEY PARK · ROTOR ${rotor + 1} / 3`;
+        ensureMobilePlayForBonus('interactive', 'ENIGMA CIPHER READY');
         dom.ovTitle.textContent = 'DECRYPT THE ENIGMA CIPHER!';
         dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Wb` : 'SELECT A CIPHER SETTING';
         dom.ovSub.textContent = 'Decrypt 3 Enigma Rotors to illuminate ULTRA & unlock the Supreme Command Jackpot Vault!';
@@ -6800,6 +6864,8 @@
       runtime.lastSpinEndAt = performance.now();
       clearFxOverlay();
       hideCascadeMultPill();
+      clearMobileBonusBanner();
+      if (dom.cabinetOuter) dom.cabinetOuter.classList.remove('vault-active');
       setAmbienceIntensity(runtime.hotStreak >= 2);
       resetBaseModeHeader();
       updateSpinDeckUI();
@@ -7431,6 +7497,10 @@
 
   function spawnGoldenScarab() {
     if (runtime.activeScarabEl) return;
+    if (window.innerWidth <= 820 && dom.app && dom.app.getAttribute('data-mobile-view') !== 'play') {
+      runtime.nextScarabAt = performance.now() + 4500;
+      return;
+    }
     const fromLeft = csprngInt(2) === 0;
     const startY = 18 + csprngInt(54);
     const el = document.createElement('button');
@@ -7465,7 +7535,7 @@
     </svg>`;
     el.style.top = `${startY}vh`;
     el.style.left = fromLeft ? '-74px' : 'calc(100vw + 10px)';
-    document.body.appendChild(el);
+    (dom.app || document.body).appendChild(el);
     runtime.activeScarabEl = el;
 
     const driftMs = 12500;
@@ -7830,7 +7900,6 @@
     resetBaseModeHeader();
     centerActiveEraTab(true);
     saveState();
-    ensureMobilePlayForBonus();
     showToast(`Entered Era ${eraMeta().roman}: ${eraMeta().name}!`, `${eraMeta().title} (${cols}×${rows} ${eraMeta().waysLabel})`);
   }
 
@@ -7990,6 +8059,15 @@
       setText(dom.mobSpinLabel, spinLbl);
       setText(dom.mobSpinSub, spinSubTxt);
     }
+    if (dom.mctSummary) {
+      const activeBuffs = (inBounty ? 1 : 0) + (inGolden ? 1 : 0) + (inResonance ? 1 : 0) + (inPatron ? 1 : 0);
+      const buffNote = activeBuffs > 0 ? ` · ${activeBuffs} Buff${activeBuffs > 1 ? 's' : ''}` : '';
+      setText(dom.mctSummary, `${getActivePatron().name} · ${curVm.name} Vol${buffNote}`);
+    }
+    if (dom.cabinetOuter && dom.vaultOverlay) {
+      dom.cabinetOuter.classList.toggle('vault-active', dom.vaultOverlay.classList.contains('active'));
+    }
+    syncMobileBonusBanner();
     syncWakeLock();
   }
 
@@ -9285,6 +9363,32 @@
     });
   }
 
+  if (dom.btnMobileSwipes) {
+    dom.btnMobileSwipes.addEventListener('click', () => {
+      rootState.mobileSwipesOn = rootState.mobileSwipesOn === false;
+      applyMobileSwipesUI();
+      saveState();
+      showToast(rootState.mobileSwipesOn ? 'Mobile Swipes On' : 'Mobile Swipes Off', rootState.mobileSwipesOn ? 'Top swipe switches Era · bottom swipe switches tab.' : 'Horizontal swipe gestures disabled.');
+    });
+  }
+
+  if (dom.mobileBonusBanner) {
+    dom.mobileBonusBanner.addEventListener('click', () => {
+      closeMobileSettings();
+      hideSymbolPopover();
+      setMobileView('play');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+  }
+
+  if (dom.btnMobileControlsToggle) {
+    dom.btnMobileControlsToggle.addEventListener('click', () => {
+      rootState.mobileControlsExpanded = !rootState.mobileControlsExpanded;
+      applyMobileControlsUI();
+      saveState();
+    });
+  }
+
   if (dom.btnReloadApp) {
     dom.btnReloadApp.addEventListener('click', () => {
       saveState();
@@ -9733,46 +9837,51 @@
     showSymbolPopover(cell.dataset.sym, cell);
   });
 
-  // Mobile Left/Right Swipe: On Cabinet -> Switch Unlocked Eras; Elsewhere -> Switch Play & Shop Tabs
+  // Mobile Zone Swipes: Top 42% -> Switch Unlocked Eras (all pages); Bottom 58% -> Switch Page Tabs
   const MOBILE_SWIPE_TABS = ['play', 'paneUpgrades', 'paneCraft', 'panePrestige', 'panePantheon', 'paneStats'];
-  let swipeStartX = 0, swipeStartY = 0, swipeStartT = 0, swipeBlocked = false, swipeOnCabinet = false;
+  let swipeStartX = 0, swipeStartY = 0, swipeStartT = 0, swipeBlocked = false;
   if (dom.app) {
     dom.app.addEventListener('touchstart', (ev) => {
-      if (window.innerWidth > 820 || ev.touches.length !== 1) { swipeBlocked = true; return; }
+      if (window.innerWidth > 820 || rootState.mobileSwipesOn === false || ev.touches.length !== 1) { swipeBlocked = true; return; }
       const tgt = ev.target;
       if (
         (dom.cabinetOverlay && dom.cabinetOverlay.classList.contains('active')) ||
         (dom.vaultOverlay && dom.vaultOverlay.classList.contains('active')) ||
         (dom.offlineModal && dom.offlineModal.classList.contains('open')) ||
         (importModalEl && importModalEl.classList.contains('open')) ||
-        (tgt && tgt.closest && tgt.closest('input, textarea, #topActionsDrawer, #mobileBottomBar, #eraSwitcher, #pantheonFilterBar'))
+        (tgt && tgt.closest && tgt.closest('input, textarea, #topActionsDrawer, #eraSwitcher, #pantheonFilterBar, .table-scroll-wrap'))
       ) {
         swipeBlocked = true;
         return;
       }
       swipeBlocked = false;
-      swipeOnCabinet = Boolean(tgt && tgt.closest && tgt.closest('#cabinetOuter'));
       swipeStartX = ev.touches[0].clientX;
       swipeStartY = ev.touches[0].clientY;
       swipeStartT = performance.now();
     }, { passive: true });
     dom.app.addEventListener('touchend', (ev) => {
-      if (swipeBlocked || window.innerWidth > 820 || !ev.changedTouches.length) return;
+      if (swipeBlocked || window.innerWidth > 820 || rootState.mobileSwipesOn === false || !ev.changedTouches.length) return;
       const dx = ev.changedTouches[0].clientX - swipeStartX;
       const dy = ev.changedTouches[0].clientY - swipeStartY;
       const dt = performance.now() - swipeStartT;
-      if (dt > 480 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
-      if (swipeOnCabinet && runtime.phase === 'IDLE') {
+      if (dt > 420 || Math.abs(dx) < 82 || Math.abs(dy) > 55 || Math.abs(dx) < Math.abs(dy) * 2.2) return;
+      const dir = dx < 0 ? 'right' : 'left';
+      const isTopZone = swipeStartY <= window.innerHeight * 0.42;
+      if (isTopZone) {
+        if (runtime.phase !== 'IDLE') return;
         const unlockedList = ERA_ORDER.filter((id) => rootState.unlockedEras[id]);
         if (unlockedList.length > 1) {
           const ci = unlockedList.indexOf(eraId());
           const ni = dx < 0 ? Math.min(unlockedList.length - 1, ci + 1) : Math.max(0, ci - 1);
           if (ni !== ci) {
+            closeMobileSettings();
+            hideSymbolPopover();
             triggerHaptic(18);
             switchEra(unlockedList[ni]);
+            playMobileSwipeAnim(dir);
           }
-          return;
         }
+        return;
       }
       const view = dom.app.getAttribute('data-mobile-view') || 'play';
       const curKey = view === 'play' ? 'play' : (runtime.activeTab === 'paneMath' ? 'paneStats' : runtime.activeTab);
@@ -9781,7 +9890,9 @@
       if (nextIdx !== curIdx) {
         closeMobileSettings();
         hideSymbolPopover();
+        triggerHaptic(12);
         setMobileView(MOBILE_SWIPE_TABS[nextIdx]);
+        playMobileSwipeAnim(dir);
         window.scrollTo({ top: 0, behavior: 'instant' });
       }
     }, { passive: true });
@@ -9814,6 +9925,8 @@
 
   // Boot Sequence
   applyFxModeUI();
+  applyMobileControlsUI();
+  applyMobileSwipesUI();
   updateSpeedDialsUI();
   rebuildLiveStripsAndMath({ immediate: true });
   applyEraLayoutAndTheme();

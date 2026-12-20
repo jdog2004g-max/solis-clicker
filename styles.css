@@ -7,7 +7,9 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .mobile-only-subtab,
 .mobile-only-reload,
 .mobile-math-bar,
-.play-bounty-pill { display: none; }
+.play-bounty-pill,
+.mobile-bonus-banner,
+.mobile-controls-toggle { display: none; }
 
 /* Pause ambient particle animations cleanly when app is backgrounded */
 .clicker-app.tab-hidden .era-ambience,
@@ -2644,7 +2646,89 @@ html, body {
   .clicker-app[data-mobile-view="shop"] .cabinet-outer,
   .clicker-app[data-mobile-view="shop"] .patron-bar,
   .clicker-app[data-mobile-view="shop"] .spin-deck,
-  .clicker-app[data-mobile-view="shop"] .play-bounty-pill { display: none !important; }
+  .clicker-app[data-mobile-view="shop"] .play-bounty-pill,
+  .clicker-app[data-mobile-view="shop"] .mobile-controls-toggle,
+  .clicker-app[data-mobile-view="shop"] .golden-scarab-event { display: none !important; }
+
+  /* Non-Intrusive Mobile Bonus Running Banner (Shows on non-Play tabs without kicking user out) */
+  .mobile-bonus-banner {
+    display: none;
+    position: sticky; top: calc(54px + env(safe-area-inset-top)); z-index: 41;
+    width: calc(100% - 16px); margin: 5px 8px 0;
+    align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 11px; border-radius: 10px;
+    border: 1.5px solid #ffe484;
+    background: linear-gradient(90deg, rgba(84, 48, 10, 0.97), rgba(38, 22, 7, 0.97));
+    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.7), 0 0 16px rgba(246, 198, 72, 0.35);
+    color: #fff6cc; cursor: pointer; text-align: left;
+  }
+  .clicker-app[data-mobile-view="shop"] .mobile-bonus-banner.visible { display: flex; animation: bonusBannerPulse 1.2s ease-in-out infinite alternate; }
+  .mobile-bonus-banner.interactive-waiting {
+    border-color: #69f2b5;
+    background: linear-gradient(90deg, rgba(16, 76, 52, 0.97), rgba(10, 40, 28, 0.97));
+    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.72), 0 0 18px rgba(82, 227, 164, 0.44);
+    color: #dcfff0;
+  }
+  @keyframes bonusBannerPulse {
+    from { filter: brightness(1); }
+    to   { filter: brightness(1.1); }
+  }
+  .mbb-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+  .mbb-dot {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    background: #ffe484; box-shadow: 0 0 10px #ffe484;
+  }
+  .mobile-bonus-banner.interactive-waiting .mbb-dot { background: #69f2b5; box-shadow: 0 0 10px #69f2b5; }
+  .mbb-text {
+    font-family: var(--font-display); font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mbb-cta {
+    flex-shrink: 0; padding: 3px 9px; border-radius: 7px;
+    background: linear-gradient(180deg, #f6cc62, #c4841c);
+    color: #1c1003; font-family: var(--font-display); font-size: 10px; font-weight: 800;
+    letter-spacing: 0.04em; white-space: nowrap;
+  }
+  .mobile-bonus-banner.interactive-waiting .mbb-cta {
+    background: linear-gradient(180deg, #78f5be, #229963); color: #052114;
+  }
+
+  /* Directional Swipe Transition Feedback */
+  .workspace-grid.swipe-from-right { animation: mobSwipeFromRight 0.22s cubic-bezier(0.18, 0.89, 0.32, 1.04); }
+  .workspace-grid.swipe-from-left  { animation: mobSwipeFromLeft 0.22s cubic-bezier(0.18, 0.89, 0.32, 1.04); }
+  @keyframes mobSwipeFromRight {
+    from { opacity: 0.72; transform: translateX(22px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes mobSwipeFromLeft {
+    from { opacity: 0.72; transform: translateX(-22px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  /* Compact Controls Toggle Pill on Mobile Play (Folds Patron Bar & Volatility Deck) */
+  .mobile-controls-toggle {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    width: 100%; padding: 6px 10px; border-radius: 9px;
+    border: 1px solid var(--border-gold);
+    background: linear-gradient(180deg, rgba(32, 24, 16, 0.94), rgba(18, 14, 10, 0.95));
+    color: var(--sand-text); cursor: pointer; text-align: left;
+  }
+  .mobile-controls-toggle.open { border-color: var(--gold-bright); background: linear-gradient(180deg, rgba(46, 34, 18, 0.96), rgba(22, 16, 10, 0.96)); }
+  .mct-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+  .mct-kicker {
+    font-family: var(--font-display); font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em;
+    color: var(--gold-bright); flex-shrink: 0;
+  }
+  .mct-summary {
+    font-family: var(--font-mono); font-size: 10.5px; color: #d6c3a1;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mct-chevron {
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+    color: #ffe484; flex-shrink: 0; white-space: nowrap;
+  }
+  .clicker-app:not(.mobile-controls-open) .patron-bar,
+  .clicker-app:not(.mobile-controls-open) .spin-deck { display: none; }
 
   /* Floating 1-Tap Claimable Temple Bounty Pill on Mobile Play View */
   .play-bounty-pill.claimable {
@@ -2699,6 +2783,9 @@ html, body {
   .cabinet-outer.grid-5row { --cell-h: 50px; }
   .cabinet-outer.grid-5row.has-jp { --cell-h: 46px; }
   .cabinet-outer.grid-5row.has-jp.has-vessels { --cell-h: 43px; }
+  .cabinet-outer.grid-5row.vault-active { --cell-h: 54px; }
+  .cabinet-outer.grid-5row.has-jp.vault-active { --cell-h: 52px; }
+  .cabinet-outer.grid-5row.has-jp.has-vessels.vault-active { --cell-h: 50px; }
 
   /* Jackpots & Vessels in compact 1-row horizontal pill strips */
   .jackpot-strip { gap: 4px; margin-bottom: 5px; }
@@ -2735,6 +2822,14 @@ html, body {
   .duel-mult-badge, .rune-spot-badge { font-size: 8.5px; padding: 0 3px; top: 2px; }
   .vault-grid-overlay { inset: 4px; gap: 3px; }
   .vault-cell svg { width: 80%; height: 80%; }
+  .vault-grid-overlay.vault-6x5 { inset: 2px; gap: 2px; padding: 2px; }
+  .vault-grid-overlay.vault-6x5 .vault-cell { border-radius: 5px; }
+  .vault-grid-overlay.vault-6x5 .vault-cell svg { width: 76%; height: 76%; transform: translateY(-4px); }
+  .vault-grid-overlay.vault-6x5 .orb-label-badge {
+    font-size: 9.5px; font-weight: 800; padding: 1px 3px; bottom: 1px; line-height: 1.05;
+    background: rgba(10, 7, 4, 0.94); border: 1px solid rgba(255, 224, 140, 0.45);
+    max-width: calc(100% - 2px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
 
   .win-callout-bar { margin-top: 5px; padding: 4px 8px; gap: 7px; border-radius: 8px; }
   .win-tally-box { padding: 2px 7px; }
@@ -2791,7 +2886,21 @@ html, body {
   .overlay-title { font-size: 19px; }
   .overlay-amount { font-size: 24px; }
 
-  /* 7. Tap-Friendly Centered Popover & Elevated Toasts */
+  /* Full-Viewport Centered Scrollable Sheet for Interactive Mini-Games on Mobile */
+  .cabinet-overlay.active.no-backdrop-dismiss {
+    position: fixed; inset: 0; z-index: 88;
+    border-radius: 0;
+    padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
+    background: rgba(6, 5, 4, 0.9);
+  }
+  .cabinet-overlay.active.no-backdrop-dismiss .overlay-card {
+    width: min(420px, calc(100vw - 24px));
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 16px 14px;
+  }
+
+  /* 7. Tap-Friendly Centered Popover & Single Compact Top Toast Pill */
   .sym-popover {
     left: 50% !important;
     top: auto !important;
@@ -2801,11 +2910,21 @@ html, body {
   }
   .sym-popover.open { transform: translateX(-50%) scale(1); }
   .toast-stack {
-    bottom: calc(134px + env(safe-area-inset-bottom));
+    top: calc(58px + env(safe-area-inset-top));
+    bottom: auto;
     left: 10px; right: 10px;
+    max-width: none;
     align-items: center;
   }
-  .toast-item { width: 100%; max-width: 380px; }
+  .toast-item {
+    width: auto; max-width: min(360px, 100%);
+    padding: 6px 12px; border-radius: 999px;
+    font-size: 11px; text-align: center;
+    pointer-events: auto; cursor: pointer;
+    animation: toastSlideDown 0.2s ease-out;
+  }
+  .toast-item > div { font-size: 10.5px; margin-top: 1px !important; }
+  @keyframes toastSlideDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
 
   /* 8. Always-Reachable Sticky Bottom Thumb Dock & App Navigation Bar */
   .mobile-bottom-bar {

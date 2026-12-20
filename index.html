@@ -14,7 +14,7 @@
   <link rel="icon" type="image/png" sizes="180x180" href="icon-180.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a1208'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23f6d378'/%3E%3Cpolygon points='16,6 19,16 16,26 13,16' fill='%23b82328'/%3E%3C/svg%3E" />
   <meta name="description" content="Authentic slot-first incremental game built on the Sanctum of Solis 243-Ways Web Crypto CSPRNG engine with true slow-burn Prestige pacing, Relic Crafting, Temple Bounties, Pick-a-Relic Free Spins, and flying-orb Sun Vault Hold & Respin." />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
 </head>
 <body>
   <div id="app" class="clicker-app" data-mobile-view="play">
@@ -134,9 +134,19 @@
         <button id="btnNotation" class="pill-btn" type="button" title="Switch K/M/B/T and Scientific notation">Format: K/M/B</button>
         <button id="btnSound" class="pill-btn active" type="button" title="Toggle synthesized audio">SFX: On</button>
         <button id="btnWakeLock" class="pill-btn mobile-only-reload" type="button" title="Keep screen awake while Auto-Play is running">Wake Lock: On</button>
+        <button id="btnMobileSwipes" class="pill-btn mobile-only-reload active" type="button" title="Top swipe switches Era; bottom swipe switches page tab">Swipes: On</button>
         <button id="btnReloadApp" class="pill-btn mobile-only-reload" type="button" title="Save progress and reload latest version">↻ Refresh App</button>
       </div>
     </header>
+
+    <!-- Mobile-Only Non-Intrusive Bonus Running Banner (Shows on Shop/Prestige/Pantheon/Stats) -->
+    <button id="mobileBonusBanner" class="mobile-bonus-banner" type="button" aria-live="polite">
+      <span class="mbb-left">
+        <span class="mbb-dot" aria-hidden="true"></span>
+        <span id="mobileBonusText" class="mbb-text">BONUS RUNNING</span>
+      </span>
+      <span id="mobileBonusCta" class="mbb-cta">Tap to Watch →</span>
+    </button>
 
     <!-- Main Dual-Pane Workspace -->
     <main class="workspace-grid">
@@ -297,6 +307,15 @@
             <div id="winTickerStops" class="win-stops-tag">STOPS: [—]</div>
           </div>
         </div>
+
+        <!-- Mobile-Only Compact Toggle Pill for Patron Bar & Volatility Deck -->
+        <button id="btnMobileControlsToggle" class="mobile-controls-toggle" type="button" aria-expanded="false" title="Show or hide Patron God, Volatility, and Auto-Stop controls">
+          <span class="mct-left">
+            <span class="mct-kicker">CONTROLS</span>
+            <span id="mctSummary" class="mct-summary">Ra · Medium Vol</span>
+          </span>
+          <span id="mctChevron" class="mct-chevron">Show ▾</span>
+        </button>
 
         <!-- Swappable Patron God Passive + Active Cooldown Bar -->
         <div id="patronBar" class="patron-bar" aria-label="Patron God Selection and Active Blessing">
@@ -672,8 +691,8 @@
     <div id="toastStack" class="toast-stack" aria-live="polite"></div>
   </div>
 
-  <script src="math.js?v=21"></script>
-  <script src="eras.js?v=21"></script>
-  <script src="game.js?v=21"></script>
+  <script src="math.js?v=22"></script>
+  <script src="eras.js?v=22"></script>
+  <script src="game.js?v=22"></script>
 </body>
 </html>
