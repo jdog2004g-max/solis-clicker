@@ -1351,6 +1351,113 @@ html, body {
   100% { transform: scale(1); filter: brightness(1); }
 }
 
+/* Full-Cabinet Trigger FX: Olympus Lightning Storm & Poseidon Tidal Wave */
+.cabinet-event-fx {
+  display: none;
+  position: absolute; inset: 0; z-index: 14;
+  border-radius: 14px; overflow: hidden; pointer-events: none;
+}
+.cabinet-event-fx.storm-active,
+.cabinet-event-fx.wave-active { display: block; }
+
+/* Zeus Olympus Lightning Storm */
+.storm-backdrop {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 10%, rgba(72, 198, 255, 0.34), rgba(8, 22, 46, 0.82) 65%, rgba(4, 10, 22, 0.88));
+  animation: stormSkyFlash var(--fx-dur, 0.88s) ease-out forwards;
+}
+@keyframes stormSkyFlash {
+  0%   { opacity: 0; }
+  10%  { opacity: 0.96; background-color: rgba(168, 240, 255, 0.45); }
+  22%  { opacity: 0.55; background-color: transparent; }
+  36%  { opacity: 1; background-color: rgba(255, 244, 178, 0.42); }
+  54%  { opacity: 0.6; background-color: transparent; }
+  70%  { opacity: 0.92; background-color: rgba(124, 224, 255, 0.35); }
+  100% { opacity: 0; }
+}
+.storm-bolts-svg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+}
+.storm-bolt-glow {
+  fill: none; stroke: #4ce8ff; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round;
+  opacity: 0;
+  animation: stormBoltFlash var(--bolt-dur, 0.36s) ease-out var(--bolt-delay, 0s) forwards;
+}
+.storm-bolt-core {
+  fill: none; stroke: #fffde6; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round;
+  opacity: 0;
+  animation: stormBoltFlash var(--bolt-dur, 0.36s) ease-out var(--bolt-delay, 0s) forwards;
+}
+.storm-ring {
+  fill: rgba(140, 240, 255, 0.35); stroke: #fff4b8; stroke-width: 2.5;
+  transform-box: fill-box; transform-origin: center; opacity: 0;
+  animation: stormRingPop var(--bolt-dur, 0.38s) ease-out var(--bolt-delay, 0s) forwards;
+}
+@keyframes stormBoltFlash {
+  0%   { opacity: 0; }
+  12%  { opacity: 1; }
+  34%  { opacity: 0.35; }
+  56%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes stormRingPop {
+  0%   { opacity: 0; transform: scale(0.2); }
+  20%  { opacity: 1; }
+  100% { opacity: 0; transform: scale(2.2); }
+}
+
+/* Poseidon Hold & Spin Tidal Wave Surge */
+.wave-backdrop {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(10, 56, 84, 0.25), rgba(6, 36, 56, 0.72));
+  animation: waveTint var(--fx-dur, 0.96s) ease-in-out forwards;
+}
+@keyframes waveTint {
+  0%   { opacity: 0; }
+  28%  { opacity: 0.9; }
+  75%  { opacity: 0.8; }
+  100% { opacity: 0; }
+}
+.poseidon-wave-layer {
+  position: absolute; left: -12%; width: 124%; height: 125%; bottom: 0;
+  transform: translateY(105%);
+}
+.poseidon-wave-back {
+  animation: waveSurgeBack var(--fx-dur, 0.96s) cubic-bezier(0.22, 0.85, 0.35, 1) forwards;
+}
+.poseidon-wave-mid {
+  animation: waveSurgeMid var(--fx-dur, 0.96s) cubic-bezier(0.2, 0.88, 0.32, 1) 0.06s forwards;
+}
+.poseidon-wave-front {
+  animation: waveSurgeFront var(--fx-dur, 0.96s) cubic-bezier(0.18, 0.9, 0.3, 1) 0.12s forwards;
+}
+@keyframes waveSurgeBack {
+  0%   { transform: translateY(105%) translateX(-4%); opacity: 0.92; }
+  45%  { transform: translateY(-6%) translateX(3%); opacity: 0.95; }
+  100% { transform: translateY(-18%) translateX(6%); opacity: 0; }
+}
+@keyframes waveSurgeMid {
+  0%   { transform: translateY(108%) translateX(4%); opacity: 0.95; }
+  48%  { transform: translateY(4%) translateX(-3%); opacity: 0.98; }
+  100% { transform: translateY(22%) translateX(-6%); opacity: 0; }
+}
+@keyframes waveSurgeFront {
+  0%   { transform: translateY(112%) translateX(-3%); opacity: 1; }
+  50%  { transform: translateY(12%) translateX(4%); opacity: 1; }
+  100% { transform: translateY(46%) translateX(8%); opacity: 0; }
+}
+.wave-bubble {
+  position: absolute; bottom: -10px; border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #ffffff, rgba(132, 245, 232, 0.65));
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  animation: waveBubbleRise var(--fx-dur, 0.96s) ease-out var(--b-delay, 0s) forwards;
+}
+@keyframes waveBubbleRise {
+  0%   { transform: translateY(0) scale(0.4); opacity: 0; }
+  25%  { opacity: 0.95; }
+  100% { transform: translateY(-280px) scale(1.2); opacity: 0; }
+}
+
 /* SVG Overlay for Greek Lightning Bolts & Roman Crossed-Swords Duels */
 .fx-overlay-svg {
   position: absolute; inset: 0; width: 100%; height: 100%;

@@ -605,6 +605,43 @@
       this.t(96 * Math.min(1.35, pitch), 0.24, 'triangle', 0.22, 0.01, 42);
       this.t(520 * pitch, 0.16, 'sine', 0.12, 0.055, 740 * pitch);
     }
+    lightningStorm() {
+      if (!this.on || !this.ctx) return;
+      this.t(1620, 0.09, 'sawtooth', 0.18, 0.0, 260);
+      this.t(86, 0.42, 'triangle', 0.28, 0.02, 34);
+      this.t(1940, 0.08, 'sawtooth', 0.16, 0.14, 340);
+      this.t(110, 0.36, 'triangle', 0.24, 0.16, 40);
+      this.t(2320, 0.09, 'square', 0.12, 0.28, 520);
+      this.t(74, 0.52, 'triangle', 0.26, 0.30, 30);
+    }
+    oceanWave() {
+      if (!this.on || !this.ctx) return;
+      try {
+        const sr = this.ctx.sampleRate;
+        const dur = 0.85;
+        const buf = this.ctx.createBuffer(1, Math.floor(sr * dur), sr);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        const now = this.ctx.currentTime;
+        filter.frequency.setValueAtTime(180, now);
+        filter.frequency.exponentialRampToValueAtTime(1150, now + 0.36);
+        filter.frequency.exponentialRampToValueAtTime(240, now + dur);
+        filter.Q.value = 1.4;
+        const gn = this.ctx.createGain();
+        gn.gain.setValueAtTime(0.001, now);
+        gn.gain.exponentialRampToValueAtTime(0.18, now + 0.32);
+        gn.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        src.connect(filter); filter.connect(gn); gn.connect(this.ctx.destination);
+        src.start(now); src.stop(now + dur + 0.02);
+      } catch {}
+      this.t(146.8, 0.48, 'sine', 0.16, 0.04, 196);
+      this.t(293.7, 0.42, 'triangle', 0.12, 0.16, 440);
+      this.t(587.3, 0.38, 'sine', 0.10, 0.26, 880);
+    }
     cascadeLand() {
       this.t(165, 0.085, 'triangle', 0.13, 0, 68);
       this.t(410, 0.055, 'sine', 0.07, 0.015, 290);
@@ -659,7 +696,7 @@
     vBadges: { B: $('vBadgeB'), G: $('vBadgeG'), R: $('vBadgeR') },
     vSubs:   { B: $('vSubB'),   G: $('vSubG'),   R: $('vSubR') },
 
-    cabinetOuter: $('cabinetOuter'), eraAmbience: $('eraAmbience'),
+    cabinetOuter: $('cabinetOuter'), eraAmbience: $('eraAmbience'), cabinetEventFx: $('cabinetEventFx'),
     modeBadge: $('modeBadge'), cascadeMultPill: $('cascadeMultPill'), modeInfo: $('modeInfo'), modeRight: $('modeRight'),
     reelsViewport: $('reelsViewport'), fxOverlaySvg: $('fxOverlaySvg'), suspenseBanner: $('suspenseBanner'),
     symPopover: $('symPopover'),
@@ -1685,6 +1722,82 @@
     }
     pts.push(`L ${endX.toFixed(1)} ${endY.toFixed(1)}`);
     return { mainD: pts.join(' '), branchD };
+  }
+
+  async function playOlympusLightningStorm() {
+    if (state.fastBonusOn || document.hidden || !dom.cabinetEventFx) return;
+    ensureMobilePlayForBonus();
+    const durMs = scaleBonusMs(rootState.lowFx ? 360 : 840, 260);
+    const durSec = (durMs / 1000).toFixed(2);
+    const boltsCount = rootState.lowFx ? 3 : 8;
+    const W = 600, H = 400;
+    let svgBolts = '';
+    for (let i = 0; i < boltsCount; i++) {
+      const endX = 52 + (i * ((W - 104) / Math.max(1, boltsCount - 1))) + (Math.random() - 0.5) * 28;
+      const startX = endX + (Math.random() - 0.5) * 70;
+      const endY = H * (0.58 + Math.random() * 0.34);
+      const { mainD, branchD } = buildLightningPath(startX, -10, endX, endY, 7);
+      const delay = ((i * 0.055) / getBonusSpeed()).toFixed(2);
+      const bDur = (0.36 / Math.sqrt(getBonusSpeed())).toFixed(2);
+      svgBolts += `<path class="storm-bolt-glow" style="--bolt-delay:${delay}s;--bolt-dur:${bDur}s;" d="${mainD}"/>`;
+      svgBolts += `<path class="storm-bolt-core" style="--bolt-delay:${delay}s;--bolt-dur:${bDur}s;" d="${mainD}"/>`;
+      if (branchD) {
+        svgBolts += `<path class="storm-bolt-glow" style="stroke-width:6;--bolt-delay:${delay}s;--bolt-dur:${bDur}s;" d="${branchD}"/>`;
+        svgBolts += `<path class="storm-bolt-core" style="stroke-width:2;--bolt-delay:${delay}s;--bolt-dur:${bDur}s;" d="${branchD}"/>`;
+      }
+      svgBolts += `<circle class="storm-ring" style="--bolt-delay:${delay}s;--bolt-dur:${bDur}s;" cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="22"/>`;
+    }
+    dom.cabinetEventFx.style.setProperty('--fx-dur', `${durSec}s`);
+    dom.cabinetEventFx.className = 'cabinet-event-fx storm-active';
+    dom.cabinetEventFx.innerHTML = `<div class="storm-backdrop"></div><svg class="storm-bolts-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${svgBolts}</svg>`;
+    sfx.lightningStorm();
+    triggerCabinetShake();
+    triggerHaptic([30, 45, 40]);
+    const pt = getViewportCenter();
+    spawnParticleBurst(pt.x, pt.y, '#6ce8ff', 22);
+    await sleep(durMs);
+    dom.cabinetEventFx.className = 'cabinet-event-fx';
+    dom.cabinetEventFx.innerHTML = '';
+  }
+
+  async function playPoseidonWaveSurge() {
+    if (state.fastBonusOn || document.hidden || !dom.cabinetEventFx) return;
+    ensureMobilePlayForBonus();
+    const durMs = scaleBonusMs(rootState.lowFx ? 380 : 940, 280);
+    const durSec = (durMs / 1000).toFixed(2);
+    const bubbleCount = rootState.lowFx ? 0 : 12;
+    let bubblesHtml = '';
+    for (let i = 0; i < bubbleCount; i++) {
+      const left = 6 + ((i * 8.3) % 88);
+      const sz = 6 + (i % 4) * 3;
+      const dly = ((i % 5) * 0.055 / getBonusSpeed()).toFixed(2);
+      bubblesHtml += `<span class="wave-bubble" style="left:${left.toFixed(1)}%;width:${sz}px;height:${sz}px;--b-delay:${dly}s;"></span>`;
+    }
+    dom.cabinetEventFx.style.setProperty('--fx-dur', `${durSec}s`);
+    dom.cabinetEventFx.className = 'cabinet-event-fx wave-active';
+    dom.cabinetEventFx.innerHTML = `
+      <div class="wave-backdrop"></div>
+      <svg class="poseidon-wave-layer poseidon-wave-back" viewBox="0 0 600 320" preserveAspectRatio="none">
+        <path d="M0,78 Q75,24 150,68 T300,62 T450,70 T600,56 L600,320 L0,320 Z" fill="rgba(12, 82, 128, 0.88)"/>
+        <path d="M0,78 Q75,24 150,68 T300,62 T450,70 T600,56" fill="none" stroke="rgba(126, 236, 255, 0.72)" stroke-width="5"/>
+      </svg>
+      <svg class="poseidon-wave-layer poseidon-wave-mid" viewBox="0 0 600 320" preserveAspectRatio="none">
+        <path d="M0,96 Q90,34 180,86 T360,78 T540,90 L600,76 L600,320 L0,320 Z" fill="rgba(16, 126, 158, 0.90)"/>
+        <path d="M0,96 Q90,34 180,86 T360,78 T540,90 L600,76" fill="none" stroke="rgba(176, 255, 246, 0.88)" stroke-width="6"/>
+      </svg>
+      <svg class="poseidon-wave-layer poseidon-wave-front" viewBox="0 0 600 320" preserveAspectRatio="none">
+        <path d="M0,118 Q65,54 140,104 T290,96 T440,110 T600,92 L600,320 L0,320 Z" fill="rgba(26, 168, 178, 0.86)"/>
+        <path d="M0,118 Q65,54 140,104 T290,96 T440,110 T600,92" fill="none" stroke="#e4ffff" stroke-width="7"/>
+      </svg>
+      ${bubblesHtml}`;
+    sfx.oceanWave();
+    triggerCabinetShake();
+    triggerHaptic([26, 40, 36]);
+    const pt = getViewportCenter();
+    spawnParticleBurst(pt.x, pt.y, '#62f5e0', 22);
+    await sleep(durMs);
+    dom.cabinetEventFx.className = 'cabinet-event-fx';
+    dom.cabinetEventFx.innerHTML = '';
   }
 
   function easeOutGravityBounce(t) {
@@ -2874,6 +2987,7 @@
     const pearlSvg = E.getEraSymbolSVG('greece', 'PEARL');
     const tridentSvg = E.getEraSymbolSVG('greece', 'POSEIDON');
 
+    await playPoseidonWaveSurge();
     sfx.vesselPop(); triggerCabinetShake();
     await showCabinetOverlay({
       kicker: '6+ POSEIDON PEARLS LANDED', title: 'POSEIDON’S TRIDENT COLLECTOR',
@@ -3053,6 +3167,7 @@
     runtime.activeFeatureMask = BIT_B;
     updateVesselsUI();
 
+    await playOlympusLightningStorm();
     sfx.vesselPop(); triggerCabinetShake();
     await showCabinetOverlay({
       kicker: 'ZEUS THUNDER UNLEASHED', title,
