@@ -2582,7 +2582,7 @@
         triggerCabinetShake();
         const pt = getViewportCenter();
         spawnParticleBurst(pt.x, pt.y, modToast ? '#e8b8ff' : '#ffcf4d', 20);
-        if (modToast) showToast(modToast[0], modToast[1]);
+        if (modToast) dom.modeInfo.textContent = `${modToast[0]} — ${modToast[1]}`;
       } else {
         lives--;
         if (isVaultSuspense) sfx.nearMissSigh();
@@ -2988,8 +2988,8 @@
         lives = livesState.maxLives;
         sfx.win(tridentLanded || modToast ? 1 : 0, newlyLocked.size + 1);
         triggerCabinetShake();
-        if (modToast) showToast(modToast[0], modToast[1]);
-        else if (tridentLanded) showToast('TRIDENT COLLECTOR!', 'Scooped 45% of all pearls & upgraded 3 pearls +25%!');
+        if (modToast) dom.modeInfo.textContent = `${modToast[0]} — ${modToast[1]}`;
+        else if (tridentLanded) dom.modeInfo.textContent = 'TRIDENT COLLECTOR — scooped pearls & upgraded board!';
       } else {
         lives--;
         if (isSusp) sfx.nearMissSigh();
@@ -3471,8 +3471,8 @@
         lives = livesState.maxLives;
         sfx.win(specialHit || modToast ? 1 : 0, newlyLocked.size + 1);
         triggerCabinetShake();
-        if (modToast) showToast(modToast[0], modToast[1]);
-        else if (specialHit) showToast('IMPERIAL UPGRADE!', specialHit);
+        if (modToast) dom.modeInfo.textContent = `${modToast[0]} — ${modToast[1]}`;
+        else if (specialHit) dom.modeInfo.textContent = specialHit;
       } else {
         lives--;
         if (isSusp) sfx.nearMissSigh();
@@ -3849,7 +3849,7 @@
         lives = livesState.maxLives;
         sfx.win(modToast ? 1 : 0, newlyLocked.size + 1);
         triggerCabinetShake();
-        if (modToast) showToast(modToast[0], modToast[1]);
+        if (modToast) dom.modeInfo.textContent = `${modToast[0]} — ${modToast[1]}`;
       } else {
         lives--;
         if (isSusp) sfx.nearMissSigh();
