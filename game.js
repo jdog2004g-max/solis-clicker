@@ -166,6 +166,8 @@
           camelot: defaultEraState('camelot'),
           industrial: defaultEraState('industrial'),
           wwii: defaultEraState('wwii'),
+          apollo: defaultEraState('apollo'),
+          modern: defaultEraState('modern'),
         },
         lastSavedAt: p.lastSavedAt || Date.now(),
       };
@@ -3503,6 +3505,7 @@
     const pays = cfg.paytable ? cfg.paytable[sym] : null;
     const isNorse = eraId() === 'norse';
     const isInd = eraId() === 'industrial';
+    const isModern = eraId() === 'modern';
 
     let rowsHtml = '';
     if (pays) {
@@ -3514,9 +3517,11 @@
             ? (cnt >= 12 ? h.fiveKindBoost : cnt >= 10 ? h.fourKindBoost : h.lowKindBoost)
             : (cnt >= 5 ? h.fiveKindBoost : cnt === 4 ? h.fourKindBoost : h.lowKindBoost);
         const denom = (isNorse || isInd) ? M.BASE_COST : BASE_STAKE;
-        const mult = (pays[cnt] / denom) * h.payMult * boost;
+        const mult = isModern
+          ? pays[cnt] * (h.baseEraMult || 1) * h.payMult
+          : (pays[cnt] / denom) * h.payMult * boost;
         const amt = mult * stake;
-        const lbl = isNorse ? `${cnt}+ cluster` : isInd ? `${cnt}+ anywhere` : `${cnt}× of a kind`;
+        const lbl = isNorse ? `${cnt}+ cluster` : isInd ? `${cnt}+ anywhere` : isModern ? `${cnt}× payline` : `${cnt}× of a kind`;
         return `<div class="sym-pop-row"><span>${lbl}</span><strong>${fmtNum(amt)} ${meta.currencyShort} (${mult.toFixed(2)}×)</strong></div>`;
       }).join('')}</div>`;
     }
@@ -9921,7 +9926,8 @@
           : id === 'camelot' ? 'V. England'
           : id === 'industrial' ? 'VI. Industrial'
           : id === 'wwii' ? 'VII. WWII'
-          : 'VIII. Space';
+          : id === 'apollo' ? 'VIII. Space'
+          : 'IX. Modern';
         setText(titleEl, unlocked ? shortName : `${shortName} 🔒`);
       }
       if (!unlocked) {
@@ -9931,7 +9937,8 @@
           : id === 'camelot' ? 'Norse P4'
           : id === 'industrial' ? 'England P4'
           : id === 'wwii' ? 'Industrial P4'
-          : 'WWII P4');
+          : id === 'apollo' ? 'WWII P4'
+          : 'Space P4');
       } else if (active) {
         setText(sub, `${meta.cols}×${meta.rows} Active`);
       } else {
@@ -10002,7 +10009,9 @@
                 ? 'Reach Medieval England Prestige IV and build Camelot Citadel in the Pantheon tab!'
                 : targetId === 'wwii'
                   ? 'Reach Industrial Age Prestige IV and build The Crystal Palace in the Pantheon tab!'
-                  : 'Reach World War II Prestige IV and build the Monument of Victory in the Pantheon tab!';
+                  : targetId === 'apollo'
+                    ? 'Reach World War II Prestige IV and build the Monument of Victory in the Pantheon tab!'
+                    : 'Reach Space Age Prestige IV and build Tranquility Lunar Base in the Pantheon tab!';
       showToast(`${ERA_META[targetId].name} Locked`, req);
       return;
     }
@@ -10328,7 +10337,7 @@
       dom.vSubs.G.textContent = '3-Wave Sonar Escort + 2×–5× Ring';
       dom.vSubs.R.textContent = '3-Rotor Decrypt + Jackpot Chest';
       for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
-    } else {
+    } else if (id === 'apollo') {
       dom.vTitles.B.textContent = `ORBITAL FS`;
       dom.vTitles.G.textContent = `ROCKET ASCENT`;
       dom.vTitles.R.textContent = `EAGLE DESCENT`;
@@ -10338,6 +10347,17 @@
       dom.vSubs.B.textContent = 'Locked Split Reels & Mission Mult';
       dom.vSubs.G.textContent = '3-Stage Launch + 2×–5× Thrust Ring';
       dom.vSubs.R.textContent = '3-Burn Lunar Pad + Jackpot';
+      for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
+    } else {
+      dom.vTitles.B.textContent = `OVERCLOCK FS`;
+      dom.vTitles.G.textContent = `PENTHOUSE LIFT`;
+      dom.vTitles.R.textContent = `IPO BELL`;
+      dom.vBadges.B.textContent = `${popPct}% POP`;
+      dom.vBadges.G.textContent = `${(Number(popPct) * 0.85).toFixed(1)}% POP`;
+      dom.vBadges.R.textContent = `${(Number(popPct) * 0.75).toFixed(1)}% POP`;
+      dom.vSubs.B.textContent = 'Locked Center Wild (2×→10×) & Nudge';
+      dom.vSubs.G.textContent = '3-Floor Skyscraper + 2×–5× Ring';
+      dom.vSubs.R.textContent = '3-Round Auction + Grand IPO Chest';
       for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
     }
   }
@@ -10358,7 +10378,9 @@
     const volLabel = eraVolModes()[h.volatility]?.name || 'Medium';
     setText(dom.wildMultLbl, eraId() === 'rome'
       ? `Duel Wilds: 2–10× (+${h.duelBonusAdd}) · ${volLabel} Vol`
-      : `Wilds: ${h.wildMult}×${hasMastery() ? ' (+Gold 2×)' : ''} · ${volLabel} Vol`);
+      : eraId() === 'modern'
+        ? `Stepper Wilds: 2×/3×/5× (up to ${hasMastery() ? '250×' : '125×'}) · ${volLabel} Vol`
+        : `Wilds: ${h.wildMult}×${hasMastery() ? ' (+Gold 2×)' : ''} · ${volLabel} Vol`);
 
     const romans = ['I', 'II', 'III', 'IV'];
     setText(dom.prestigeTierVal, state.ascensions === 0 ? 'Run I'
