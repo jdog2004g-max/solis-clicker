@@ -8051,7 +8051,7 @@
   }
 
   function switchEra(targetId) {
-    if (runtime.phase !== 'IDLE' || targetId === eraId()) return;
+    if (targetId === eraId()) return;
     if (!rootState.unlockedEras[targetId]) {
       const req = targetId === 'greece'
         ? 'Reach Egypt Prestige IV and build the Great Pyramid of Solis in the Pantheon tab!'
@@ -8066,6 +8066,9 @@
                 : 'Reach Industrial Age Prestige IV and build The Crystal Palace in the Pantheon tab!';
       showToast(`${ERA_META[targetId].name} Locked`, req);
       return;
+    }
+    if (runtime.phase !== 'IDLE') {
+      abortActiveSpinOrBonus();
     }
     sfx.unlock(); sfx.upgrade();
     hideSymbolPopover();
@@ -10133,7 +10136,6 @@
 
   function resolveSwipeTarget(isTopZone, dx) {
     if (isTopZone) {
-      if (runtime.phase !== 'IDLE') return null;
       const unlockedList = ERA_ORDER.filter((id) => rootState.unlockedEras[id]);
       if (unlockedList.length <= 1) return null;
       const ci = unlockedList.indexOf(eraId());
@@ -10170,9 +10172,10 @@
     dom.app.addEventListener('touchstart', (ev) => {
       if (window.innerWidth > 820 || rootState.mobileSwipesOn === false || ev.touches.length !== 1) { swipeBlocked = true; return; }
       const tgt = ev.target;
+      const onPlayView = (dom.app.getAttribute('data-mobile-view') || 'play') === 'play';
+      const blockingSheet = onPlayView && dom.cabinetOverlay && dom.cabinetOverlay.classList.contains('active') && dom.cabinetOverlay.classList.contains('no-backdrop-dismiss');
       if (
-        (dom.cabinetOverlay && dom.cabinetOverlay.classList.contains('active')) ||
-        (dom.vaultOverlay && dom.vaultOverlay.classList.contains('active')) ||
+        blockingSheet ||
         (dom.offlineModal && dom.offlineModal.classList.contains('open')) ||
         (importModalEl && importModalEl.classList.contains('open')) ||
         (tgt && tgt.closest && tgt.closest('input, textarea, #topActionsDrawer, #eraSwitcher, #pantheonFilterBar, .table-scroll-wrap'))
