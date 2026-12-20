@@ -14,7 +14,7 @@
   <link rel="icon" type="image/png" sizes="180x180" href="icon-180.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a1208'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23f6d378'/%3E%3Cpolygon points='16,6 19,16 16,26 13,16' fill='%23b82328'/%3E%3C/svg%3E" />
   <meta name="description" content="Authentic slot-first incremental game built on the Sanctum of Solis 243-Ways Web Crypto CSPRNG engine with true slow-burn Prestige pacing, Relic Crafting, Temple Bounties, Pick-a-Relic Free Spins, and flying-orb Sun Vault Hold & Respin." />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=19" />
 </head>
 <body>
   <div id="app" class="clicker-app" data-mobile-view="play">
@@ -120,6 +120,14 @@
             <input id="rngBonusSpeed" class="speed-range" type="range" min="0" max="4" step="1" value="2" aria-label="Bonus and Pop-up Speed" />
             <div class="speed-ticks"><span>0.5×</span><span>0.75×</span><span>1×</span><span>1.5×</span><span>2.25×</span></div>
           </div>
+          <div class="speed-dial-row">
+            <div class="speed-dial-head">
+              <span>Master SFX Volume</span>
+              <strong id="masterVolVal">75%</strong>
+            </div>
+            <input id="rngMasterVol" class="speed-range" type="range" min="0" max="100" step="5" value="75" aria-label="Master SFX Volume" />
+            <div class="speed-ticks"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+          </div>
         </div>
         <button id="btnFastBonus" class="pill-btn" type="button" style="display:none;" title="Toggle interactive or instant auto-resolved bonus rounds">Bonus: Interactive</button>
         <button id="btnFxMode" class="pill-btn active" type="button" title="Toggle Full or Low visual effects for maximum FPS">FX: Full</button>
@@ -157,6 +165,15 @@
             <span id="shardMultLbl" style="font-size:11px;color:#b8a68a;">+0% Perm</span>
           </div>
         </div>
+
+        <!-- Compact Live "Next Unlock" Progress Tracker -->
+        <button id="nextUnlockBar" class="next-unlock-bar" type="button" title="Jump to Prestige / Wonder unlock progress">
+          <div class="nu-top">
+            <span id="nextUnlockLabel" class="nu-label">NEXT UNLOCK: Prestige I</span>
+            <span id="nextUnlockPct" class="nu-pct">0%</span>
+          </div>
+          <div class="nu-track"><div id="nextUnlockFill" class="nu-fill"></div></div>
+        </button>
 
         <!-- One-Tap Floating Claimable Temple Bounty Pill (Mobile Play View) -->
         <button id="playBountyPill" class="play-bounty-pill" type="button" aria-live="polite">
@@ -357,7 +374,10 @@
             <div id="bountyCard" class="bounty-card">
               <div class="bounty-top">
                 <span class="bounty-kicker">ACTIVE TEMPLE BOUNTY</span>
-                <span id="bountyReward" class="bounty-reward">+45 cr · 1.5× (15s)</span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button id="btnAutoClaimBounty" class="mini-auto-pill" type="button" style="display:none;" title="Automatically claim completed Temple Bounties">Auto-Claim: OFF</button>
+                  <span id="bountyReward" class="bounty-reward">+45 cr · 1.5× (15s)</span>
+                </div>
               </div>
               <div id="bountyTitle" class="bounty-text">Spin the reels 12 times</div>
               <div class="bounty-bar-row">
@@ -373,7 +393,10 @@
                 <button class="buy-mode-btn" data-buymode="5" type="button">5×</button>
                 <button class="buy-mode-btn" data-buymode="all" type="button">Max</button>
               </div>
-              <button id="btnBuyAllAff" class="buy-all-aff-btn" type="button" disabled title="Buy all affordable upgrades (cheapest first)">Buy All Affordable</button>
+              <div style="display:flex;align-items:center;gap:5px;">
+                <button id="btnAutoBuyUpg" class="mini-auto-pill" type="button" style="display:none;" title="Automatically buy affordable upgrades (Unlocks Prestige II or Pantheon)">Auto-Buy: OFF</button>
+                <button id="btnBuyAllAff" class="buy-all-aff-btn" type="button" disabled title="Buy all affordable upgrades (cheapest first)">Buy All Affordable</button>
+              </div>
             </div>
 
             <div id="upgradeList" class="upgrade-list"></div>
@@ -406,7 +429,10 @@
               </button>
             </div>
 
-            <div class="section-h">Targeted 5-Reel Strip Crafting</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+              <div class="section-h" style="margin:0;">Targeted Reel Strip Crafting</div>
+              <button id="btnAutoPlaceAllCraft" class="pill-btn" type="button" style="display:none;padding:3px 9px;font-size:11px;border-color:#ffe484;color:#fff4cc;">Auto-Place All</button>
+            </div>
             <p style="margin:0 0 8px;font-size:12px;color:#d6c3a1;">
               Choose <strong>WHICH virtual reel</strong> gets each crafted Wild, Sun Orb, or Bonus Relic! All placements recalculate exact combinatorial RTP live.
             </p>
@@ -464,6 +490,16 @@
             <div id="wondersList" class="wonders-list"></div>
 
             <div class="section-h">Branching Pantheon Constellations</div>
+            <div id="pantheonFilterBar" class="pantheon-filter-bar" role="tablist" aria-label="Filter Pantheon Branch">
+              <button class="pf-pill active" data-pfilter="all" type="button">All (7)</button>
+              <button class="pf-pill" data-pfilter="solar" type="button">Egypt</button>
+              <button class="pf-pill" data-pfilter="olympus" type="button">Greece</button>
+              <button class="pf-pill" data-pfilter="imperial" type="button">Rome</button>
+              <button class="pf-pill" data-pfilter="valhalla" type="button">Norse</button>
+              <button class="pf-pill" data-pfilter="camelot" type="button">England</button>
+              <button class="pf-pill" data-pfilter="industrial" type="button">Industrial</button>
+              <button class="pf-pill" data-pfilter="victory" type="button">WWII</button>
+            </div>
             <div id="pantheonTree" class="pantheon-tree"></div>
           </div>
 
@@ -527,16 +563,25 @@
                 </div>
                 <svg id="sessionChartSvg" class="session-chart-svg" viewBox="0 0 320 68" preserveAspectRatio="none" aria-label="Session Earnings Sparkline"></svg>
               </div>
+              <div class="section-h">Per-Era Biggest Win Hall of Fame</div>
+              <div id="hallOfFameList" class="big-hits-list"></div>
               <div class="section-h">Big Hits &amp; Bonus History (Last 20)</div>
               <div id="bigHitsList" class="big-hits-list"></div>
-              <div class="section-h">Save Management</div>
+              <div class="section-h">Save Backup &amp; Device Transfer</div>
               <div style="display:grid;gap:8px;">
-                <button id="btnExportSave" class="pill-btn" type="button" style="justify-content:center;">Export Save JSON</button>
-                <button id="btnImportSave" class="pill-btn" type="button" style="justify-content:center;">Import Save JSON</button>
+                <button id="btnCopySaveCode" class="pill-btn active" type="button" style="justify-content:center;">📋 1-Tap Copy Save Code (Phone ⇄ Desktop)</button>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                  <button id="btnExportSave" class="pill-btn" type="button" style="justify-content:center;">Download JSON</button>
+                  <button id="btnImportSave" class="pill-btn" type="button" style="justify-content:center;">Import Code / JSON</button>
+                </div>
                 <button id="btnHardReset" class="pill-btn" type="button" style="justify-content:center;border-color:rgba(255,110,112,0.5);color:#ffb0b3;">Hard Reset All Progress</button>
               </div>
             </div>
             <div id="subTrophiesView" style="display:none;">
+              <div class="section-h" style="margin-top:0;">Era Mastery &amp; Cosmetic Cabinet Frames</div>
+              <div id="eraMasterySummary" class="era-mastery-summary">Master Eras (Prestige IV) to earn +5% Permanent Bonus &amp; Speed per Era and unlock bespoke Cabinet Frames!</div>
+              <div id="cabinetSkinsGrid" class="skins-grid"></div>
+              <div class="section-h">Temple Trophies</div>
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;">
                 <span>Unlocked: <strong id="trophyCount" style="color:#ffe484;">0 / 26</strong></span>
                 <span>Permanent Bonus: <strong id="trophyBonusVal" style="color:#52e3a4;">+0%</strong></span>
@@ -564,8 +609,8 @@
     <div id="importModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Import Save JSON">
       <div class="modal-card">
         <div class="overlay-kicker">SAVE TRANSFER</div>
-        <h2 class="overlay-title" style="font-size:20px;margin-bottom:8px;">IMPORT SAVE JSON</h2>
-        <textarea id="importTextarea" rows="5" placeholder="Paste exported Solis Clicker save JSON here..." style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border-gold);background:#0f0c09;color:#f3e6cc;font-family:var(--font-mono);font-size:12px;resize:vertical;margin-bottom:10px;"></textarea>
+        <h2 class="overlay-title" style="font-size:20px;margin-bottom:8px;">IMPORT SAVE CODE OR JSON</h2>
+        <textarea id="importTextarea" rows="5" placeholder="Paste your SOLIS1:... Save Code or exported JSON here..." style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border-gold);background:#0f0c09;color:#f3e6cc;font-family:var(--font-mono);font-size:12px;resize:vertical;margin-bottom:10px;"></textarea>
         <div style="display:flex;gap:8px;justify-content:flex-end;">
           <button id="btnCancelImport" class="pill-btn" type="button">Cancel</button>
           <button id="btnConfirmImport" class="overlay-cta" type="button" style="padding:6px 16px;">LOAD SAVE</button>
@@ -625,8 +670,8 @@
     <div id="toastStack" class="toast-stack" aria-live="polite"></div>
   </div>
 
-  <script src="math.js?v=18"></script>
-  <script src="eras.js?v=18"></script>
-  <script src="game.js?v=18"></script>
+  <script src="math.js?v=19"></script>
+  <script src="eras.js?v=19"></script>
+  <script src="game.js?v=19"></script>
 </body>
 </html>

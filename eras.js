@@ -458,11 +458,11 @@
   for (const e of CAMELOT_SOV_TABLE) for (let i = 0; i < e.weight; i++) CAMELOT_SOV_LUT.push(e);
 
   const CAMELOT_SANCTUMS = [
-    { id: 0, name: 'I. Village Tavern',      mult: 1.0,  cost: 0,           desc: 'Humble hearth of the English realm.' },
-    { id: 1, name: 'II. Sherwood Keep',      mult: 1.6,  cost: 220000,      desc: '1.6× ALL Sovereign payouts & jackpots this run.' },
-    { id: 2, name: 'III. Round Table Hall',  mult: 2.8,  cost: 8500000,     desc: '2.8× ALL Sovereign payouts & jackpots this run.' },
-    { id: 3, name: 'IV. Windsor Stronghold', mult: 5.0,  cost: 380000000,   desc: '5.0× ALL Sovereign payouts & jackpots this run.' },
-    { id: 4, name: 'V. Camelot High Citadel',mult: 10.0, cost: 16000000000, desc: '10× ALL Sovereign payouts & jackpots this run.' },
+    { id: 0, name: 'I. Village Tavern',      mult: 1.0,  cost: 0,            desc: 'Humble hearth of the English realm.' },
+    { id: 1, name: 'II. Sherwood Keep',      mult: 1.6,  cost: 220000,       desc: '1.6× ALL Sovereign payouts & jackpots this run.' },
+    { id: 2, name: 'III. Round Table Hall',  mult: 2.8,  cost: 18000000,     desc: '2.8× ALL Sovereign payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Windsor Stronghold', mult: 5.0,  cost: 1800000000,   desc: '5.0× ALL Sovereign payouts & jackpots this run.' },
+    { id: 4, name: 'V. Camelot High Citadel',mult: 10.0, cost: 220000000000, desc: '10× ALL Sovereign payouts & jackpots this run.' },
   ];
 
   const CAMELOT_LADDER = [
@@ -602,11 +602,11 @@
   for (const e of IND_GEAR_TABLE) for (let i = 0; i < e.weight; i++) IND_GEAR_LUT.push(e.mult);
 
   const IND_SANCTUMS = [
-    { id: 0, name: 'I. Coal Mill Workshop',   mult: 1.0,  cost: 0,           desc: 'Humble soot-stained workshop of the iron age.' },
-    { id: 1, name: 'II. Steam Ironworks',     mult: 1.6,  cost: 1200000,     desc: '1.6× ALL Gold Bullion payouts & jackpots this run.' },
-    { id: 2, name: 'III. Grand Rail Terminus',mult: 2.8,  cost: 48000000,    desc: '2.8× ALL Gold Bullion payouts & jackpots this run.' },
-    { id: 3, name: 'IV. Electric Dynamo Hall',mult: 5.0,  cost: 2200000000,  desc: '5.0× ALL Gold Bullion payouts & jackpots this run.' },
-    { id: 4, name: 'V. Crystal Palace Dome',  mult: 10.0, cost: 95000000000, desc: '10× ALL Gold Bullion payouts & jackpots this run.' },
+    { id: 0, name: 'I. Coal Mill Workshop',   mult: 1.0,  cost: 0,             desc: 'Humble soot-stained workshop of the iron age.' },
+    { id: 1, name: 'II. Steam Ironworks',     mult: 1.6,  cost: 1200000,       desc: '1.6× ALL Gold Bullion payouts & jackpots this run.' },
+    { id: 2, name: 'III. Grand Rail Terminus',mult: 2.8,  cost: 110000000,     desc: '2.8× ALL Gold Bullion payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Electric Dynamo Hall',mult: 5.0,  cost: 12000000000,   desc: '5.0× ALL Gold Bullion payouts & jackpots this run.' },
+    { id: 4, name: 'V. Crystal Palace Dome',  mult: 10.0, cost: 1500000000000, desc: '10× ALL Gold Bullion payouts & jackpots this run.' },
   ];
 
   const IND_LADDER = [
@@ -728,11 +728,11 @@
   for (const e of WWII_BOND_TABLE) for (let i = 0; i < e.weight; i++) WWII_BOND_LUT.push(e);
 
   const WWII_SANCTUMS = [
-    { id: 0, name: 'I. Forward Outpost',      mult: 1.0,  cost: 0,            desc: 'Allied field camp on the eve of Operation Victory.' },
-    { id: 1, name: 'II. Bletchley Park',      mult: 1.6,  cost: 7500000,      desc: '1.6× ALL War Bond payouts & jackpots this run.' },
-    { id: 2, name: 'III. RAF Airfield Base',  mult: 2.8,  cost: 300000000,    desc: '2.8× ALL War Bond payouts & jackpots this run.' },
-    { id: 3, name: 'IV. Atlantic Fleet HQ',   mult: 5.0,  cost: 14000000000,  desc: '5.0× ALL War Bond payouts & jackpots this run.' },
-    { id: 4, name: 'V. Supreme Allied HQ',    mult: 10.0, cost: 650000000000, desc: '10× ALL War Bond payouts & jackpots this run.' },
+    { id: 0, name: 'I. Forward Outpost',      mult: 1.0,  cost: 0,              desc: 'Allied field camp on the eve of Operation Victory.' },
+    { id: 1, name: 'II. Bletchley Park',      mult: 1.6,  cost: 7500000,        desc: '1.6× ALL War Bond payouts & jackpots this run.' },
+    { id: 2, name: 'III. RAF Airfield Base',  mult: 2.8,  cost: 700000000,      desc: '2.8× ALL War Bond payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Atlantic Fleet HQ',   mult: 5.0,  cost: 75000000000,    desc: '5.0× ALL War Bond payouts & jackpots this run.' },
+    { id: 4, name: 'V. Supreme Allied HQ',    mult: 10.0, cost: 9500000000000,  desc: '10× ALL War Bond payouts & jackpots this run.' },
   ];
 
   const WWII_LADDER = [
@@ -805,27 +805,27 @@
   function getEraPrestigeThreshold(eraId, asc) {
     if (eraId === 'egypt') return M.getPrestigeThreshold(asc);
     if (eraId === 'camelot') {
-      // Era V endgame scaling accounts for 4 built Wonders & Pantheon tree (~25×-35× cross-era multipliers)
+      // Era V smooth escalating curve (eliminates P2 dead-zone while keeping endgame slow-burn)
       if (asc === 0) return 320000;
-      if (asc === 1) return 380000000;
-      if (asc === 2) return 1350000000000;
-      if (asc === 3) return 105000000000000;
+      if (asc === 1) return 260000000;
+      if (asc === 2) return 180000000000;
+      if (asc === 3) return 85000000000000;
       return Math.round(5500000000000000 * Math.pow(18, asc - 4));
     }
     if (eraId === 'industrial') {
-      // Era VI endgame scaling accounts for 5 built Wonders & expanded Pantheon tree (~60×-90× cross-era mults)
+      // Era VI smooth escalating curve for 5 built Wonders & Pantheon
       if (asc === 0) return 1800000;
-      if (asc === 1) return 2400000000;
-      if (asc === 2) return 9500000000000;
-      if (asc === 3) return 850000000000000;
+      if (asc === 1) return 1500000000;
+      if (asc === 2) return 1100000000000;
+      if (asc === 3) return 550000000000000;
       return Math.round(45000000000000000 * Math.pow(18, asc - 4));
     }
     if (eraId === 'wwii') {
-      // Era VII endgame scaling accounts for 6 built Wonders & deep Pantheon tree (~200×-300× cross-era mults)
+      // Era VII smooth escalating curve for 6 built Wonders & deep Pantheon
       if (asc === 0) return 11000000;
-      if (asc === 1) return 16000000000;
-      if (asc === 2) return 68000000000000;
-      if (asc === 3) return 6800000000000000;
+      if (asc === 1) return 9500000000;
+      if (asc === 2) return 7200000000000;
+      if (asc === 3) return 3800000000000000;
       return Math.round(380000000000000000 * Math.pow(20, asc - 4));
     }
     const scale = eraId === 'norse' ? 1.55 : eraId === 'rome' ? 1.35 : 1.15;

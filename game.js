@@ -114,8 +114,13 @@
       bigHits: [],
       scientific: false,
       soundOn: true,
+      masterVol: 0.75,
       lowFx: false,
       wakeLockOn: true,
+      autoClaimBounties: false,
+      autoBuyUpgrades: false,
+      cabinetSkin: 'default',
+      pantheonFilter: 'all',
       spinSpeedIdx: 2,
       bonusSpeedIdx: 2,
       buyMode: '1',
@@ -211,8 +216,13 @@
       bigHits: Array.isArray(p.bigHits) ? p.bigHits.slice(0, 20) : [],
       scientific: Boolean(p.scientific),
       soundOn: p.soundOn !== false,
+      masterVol: (typeof p.masterVol === 'number' && p.masterVol >= 0 && p.masterVol <= 1) ? p.masterVol : 0.75,
       lowFx: Boolean(p.lowFx),
       wakeLockOn: p.wakeLockOn !== false,
+      autoClaimBounties: Boolean(p.autoClaimBounties),
+      autoBuyUpgrades: Boolean(p.autoBuyUpgrades),
+      cabinetSkin: typeof p.cabinetSkin === 'string' ? p.cabinetSkin : 'default',
+      pantheonFilter: typeof p.pantheonFilter === 'string' ? p.pantheonFilter : 'all',
       spinSpeedIdx: (typeof p.spinSpeedIdx === 'number' && p.spinSpeedIdx >= 0 && p.spinSpeedIdx <= 4) ? Math.round(p.spinSpeedIdx) : 2,
       bonusSpeedIdx: (typeof p.bonusSpeedIdx === 'number' && p.bonusSpeedIdx >= 0 && p.bonusSpeedIdx <= 4) ? Math.round(p.bonusSpeedIdx) : 2,
       buyMode: (p.buyMode === '5' || p.buyMode === 'all') ? p.buyMode : '1',
@@ -330,11 +340,15 @@
   function updateSpeedDialsUI() {
     const rSpd = getRegularSpinSpeed();
     const bSpd = getBonusSpeed();
+    const volPct = Math.round((rootState.masterVol ?? 0.75) * 100);
     const fmtSpd = (v) => `${v === 1 ? '1.0' : v}×`;
     if (dom.rngSpinSpeed) dom.rngSpinSpeed.value = String(rootState.spinSpeedIdx ?? 2);
     if (dom.rngBonusSpeed) dom.rngBonusSpeed.value = String(rootState.bonusSpeedIdx ?? 2);
+    if (dom.rngMasterVol) dom.rngMasterVol.value = String(volPct);
     setText(dom.spinSpeedVal, fmtSpd(rSpd));
     setText(dom.bonusSpeedVal, fmtSpd(bSpd));
+    setText(dom.masterVolVal, `${volPct}%`);
+    sfx.setVolume((rootState.masterVol ?? 0.75));
     if (dom.btnDesktopSpeed) {
       const label = rSpd === bSpd ? `Speed: ${rSpd}×` : `Speed: ${rSpd}× / ${bSpd}×`;
       setText(dom.btnDesktopSpeed, label);
@@ -358,10 +372,33 @@
     return `<svg class="wheel-labels-svg" viewBox="0 0 220 220" aria-hidden="true">${spokes}${labels}</svg>`;
   }
 
+  function getMasteredEraCount() {
+    let cnt = 0;
+    for (const id of ERA_ORDER) if ((rootState.eras[id]?.ascensions || 0) >= 4) cnt++;
+    return cnt;
+  }
+  function getEraMasteryBonusMult() { return 1 + getMasteredEraCount() * 0.05; }
+  function getEraMasterySpeedMult() { return 1 + getMasteredEraCount() * 0.04; }
+
+  const CABINET_SKINS = [
+    { id: 'default',   name: 'Default Era Frame',  reqEra: null,         reqText: 'Always unlocked' },
+    { id: 'gold',      name: 'Sun-Forged Gold',    reqEra: 'egypt',      reqText: 'Egypt P4' },
+    { id: 'marble',    name: 'Olympian Marble',    reqEra: 'greece',     reqText: 'Greece P4' },
+    { id: 'crimson',   name: 'Imperial Crimson',   reqEra: 'rome',       reqText: 'Rome P4' },
+    { id: 'aurora',    name: 'Frost Aurora',       reqEra: 'norse',      reqText: 'Norse P4' },
+    { id: 'emerald',   name: 'Royal Emerald',      reqEra: 'camelot',    reqText: 'England P4' },
+    { id: 'brass',     name: 'Victorian Brass',    reqEra: 'industrial', reqText: 'Industrial P4' },
+    { id: 'starlight', name: 'Allied Starlight',   reqEra: 'wwii',       reqText: 'WWII P4' },
+  ];
+  function isCabinetSkinUnlocked(sk) {
+    if (!sk || !sk.reqEra) return true;
+    return (rootState.eras[sk.reqEra]?.ascensions || 0) >= 4;
+  }
+
   function getAutoIntervalMs(erSt = state) { return AUTO_INTERVALS_MS[getEffAutoLevel(erSt)]; }
   function getMotorMult(erSt = state) {
     const speedBoost = (erSt === state ? (getActivePatron().passive?.speedMult || 1) : 1);
-    return MOTOR_STEPS[getEffMotorLevel(erSt)] * speedBoost;
+    return MOTOR_STEPS[getEffMotorLevel(erSt)] * speedBoost * getEraMasterySpeedMult();
   }
   function isFastBonusUnlocked() { return (hasP2() && (state.upg.fastBonus || 0) >= 1) || getPB().eternalQol; }
 
@@ -406,7 +443,7 @@
   }
   function getGlobalPermMult(id = eraId(), erSt = state) {
     const momentumMult = 1 + (erSt.astral?.aStreak || 0) * 0.15;
-    return getSanctumMult(id, erSt) * getShardMult(erSt) * getTrophyMult() * momentumMult * getTributeMult();
+    return getSanctumMult(id, erSt) * getShardMult(erSt) * getTrophyMult() * momentumMult * getTributeMult() * getEraMasteryBonusMult();
   }
   function getLiveActiveMult() {
     const now = performance.now();
@@ -595,26 +632,31 @@
   }
 
   class CasinoAudio {
-    constructor() { this.ctx = null; this.on = rootState.soundOn; }
+    constructor() { this.ctx = null; this.on = rootState.soundOn; this.vol = rootState.masterVol ?? 0.75; }
     unlock() {
       if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ctx = new AC(); }
       if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     }
+    setVolume(v) { this.vol = Math.max(0, Math.min(1, Number(v) || 0)); }
     t(f, d, type = 'sine', g = 0.14, delay = 0, fe = null) {
-      if (!this.on || !this.ctx) return;
+      if (!this.on || !this.ctx || this.vol <= 0.001) return;
       const now = this.ctx.currentTime + delay;
       const o = this.ctx.createOscillator(), gn = this.ctx.createGain();
       o.type = type; o.frequency.setValueAtTime(f, now);
       if (fe) o.frequency.exponentialRampToValueAtTime(Math.max(20, fe), now + d);
       gn.gain.setValueAtTime(0.0001, now);
-      gn.gain.exponentialRampToValueAtTime(g * 0.45, now + 0.008);
+      gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, g * 0.48 * this.vol), now + 0.008);
       gn.gain.exponentialRampToValueAtTime(0.0001, now + d);
       o.connect(gn); gn.connect(this.ctx.destination);
       o.start(now); o.stop(now + d + 0.02);
     }
     leverPull() { this.unlock(); this.t(210, 0.09, 'sawtooth', 0.11, 0, 120); this.t(380, 0.06, 'triangle', 0.1, 0.04, 520); }
     reelWhirrTick(activeCount = 5) { const f = 260 + activeCount * 28 + csprngInt(40); this.t(f, 0.024, 'triangle', 0.036, 0, f * 0.72); }
-    reelStop(c, sp) { this.t(112 - c * 5, 0.11, 'triangle', 0.19, 0, 46); if (sp) this.t(560 + c * 80, 0.24, 'sine', 0.2, 0.02); }
+    reelStop(c, sp) {
+      this.t(108 - c * 4, 0.12, 'triangle', 0.24, 0, 42);
+      this.t(64 - c * 2, 0.09, 'sine', 0.18, 0, 34);
+      if (sp) this.t(580 + c * 85, 0.26, 'sine', 0.21, 0.02);
+    }
     cascadePop(step) { const f = 440 * Math.pow(1.12, Math.min(8, step)); this.t(f, 0.16, 'triangle', 0.18, 0, f * 1.35); this.t(f * 1.5, 0.14, 'sine', 0.13, 0.04); }
     lightningStrike(step = 1) {
       const pitch = Math.pow(1.09, Math.min(8, Math.max(0, step - 1)));
@@ -651,7 +693,7 @@
         filter.Q.value = 1.4;
         const gn = this.ctx.createGain();
         gn.gain.setValueAtTime(0.001, now);
-        gn.gain.exponentialRampToValueAtTime(0.18, now + 0.32);
+        gn.gain.exponentialRampToValueAtTime(Math.max(0.001, 0.18 * this.vol), now + 0.32);
         gn.gain.exponentialRampToValueAtTime(0.001, now + dur);
         src.connect(filter); filter.connect(gn); gn.connect(this.ctx.destination);
         src.start(now); src.stop(now + dur + 0.02);
@@ -688,13 +730,34 @@
     sealCrack() { this.t(190, 0.14, 'sawtooth', 0.16, 0, 82); this.t(784, 0.28, 'triangle', 0.18, 0.04); this.t(1046.5, 0.32, 'sine', 0.18, 0.1); }
     coinTick(p) { this.t(740 + p * 420, 0.045, 'triangle', 0.09); }
     win(tier, streak = 1) {
-      const pitchShift = Math.pow(1.06, Math.min(8, Math.max(0, streak - 1)));
-      const notes = tier >= 2
-        ? [392, 523.25, 659.25, 783.99, 1046.5, 1318.5, 1568]
-        : tier === 1 ? [440, 554.37, 659.25, 880, 1108.7]
-        : [523.25, 659.25, 783.99];
-      notes.forEach((f, i) => this.t(f * pitchShift, tier >= 1 ? 0.34 : 0.18, 'triangle', 0.16, i * 0.055));
+      const pitchShift = Math.pow(1.05, Math.min(8, Math.max(0, streak - 1)));
+      const id = eraId();
+      const scales = {
+        egypt:      [329.6, 349.2, 415.3, 440.0, 523.3, 659.3, 830.6],
+        greece:     [392.0, 440.0, 493.9, 554.4, 587.3, 739.9, 987.8],
+        rome:       [293.7, 440.0, 587.3, 740.0, 880.0, 1174.7, 1480.0],
+        norse:      [349.2, 415.3, 466.2, 523.3, 698.5, 932.3, 1046.5],
+        camelot:    [293.7, 349.2, 440.0, 493.9, 587.3, 698.5, 880.0],
+        industrial: [261.6, 329.6, 392.0, 493.9, 587.3, 784.0, 1046.5],
+        wwii:       [349.2, 440.0, 523.3, 698.5, 880.0, 1046.5, 1396.9],
+      };
+      const sc = scales[id] || scales.egypt;
+      const notes = tier >= 2 ? sc : tier === 1 ? sc.slice(1, 6) : sc.slice(2, 5);
+      const wave = id === 'industrial' || id === 'rome' ? 'sawtooth' : id === 'norse' ? 'sine' : 'triangle';
+      notes.forEach((f, i) => {
+        this.t(f * pitchShift, tier >= 2 ? 0.38 : tier === 1 ? 0.28 : 0.17, wave, tier >= 2 ? 0.16 : 0.14, i * 0.052);
+      });
+      if (tier >= 2) {
+        this.t(sc[0] * 0.5, 0.55, 'triangle', 0.22, 0, sc[0] * 0.5);
+        this.t(sc[sc.length - 1] * pitchShift, 0.52, 'sine', 0.17, notes.length * 0.052);
+      }
     }
+    pistonSlam() { this.t(96, 0.22, 'sawtooth', 0.26, 0, 38); this.t(420, 0.14, 'square', 0.12, 0.03, 180); this.t(860, 0.16, 'triangle', 0.11, 0.06, 520); }
+    cruciblePour() { this.t(190, 0.34, 'triangle', 0.18, 0, 520); [587.3, 740, 880, 1174.7].forEach((f, i) => this.t(f, 0.2, 'sine', 0.14, 0.04 + i * 0.045)); }
+    radarPing() { this.t(1320, 0.26, 'sine', 0.18, 0, 1320); this.t(1980, 0.22, 'sine', 0.1, 0.03, 1980); }
+    artillerySalvo() { this.t(74, 0.36, 'sawtooth', 0.28, 0, 32); this.t(240, 0.18, 'triangle', 0.18, 0.04, 68); this.t(680, 0.14, 'sawtooth', 0.12, 0.08, 220); }
+    safeDialClick() { this.t(920, 0.055, 'square', 0.11, 0, 540); this.t(1480, 0.08, 'triangle', 0.12, 0.035, 1120); }
+    enigmaKey() { this.t(640, 0.05, 'triangle', 0.13, 0, 480); this.t(1180, 0.11, 'sine', 0.14, 0.04, 1560); }
     vesselPop() { this.t(115, 0.36, 'triangle', 0.26, 0, 52); [523, 659, 784, 1046, 1318].forEach((f, i) => this.t(f, 0.32, 'sine', 0.18, 0.03 + i * 0.045)); }
     upgrade() { this.t(523.25, 0.11, 'triangle', 0.16, 0); this.t(783.99, 0.16, 'sine', 0.16, 0.06); }
     scarab() { [659, 880, 1174, 1568].forEach((f, i) => this.t(f, 0.22, 'sine', 0.18, i * 0.045)); }
@@ -712,6 +775,11 @@
     eraBtns: { egypt: $('eraBtnEgypt'), greece: $('eraBtnGreece'), rome: $('eraBtnRome'), norse: $('eraBtnNorse'), camelot: $('eraBtnCamelot'), industrial: $('eraBtnIndustrial'), wwii: $('eraBtnWwii') },
     eraSubs: { egypt: $('eraSubEgypt'), greece: $('eraSubGreece'), rome: $('eraSubRome'), norse: $('eraSubNorse'), camelot: $('eraSubCamelot'), industrial: $('eraSubIndustrial'), wwii: $('eraSubWwii') },
     btnFastBonus: $('btnFastBonus'), btnFxMode: $('btnFxMode'), btnNotation: $('btnNotation'), btnSound: $('btnSound'),
+    rngMasterVol: $('rngMasterVol'), masterVolVal: $('masterVolVal'),
+    nextUnlockBar: $('nextUnlockBar'), nextUnlockLabel: $('nextUnlockLabel'), nextUnlockPct: $('nextUnlockPct'), nextUnlockFill: $('nextUnlockFill'),
+    btnAutoClaimBounty: $('btnAutoClaimBounty'), btnAutoBuyUpg: $('btnAutoBuyUpg'), btnAutoPlaceAllCraft: $('btnAutoPlaceAllCraft'),
+    pantheonFilterBar: $('pantheonFilterBar'), hallOfFameList: $('hallOfFameList'), btnCopySaveCode: $('btnCopySaveCode'),
+    eraMasterySummary: $('eraMasterySummary'), cabinetSkinsGrid: $('cabinetSkinsGrid'),
     currencyLabel: $('currencyLabel'), shardsLabel: $('shardsLabel'),
     creditsVal: $('creditsVal'), cpsVal: $('cpsVal'), stakeVal: $('stakeVal'), wildMultLbl: $('wildMultLbl'),
     prestigeTierVal: $('prestigeTierVal'), prestigeProgLbl: $('prestigeProgLbl'),
@@ -5559,6 +5627,7 @@
       const cellTasks = [];
       const newlyLocked = new Set();
       const boostedSet = new Set();
+      const foundryEvents = [];
       let specialMsg = null;
 
       for (let c = 0; c < 6; c++) {
@@ -5588,6 +5657,7 @@
                 const pool = neighbors.length ? neighbors : Object.keys(locked);
                 const picks = pool.slice(0, 4);
                 for (const pk of picks) { locked[pk].val *= 1.65; boostedSet.add(pk); }
+                foundryEvents.push({ type: 'CRUCIBLE', key: k, row: r, targets: picks });
                 specialMsg = `MOLTEN CRUCIBLE poured liquid gold onto ${picks.length} bars (×1.65)!`;
                 item = { val: stake * h.orbCrownMult * 5, tier: null, role: 'CRUCIBLE', mod: null };
               } else {
@@ -5595,6 +5665,7 @@
                 const rowKeys = Object.keys(locked).filter((ek) => Number(ek.split(',')[1]) === r);
                 const pool = rowKeys.length ? rowKeys : Object.keys(locked).slice(0, 4);
                 for (const pk of pool) { locked[pk].val *= 1.55; boostedSet.add(pk); }
+                foundryEvents.push({ type: 'PISTON', key: k, row: r, targets: pool });
                 specialMsg = `STEAM PISTON slammed Row ${r + 1} (${pool.length} bars ×1.55)!`;
                 item = { val: stake * h.orbCrownMult * 4.5, tier: null, role: 'PISTON', mod: null };
               }
@@ -5641,6 +5712,67 @@
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
+      if (foundryEvents.length > 0 && !document.hidden) {
+        const ovRect = dom.vaultOverlay.getBoundingClientRect();
+        for (const fev of foundryEvents) {
+          const srcEl = dom.vaultOverlay.querySelector(`[data-vcell="${fev.key}"]`);
+          if (fev.type === 'PISTON') {
+            sfx.pistonSlam(); triggerCabinetShake(); triggerHaptic([20, 35]);
+            const bar = document.createElement('div');
+            bar.className = 'piston-slam-bar';
+            bar.style.setProperty('--piston-dur', `${(scaleBonusMs(600, 260) / 1000).toFixed(2)}s`);
+            if (srcEl) {
+              bar.style.top = `${srcEl.offsetTop + Math.round(srcEl.offsetHeight * 0.2)}px`;
+              bar.style.height = `${Math.round(srcEl.offsetHeight * 0.6)}px`;
+            }
+            dom.vaultOverlay.appendChild(bar);
+            for (const tk of fev.targets) {
+              const tEl = dom.vaultOverlay.querySelector(`[data-vcell="${tk}"]`);
+              if (tEl) {
+                const tr = tEl.getBoundingClientRect();
+                const pop = document.createElement('div');
+                pop.className = 'dragon-mult-float';
+                pop.textContent = '×1.55!';
+                pop.style.left = `${(tr.left - ovRect.left) + tr.width * 0.5}px`;
+                pop.style.top = `${(tr.top - ovRect.top) + tr.height * 0.3}px`;
+                dom.vaultOverlay.appendChild(pop);
+                setTimeout(() => pop.remove(), 740);
+              }
+            }
+            await sleep(scaleBonusMs(540, 220));
+            bar.remove();
+          } else {
+            sfx.cruciblePour(); triggerHaptic(18);
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('class', 'foundry-beam-svg');
+            const sr = srcEl ? srcEl.getBoundingClientRect() : ovRect;
+            const sx = (sr.left - ovRect.left) + sr.width * 0.5;
+            const sy = (sr.top - ovRect.top) + sr.height * 0.5;
+            for (const tk of fev.targets) {
+              const tEl = dom.vaultOverlay.querySelector(`[data-vcell="${tk}"]`);
+              if (!tEl) continue;
+              const tr = tEl.getBoundingClientRect();
+              const tx = (tr.left - ovRect.left) + tr.width * 0.5;
+              const ty = (tr.top - ovRect.top) + tr.height * 0.5;
+              const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+              path.setAttribute('class', 'crucible-pour-line');
+              path.setAttribute('d', `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${((sx + tx) * 0.5).toFixed(1)} ${(Math.min(sy, ty) - 24).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`);
+              svg.appendChild(path);
+              spawnParticleBurst(tr.left + tr.width * 0.5, tr.top + tr.height * 0.5, '#ffcf4d', 10);
+              const pop = document.createElement('div');
+              pop.className = 'dragon-mult-float';
+              pop.textContent = '×1.65!';
+              pop.style.left = `${tx.toFixed(1)}px`;
+              pop.style.top = `${(ty - 10).toFixed(1)}px`;
+              dom.vaultOverlay.appendChild(pop);
+              setTimeout(() => pop.remove(), 740);
+            }
+            dom.vaultOverlay.appendChild(svg);
+            await sleep(scaleBonusMs(480, 200));
+            svg.remove();
+          }
+        }
+      }
       dom.modeRight.textContent = `${Object.keys(locked).length} / 30 BARS`;
       await sleep(Math.round(330 / (getMotorMult() * getBonusSpeed())));
     }
@@ -5819,16 +5951,26 @@
 
     dom.ovKicker.textContent = 'TRANSCONTINENTAL EXPRESS!';
     dom.ovTitle.textContent = 'STEAM LOCOMOTIVE RAIL RACE';
-    dom.ovAmount.textContent = `PRESSURE RING: ${ringMult}×`;
+    dom.ovAmount.textContent = 'SPINNING PRESSURE RING...';
     dom.ovSub.textContent = 'First Steam Locomotive to Station 6 wins its Progressive Jackpot (or Super Steamworks FS)!';
-    dom.ovCustomArea.innerHTML = `<div class="ring-mult-pill locked">BRASS PRESSURE RING: ${ringMult}× ACTIVE</div>
+    dom.ovCustomArea.innerHTML = `<div id="railRingPill" class="ring-mult-pill">BRASS PRESSURE RING: ROLLING...</div>
       <div class="chariot-tracks">${tiers.map((t, idx) => `
         <div class="chariot-lane">
-          <div class="chariot-lane-head"><span style="color:${t.color};font-weight:800;">🚂 ${t.name}</span><span id="railPos${idx}">0 / 6</span></div>
+          <div class="chariot-lane-head"><span style="color:${t.color};font-weight:800;">🚂 ${t.name}</span><span id="railPos${idx}">STN 0 / 6</span></div>
           <div class="chariot-bar"><div id="railFill${idx}" class="chariot-fill" style="background:${t.color};"></div></div>
         </div>`).join('')}</div>`;
     dom.ovBtn.style.display = 'none';
     dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
+    const rPill = $('railRingPill');
+    for (let k = 0; k < 6; k++) {
+      const mShow = k === 5 ? ringMult : [2, 3, 4, 5][k % 4];
+      if (rPill) rPill.textContent = k === 5 ? `BRASS PRESSURE RING: ${ringMult}× LOCKED!` : `PRESSURE RING: ${mShow}×...`;
+      sfx.safeDialClick();
+      await sleep(scaleBonusMs(95, 55));
+    }
+    if (rPill) rPill.classList.add('locked');
+    dom.ovAmount.textContent = `PRESSURE RING: ${ringMult}×`;
+    await sleep(scaleBonusMs(220, 90));
 
     while (laps < 42) {
       laps++;
@@ -5837,7 +5979,7 @@
       for (let i = 0; i < 4; i++) { acc += weights[i]; if (roll < acc) { pick = i; break; } }
       pos[pick]++;
       const pEl = $(`railPos${pick}`), fEl = $(`railFill${pick}`);
-      if (pEl) pEl.textContent = `${pos[pick]} / 6`;
+      if (pEl) pEl.textContent = `STN ${pos[pick]} / 6`;
       if (fEl) fEl.style.width = `${Math.round((pos[pick] / 6) * 100)}%`;
       sfx.reelStop(pick, pos[pick] >= 5);
       await sleep(scaleBonusMs(210, 85));
@@ -5906,19 +6048,30 @@
 
     await new Promise((resolve) => {
       let dial = 0;
+      let rotDeg = 0;
       const renderDial = () => {
-        dom.ovKicker.textContent = `TYCOON VAULT HEIST · DIAL ${dial + 1} / 3`;
+        dom.ovKicker.textContent = `TYCOON VAULT HEIST · TUMBLER ${dial + 1} / 3`;
         dom.ovTitle.textContent = 'CRACK THE BRASS VAULT!';
-        dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Bn` : 'PICK A COMBINATION';
-        dom.ovSub.textContent = 'Crack 3 Brass Vault Tumblers for Gold Bullion payouts + unlock the guaranteed Tycoon Jackpot Safe!';
-        dom.ovCustomArea.innerHTML = `<div class="pick-seal-grid">${['DIAL A · BRASS', 'DIAL B · COPPER', 'DIAL C · IRON'].map((lbl, i) =>
+        dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Bn` : 'TURN THE VAULT DIAL';
+        dom.ovSub.textContent = 'Crack 3 Brass Vault Tumblers for Gold Bullion + blast open the guaranteed Tycoon Jackpot Safe!';
+        dom.ovCustomArea.innerHTML = `
+          <div class="vault-safe-dial">
+            <div class="safe-dial-wheel" style="transform:rotate(${rotDeg}deg);">${dial * 33}%</div>
+            <div class="safe-lights-row">
+              <span class="safe-light${dial >= 1 ? ' cracked' : ''}">T1 ${dial >= 1 ? '✓' : '🔒'}</span>
+              <span class="safe-light${dial >= 2 ? ' cracked' : ''}">T2 ${dial >= 2 ? '✓' : '🔒'}</span>
+              <span class="safe-light${dial >= 3 ? ' cracked' : ''}">T3 ${dial >= 3 ? '✓' : '🔒'}</span>
+            </div>
+          </div>
+          <div class="pick-seal-grid">${['DIAL A · BRASS', 'DIAL B · COPPER', 'DIAL C · IRON'].map((lbl, i) =>
           `<button class="seal-btn" data-vault-dial="${i}" type="button"><strong>${lbl}</strong><span>Crack Tumbler</span></button>`
         ).join('')}</div>`;
         dom.ovBtn.style.display = 'none';
         dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
         dom.ovCustomArea.querySelectorAll('[data-vault-dial]').forEach((btn) => {
           btn.addEventListener('click', async () => {
-            sfx.sealCrack();
+            sfx.safeDialClick(); triggerHaptic(16);
+            rotDeg += 135 + csprngInt(90);
             const m = 22 + csprngInt(42);
             total += m * h.bonusPayMult * ps * stake;
             dial++;
@@ -5930,11 +6083,11 @@
               const jpWin = (jp[wonTier].seed + (state.progMults[wonTier] || 0)) * h.jackpotMult * stake;
               state.progMults[wonTier] = 0;
               total += jpWin;
-              sfx.win(2, 4); spawnCoinShower(46);
+              sfx.pistonSlam(); sfx.win(2, 4); spawnCoinShower(46); triggerCabinetShake();
               dom.ovKicker.textContent = 'VAULT DOOR BLOWN OPEN!';
               dom.ovTitle.textContent = `${wonTier} TYCOON JACKPOT SAFE!`;
               dom.ovAmount.textContent = `+${fmtNum(total)} Bn`;
-              dom.ovCustomArea.innerHTML = '';
+              dom.ovCustomArea.innerHTML = `<div class="vault-safe-dial"><div class="safe-dial-wheel" style="transform:rotate(${rotDeg}deg);">OPEN</div><div class="safe-lights-row"><span class="safe-light cracked">T1 ✓</span><span class="safe-light cracked">T2 ✓</span><span class="safe-light cracked">T3 ✓</span></div></div>`;
               await sleep(scaleBonusMs(1350, 550));
               resolve();
             }
@@ -6073,6 +6226,7 @@
       const cellTasks = [];
       const newlyLocked = new Set();
       const boostedSet = new Set();
+      const salvoEvents = [];
       let salvoMsg = null;
 
       for (let c = 0; c < 5; c++) {
@@ -6095,11 +6249,14 @@
             } else if (roll < modPermille + salvoPermille) {
               const stdKeys = Object.keys(locked);
               const hitCnt = Math.min(stdKeys.length, 3 + csprngInt(2));
+              const struckKeys = [];
               for (let s = 0; s < hitCnt; s++) {
                 const pk = stdKeys[csprngInt(stdKeys.length)];
                 locked[pk].val *= 1.75;
                 boostedSet.add(pk);
+                struckKeys.push(pk);
               }
+              salvoEvents.push({ key: k, targets: struckKeys });
               salvoMsg = `ARTILLERY SALVO! ${hitCnt} locked War Bonds struck ×1.75!`;
               item = { val: stake * h.orbCrownMult * 5, tier: null, role: 'SALVO', mod: null };
             } else {
@@ -6145,6 +6302,40 @@
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
+      if (salvoEvents.length > 0 && !document.hidden) {
+        const ovRect = dom.vaultOverlay.getBoundingClientRect();
+        for (const sev of salvoEvents) {
+          sfx.artillerySalvo(); triggerCabinetShake(); triggerHaptic([24, 32, 24]);
+          const srcEl = dom.vaultOverlay.querySelector(`[data-vcell="${sev.key}"]`);
+          const sr = srcEl ? srcEl.getBoundingClientRect() : ovRect;
+          const sx = (sr.left - ovRect.left) + sr.width * 0.5;
+          const sy = (sr.top - ovRect.top) + sr.height * 0.5;
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('class', 'salvo-tracer-svg');
+          for (const tk of sev.targets) {
+            const tEl = dom.vaultOverlay.querySelector(`[data-vcell="${tk}"]`);
+            if (!tEl) continue;
+            const tr = tEl.getBoundingClientRect();
+            const tx = (tr.left - ovRect.left) + tr.width * 0.5;
+            const ty = (tr.top - ovRect.top) + tr.height * 0.5;
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('class', 'salvo-tracer-line');
+            path.setAttribute('d', `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${((sx + tx) * 0.5).toFixed(1)} ${(Math.min(sy, ty) - 34).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`);
+            svg.appendChild(path);
+            spawnParticleBurst(tr.left + tr.width * 0.5, tr.top + tr.height * 0.5, '#9cf5a4', 12);
+            const pop = document.createElement('div');
+            pop.className = 'dragon-mult-float';
+            pop.textContent = '×1.75!';
+            pop.style.left = `${tx.toFixed(1)}px`;
+            pop.style.top = `${(ty - 10).toFixed(1)}px`;
+            dom.vaultOverlay.appendChild(pop);
+            setTimeout(() => pop.remove(), 740);
+          }
+          dom.vaultOverlay.appendChild(svg);
+          await sleep(scaleBonusMs(520, 220));
+          svg.remove();
+        }
+      }
       dom.modeRight.textContent = `${Object.keys(locked).length} / 20 BONDS`;
       await sleep(Math.round(330 / (getMotorMult() * getBonusSpeed())));
     }
@@ -6302,9 +6493,10 @@
 
     dom.ovKicker.textContent = 'ATLANTIC FLEET ESCORT!';
     dom.ovTitle.textContent = 'NAVAL CONVOY SONAR WAVES';
-    dom.ovAmount.textContent = `COMMAND RING: ${ringMult}×`;
+    dom.ovAmount.textContent = 'LOCKING COMMAND RING...';
     dom.ovSub.textContent = 'Escort Allied ships across 3 sonar sectors for Fleet Jackpots or Super Airborne FS!';
-    dom.ovCustomArea.innerHTML = `<div class="ring-mult-pill locked">COMMAND RING: ${ringMult}× ACTIVE</div>
+    dom.ovCustomArea.innerHTML = `<div class="convoy-sonar-box" aria-hidden="true"></div>
+      <div id="convoyRingPill" class="ring-mult-pill">COMMAND RING: SCANNING...</div>
       <div class="joust-arena-card">
         <div class="joust-versus-row"><span style="color:#9cf5a4;">🚢 ALLIED CONVOY</span><span id="convoyMid">SECTOR 1</span><span style="color:#82d8ff;">⚓ PORT</span></div>
         <div class="joust-track"><div id="convoyBar" class="joust-bar-l" style="background:linear-gradient(90deg,#1a6b42,#7cf5a8);"></div></div>
@@ -6316,6 +6508,16 @@
       </div>`;
     dom.ovBtn.style.display = 'none';
     dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
+    const cPill = $('convoyRingPill');
+    for (let k = 0; k < 5; k++) {
+      const mShow = k === 4 ? ringMult : [2, 3, 4, 5][k % 4];
+      if (cPill) cPill.textContent = k === 4 ? `COMMAND RING: ${ringMult}× LOCKED!` : `COMMAND RING: ${mShow}×...`;
+      sfx.radarPing();
+      await sleep(scaleBonusMs(105, 55));
+    }
+    if (cPill) cPill.classList.add('locked');
+    dom.ovAmount.textContent = `COMMAND RING: ${ringMult}×`;
+    await sleep(scaleBonusMs(200, 80));
 
     for (let w = 0; w < 3; w++) {
       waveMult += baseWaves[w];
@@ -6392,19 +6594,23 @@
 
     await new Promise((resolve) => {
       let rotor = 0;
+      const letters = ['U', 'L', 'T', 'R', 'A'];
       const renderRotor = () => {
+        const litCount = rotor === 0 ? 0 : rotor === 1 ? 2 : rotor === 2 ? 4 : 5;
         dom.ovKicker.textContent = `BLETCHLEY PARK · ROTOR ${rotor + 1} / 3`;
         dom.ovTitle.textContent = 'DECRYPT THE ENIGMA CIPHER!';
         dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Wb` : 'SELECT A CIPHER SETTING';
-        dom.ovSub.textContent = 'Decrypt 3 Enigma Rotors for Ultra Intel payouts + unlock the Supreme Command Jackpot Vault!';
-        dom.ovCustomArea.innerHTML = `<div class="pick-seal-grid">${['ROTOR I · ALPHA', 'ROTOR II · ULTRA', 'ROTOR III · OMEGA'].map((lbl, i) =>
+        dom.ovSub.textContent = 'Decrypt 3 Enigma Rotors to illuminate ULTRA & unlock the Supreme Command Jackpot Vault!';
+        dom.ovCustomArea.innerHTML = `
+          <div class="enigma-lampboard">${letters.map((ch, idx) => `<span class="enigma-lamp${idx < litCount ? ' lit' : ''}">${ch}</span>`).join('')}</div>
+          <div class="pick-seal-grid">${['ROTOR I · ALPHA', 'ROTOR II · ULTRA', 'ROTOR III · OMEGA'].map((lbl, i) =>
           `<button class="seal-btn" data-enigma-rotor="${i}" type="button"><strong>${lbl}</strong><span>Decrypt Signal</span></button>`
         ).join('')}</div>`;
         dom.ovBtn.style.display = 'none';
         dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
         dom.ovCustomArea.querySelectorAll('[data-enigma-rotor]').forEach((btn) => {
           btn.addEventListener('click', async () => {
-            sfx.sealCrack();
+            sfx.enigmaKey(); triggerHaptic(16);
             const m = 24 + csprngInt(46);
             total += m * h.bonusPayMult * ps * stake;
             rotor++;
@@ -6416,11 +6622,11 @@
               const jpWin = (jp[wonTier].seed + (state.progMults[wonTier] || 0)) * h.jackpotMult * stake;
               state.progMults[wonTier] = 0;
               total += jpWin;
-              sfx.win(2, 4); spawnCoinShower(48);
+              sfx.radarPing(); sfx.win(2, 4); spawnCoinShower(48); triggerCabinetShake();
               dom.ovKicker.textContent = 'ULTRA CIPHER CRACKED!';
               dom.ovTitle.textContent = `${wonTier} SUPREME COMMAND JACKPOT!`;
               dom.ovAmount.textContent = `+${fmtNum(total)} Wb`;
-              dom.ovCustomArea.innerHTML = '';
+              dom.ovCustomArea.innerHTML = `<div class="enigma-lampboard">${letters.map((ch) => `<span class="enigma-lamp lit">${ch}</span>`).join('')}</div>`;
               await sleep(scaleBonusMs(1350, 550));
               resolve();
             }
@@ -7116,6 +7322,25 @@
     const paraSet = new Set(ev.paraDrops.map((pt) => `${pt.col},${pt.row}`));
     const newRadarSet = new Set(ev.newRadarCells.map((pt) => `${pt.col},${pt.row}`));
     if (paraSet.size > 0 || newRadarSet.size > 0) {
+      if (newRadarSet.size > 0 && !document.hidden && dom.reelsViewport) {
+        const beam = document.createElement('div');
+        beam.className = 'radar-scan-sweep-line';
+        dom.reelsViewport.appendChild(beam);
+        sfx.radarPing(); triggerHaptic(14);
+        setTimeout(() => beam.remove(), 580);
+      }
+      if (paraSet.size > 0 && !document.hidden && dom.reelsViewport) {
+        for (const pt of ev.paraDrops) {
+          const { cx, cy } = getCellCenterInViewport(pt.col, pt.row);
+          const chute = document.createElement('div');
+          chute.className = 'paratrooper-canopy-fx';
+          chute.style.left = `${cx.toFixed(1)}px`;
+          chute.style.top = `${cy.toFixed(1)}px`;
+          chute.innerHTML = `<svg viewBox="0 0 60 60" width="46" height="46"><path d="M6,28 A24,20 0 0,1 54,28 Z" fill="#eef6ea" stroke="#5cf59b" stroke-width="2.5"/><line x1="12" y1="28" x2="30" y2="48" stroke="#ffe484" stroke-width="2"/><line x1="30" y1="28" x2="30" y2="48" stroke="#ffe484" stroke-width="2"/><line x1="48" y1="28" x2="30" y2="48" stroke="#ffe484" stroke-width="2"/><circle cx="30" cy="49" r="5" fill="#ffe484"/></svg>`;
+          dom.reelsViewport.appendChild(chute);
+          setTimeout(() => chute.remove(), 600);
+        }
+      }
       renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
         radarLocks: ev.radarLocks, newRadarSet, paraDropSet: paraSet,
       });
@@ -7124,11 +7349,10 @@
         spawnGridWinPopup(ev.paraDrops, `PARATROOPER WILD${paraSet.size > 1 ? 'S' : ''} DROPPED!`);
       }
       if (newRadarSet.size > 0) {
-        sfx.reelStop(3, true);
         const upg = ev.newRadarCells.some((c) => c.upgraded);
         spawnGridWinPopup(ev.newRadarCells, upg ? `RADAR UPGRADE ${Math.max(...ev.newRadarCells.map((x) => x.mult))}×!` : `RADAR LOCK-ON!`);
       }
-      await sleep(Math.round(460 / getActiveSpinSpeed()));
+      await sleep(Math.round(480 / getActiveSpinSpeed()));
     }
     if (ev.totalWin > 0) {
       renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
@@ -7320,6 +7544,41 @@
       if (now - runtime.lastSpinEndAt >= breather) executeSpin(true);
     }
 
+    // Unlockable Automation: Auto-Claim Bounties (P1+ or Eternal QoL) & Auto-Buy Upgrades (P2+ or Eternal QoL or Mastery)
+    const canAutoClaim = hasP1() || getPB().eternalQol || getMasteredEraCount() > 0;
+    if (canAutoClaim && rootState.autoClaimBounties) {
+      const bDef = getActiveBountyDef();
+      if (state.bounty.prog >= bDef.goal) claimBounty();
+    }
+    const canAutoBuy = hasP2() || getPB().eternalQol || getMasteredEraCount() > 0;
+    if (canAutoBuy && rootState.autoBuyUpgrades && runtime.phase === 'IDLE' && (!runtime.lastAutoBuyAt || now - runtime.lastAutoBuyAt >= 2400)) {
+      runtime.lastAutoBuyAt = now;
+      const visible = eraCfg().upgrades.filter((u) => u.minPrestige <= state.ascensions);
+      let boughtAny = false;
+      for (let k = 0; k < 6; k++) {
+        let bestU = null, bestCost = Infinity;
+        for (const u of visible) {
+          const lvl = state.upg[u.id] || 0;
+          if (lvl >= u.max) continue;
+          const one = computeBulkBuy(u, lvl, state.credits, '1');
+          if (one.affordable && one.totalCost < bestCost) { bestCost = one.totalCost; bestU = u; }
+        }
+        if (!bestU) break;
+        const prev = state.upg[bestU.id] || 0;
+        state.credits -= bestCost;
+        state.upg[bestU.id] = prev + 1;
+        if (bestU.id === 'autoSpin' && prev === 0) state.autoPlayOn = true;
+        boughtAny = true;
+      }
+      if (boughtAny) {
+        rebuildLiveStripsAndMath();
+        applyProgressiveRevealUI();
+        patchUpgradeCardsInPlace();
+        updateHud();
+        updateTabNotificationDots();
+      }
+    }
+
     if (!document.hidden) {
       sampleSessionPoint(false);
       if (now >= runtime.nextScarabAt && !runtime.activeScarabEl) spawnGoldenScarab();
@@ -7473,6 +7732,11 @@
     dom.reelsViewport.className = `reels-viewport grid-${cols}x${rows}`;
     dom.cabinetOuter.classList.toggle('grid-4row', rows === 4);
     dom.cabinetOuter.classList.toggle('grid-5row', rows === 5);
+    dom.cabinetOuter.classList.remove('skin-gold', 'skin-marble', 'skin-crimson', 'skin-aurora', 'skin-emerald', 'skin-brass', 'skin-starlight');
+    const eqSkin = CABINET_SKINS.find((sk) => sk.id === rootState.cabinetSkin);
+    if (eqSkin && eqSkin.id !== 'default' && isCabinetSkinUnlocked(eqSkin)) {
+      dom.cabinetOuter.classList.add(`skin-${eqSkin.id}`);
+    }
     dom.vaultOverlay.className = `vault-grid-overlay vault-${cols}x${rows}`;
 
     dom.currencyLabel.textContent = meta.currencyName;
@@ -7581,6 +7845,10 @@
     if (dom.mobDotUpgrades) dom.mobDotUpgrades.className = upgDotCls;
 
     const tok = getUnspentCraftTokens();
+    if (dom.btnAutoPlaceAllCraft) {
+      dom.btnAutoPlaceAllCraft.style.display = tok.total > 0 ? 'inline-flex' : 'none';
+      dom.btnAutoPlaceAllCraft.textContent = `Auto-Place All (${tok.total})`;
+    }
     const craftDotCls = 'tab-dot' + (tok.total > 0 ? ' dot-gold' : '');
     dom.dotCraft.className = craftDotCls;
     if (dom.mobDotCraft) dom.mobDotCraft.className = craftDotCls;
@@ -7831,6 +8099,43 @@
 
     setText(dom.shardsVal, fmtNum(state.shards, 0));
     setText(dom.shardMultLbl, `+${Math.round(state.totalShardsEarned * 15)}% Perm`);
+
+    // Update compact "Next Unlock" Progress Tracker Bar
+    if (dom.nextUnlockBar) {
+      const idNow = eraId();
+      const wonderReady = canBuildWonder(idNow);
+      const nextLad = cfg.ladder[state.ascensions] || null;
+      const crPct = Math.min(1, state.runCredits / Math.max(1, thresh));
+      const ftPct = Math.min(1, (gate.cur || 0) / Math.max(1, gate.req || 1));
+      const combPct = wonderReady ? 100 : Math.round(((crPct * 0.7) + (ftPct * 0.3)) * 100);
+      dom.nextUnlockBar.classList.toggle('ready', ready || wonderReady);
+      if (wonderReady) {
+        setText(dom.nextUnlockLabel, `WONDER READY: Build ${ERA_WONDERS[idNow].name}!`);
+        setText(dom.nextUnlockPct, 'BUILD →');
+      } else if (ready) {
+        setText(dom.nextUnlockLabel, nextLad ? `READY: Ascend for ${nextLad.title}!` : `READY: Ascend to Mastery ${state.ascensions - 3}!`);
+        setText(dom.nextUnlockPct, '100% →');
+      } else {
+        const lbl = nextLad ? `NEXT: P${nextLad.roman} ${nextLad.title}` : `NEXT: Mastery ${state.ascensions - 3}`;
+        setText(dom.nextUnlockLabel, lbl);
+        setText(dom.nextUnlockPct, `${combPct}%`);
+      }
+      if (dom.nextUnlockFill) dom.nextUnlockFill.style.width = `${combPct}%`;
+    }
+
+    // Update Auto-Claim Bounties & Auto-Buy Upgrades pills
+    const canAutoClaim = hasP1() || getPB().eternalQol || getMasteredEraCount() > 0;
+    if (dom.btnAutoClaimBounty) {
+      dom.btnAutoClaimBounty.style.display = canAutoClaim ? 'inline-block' : 'none';
+      dom.btnAutoClaimBounty.classList.toggle('on', Boolean(rootState.autoClaimBounties));
+      setText(dom.btnAutoClaimBounty, rootState.autoClaimBounties ? 'Auto-Claim: ON' : 'Auto-Claim: OFF');
+    }
+    const canAutoBuy = hasP2() || getPB().eternalQol || getMasteredEraCount() > 0;
+    if (dom.btnAutoBuyUpg) {
+      dom.btnAutoBuyUpg.style.display = canAutoBuy ? 'inline-block' : 'none';
+      dom.btnAutoBuyUpg.classList.toggle('on', Boolean(rootState.autoBuyUpgrades));
+      setText(dom.btnAutoBuyUpg, rootState.autoBuyUpgrades ? 'Auto-Buy: ON' : 'Auto-Buy: OFF');
+    }
 
     if (hasP1()) {
       const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
@@ -8215,6 +8520,10 @@
     dom.volExtremeBadge.textContent = extremeUnlocked ? 'BONUS ONLY' : 'PRESTIGE I 🔒';
 
     const tok = getUnspentCraftTokens();
+    if (dom.btnAutoPlaceAllCraft) {
+      dom.btnAutoPlaceAllCraft.style.display = tok.total > 0 ? 'inline-flex' : 'none';
+      dom.btnAutoPlaceAllCraft.textContent = `Auto-Place All (${tok.total})`;
+    }
     const orbTitle = eraId() === 'greece' ? 'Poseidon Pearls' : eraId() === 'rome' ? 'Imperial Denarii' : eraId() === 'norse' ? 'Bifrost Orbs' : eraId() === 'camelot' ? 'Gold Sovereigns' : eraId() === 'industrial' ? 'Gold Bullion Bars' : eraId() === 'wwii' ? 'Gold War Bonds' : 'Golden Sun Orbs';
     const scTitle = eraId() === 'greece' ? 'Olympus / Oracle Scatters' : eraId() === 'rome' ? 'Arena / Chariot Scatters' : eraId() === 'norse' ? 'Ragnarok / Yggdrasil Scatters' : eraId() === 'camelot' ? 'Siege / Joust / Lair Scatters' : eraId() === 'industrial' ? 'Boiler / Rail / Vault Scatters' : eraId() === 'wwii' ? 'Airborne / Convoy / Enigma Scatters' : 'Bonus Relics';
 
@@ -8393,7 +8702,14 @@
       { id: 'industrial', label: 'IRONWORKS (INDUSTRIAL)' },
       { id: 'victory',    label: 'VICTORY (WWII)' },
     ];
-    dom.pantheonTree.innerHTML = branches.map((b) => {
+    const activeFilter = rootState.pantheonFilter || 'all';
+    if (dom.pantheonFilterBar) {
+      dom.pantheonFilterBar.querySelectorAll('[data-pfilter]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.pfilter === activeFilter);
+      });
+    }
+    const shownBranches = activeFilter === 'all' ? branches : branches.filter((b) => b.id === activeFilter);
+    dom.pantheonTree.innerHTML = shownBranches.map((b) => {
       const nodes = PANTHEON_NODES.filter((n) => n.branch === b.id);
       return `<div class="pantheon-col">
         <div class="pantheon-col-hdr ${b.id}">${b.label}</div>
@@ -8693,6 +9009,20 @@
   }
 
   function renderTrophies() {
+    const masteredCnt = getMasteredEraCount();
+    if (dom.eraMasterySummary) {
+      dom.eraMasterySummary.innerHTML = `Eras Mastered (P4+): <strong style="color:#ffe484;">${masteredCnt} / ${ERA_ORDER.length}</strong> · Permanent Perk: <strong style="color:#52e3a4;">+${masteredCnt * 5}% All-Era Pays &amp; +${masteredCnt * 4}% Speed</strong>`;
+    }
+    if (dom.cabinetSkinsGrid) {
+      dom.cabinetSkinsGrid.innerHTML = CABINET_SKINS.map((sk) => {
+        const unl = isCabinetSkinUnlocked(sk);
+        const eq = (rootState.cabinetSkin || 'default') === sk.id;
+        return `<button class="skin-card${eq ? ' equipped' : ''}${!unl ? ' locked' : ''}" data-equip-skin="${sk.id}" type="button" ${unl ? '' : 'disabled'}>
+          <span class="skin-name">${eq ? '✓ ' : (unl ? '◆ ' : '🔒 ')}${sk.name}</span>
+          <span class="skin-req">${eq ? 'EQUIPPED' : (unl ? 'Click to Equip' : sk.reqText)}</span>
+        </button>`;
+      }).join('');
+    }
     const cnt = getTrophyCount();
     dom.trophyCount.textContent = `${cnt} / ${TROPHY_DEFS.length}`;
     dom.trophySubBadge.textContent = String(cnt);
@@ -8760,6 +9090,20 @@
     dom.stBounties.textContent = String(state.stats.bounties || 0);
     dom.stBiggest.textContent = fmtNum(state.stats.biggestWin);
     dom.stAsc.textContent = state.ascensions >= 5 ? `P4 / M${state.ascensions - 4}` : String(state.ascensions);
+    if (dom.hallOfFameList) {
+      dom.hallOfFameList.innerHTML = ERA_ORDER.map((id) => {
+        const er = rootState.eras[id];
+        const m = ERA_META[id];
+        const unl = Boolean(rootState.unlockedEras[id]);
+        const built = Boolean(rootState.wonders[id]);
+        const big = er?.stats?.biggestWin || 0;
+        return `<div class="big-hit-row${built ? ' hit-jackpot' : ''}">
+          <span class="big-hit-era">${m.roman}</span>
+          <span class="big-hit-title">${m.name} ${built ? '★' : (unl ? `· P${er.ascensions || 0}` : '🔒')}</span>
+          <span class="big-hit-amt">${big > 0 ? `${fmtNum(big)} ${m.currencyShort}` : '—'}</span>
+        </div>`;
+      }).join('');
+    }
     renderSessionChartAndHistory();
   }
 
@@ -9142,23 +9486,136 @@
     }
   });
 
-  dom.btnExportSave.addEventListener('click', () => {
-    saveState();
-    const json = JSON.stringify(rootState);
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(json).then(
-        () => showToast('Save JSON Copied!', 'Your 4-Era Solis Clicker save is on your clipboard.'),
-        () => showToast('Save Ready', `${json.length} bytes stored in localStorage.`)
-      );
-    } else showToast('Save Stored', `${json.length} bytes stored in localStorage.`);
-  });
+  if (dom.rngMasterVol) {
+    dom.rngMasterVol.addEventListener('input', () => {
+      const pct = Math.max(0, Math.min(100, Number(dom.rngMasterVol.value) || 0));
+      rootState.masterVol = pct / 100;
+      sfx.unlock();
+      updateSpeedDialsUI();
+      sfx.safeDialClick();
+      saveState();
+    });
+  }
+  if (dom.nextUnlockBar) {
+    dom.nextUnlockBar.addEventListener('click', () => {
+      const dest = canBuildWonder(eraId()) ? 'panePantheon' : 'panePrestige';
+      if (window.innerWidth <= 820) setMobileView(dest);
+      else activateShopPane(dest);
+    });
+  }
+  if (dom.btnAutoClaimBounty) {
+    dom.btnAutoClaimBounty.addEventListener('click', () => {
+      rootState.autoClaimBounties = !rootState.autoClaimBounties;
+      sfx.unlock(); sfx.upgrade();
+      updateHud(); saveState();
+    });
+  }
+  if (dom.btnAutoBuyUpg) {
+    dom.btnAutoBuyUpg.addEventListener('click', () => {
+      rootState.autoBuyUpgrades = !rootState.autoBuyUpgrades;
+      sfx.unlock(); sfx.upgrade();
+      updateHud(); saveState();
+      showToast(rootState.autoBuyUpgrades ? 'Auto-Buy Upgrades ON' : 'Auto-Buy Upgrades OFF', rootState.autoBuyUpgrades ? 'Automatically invests in cheapest affordable upgrades between spins.' : 'Manual upgrade buying restored.');
+    });
+  }
+  if (dom.btnAutoPlaceAllCraft) {
+    dom.btnAutoPlaceAllCraft.addEventListener('click', () => {
+      const cfg = eraCfg();
+      const cols = eraMeta().cols;
+      const allReels = Array.from({ length: cols }, (_, i) => i);
+      const tok = getUnspentCraftTokens();
+      if (tok.total <= 0) return;
+      sfx.unlock(); sfx.upgrade();
+      for (let i = 0; i < tok.wildLeft; i++) state.craft.wilds.push(cfg.wildReels[state.craft.wilds.length % cfg.wildReels.length]);
+      for (let i = 0; i < tok.orbLeft; i++) state.craft.orbs.push(allReels[state.craft.orbs.length % cols]);
+      for (let i = 0; i < tok.relLeft; i++) state.craft.relics.push(allReels[state.craft.relics.length % cols]);
+      rebuildLiveStripsAndMath();
+      renderCraftTab(); renderLiveMathTab(); updateHud(); updateTabNotificationDots(); saveState();
+      showToast(`Auto-Placed ${tok.total} Craft Tokens!`, 'Balanced evenly across all valid reels.');
+    });
+  }
+  if (dom.pantheonFilterBar) {
+    dom.pantheonFilterBar.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-pfilter]');
+      if (!btn) return;
+      rootState.pantheonFilter = btn.dataset.pfilter;
+      renderPantheonTab();
+      saveState();
+    });
+  }
+  if (dom.cabinetSkinsGrid) {
+    dom.cabinetSkinsGrid.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-equip-skin]');
+      if (!btn || btn.disabled) return;
+      const sk = CABINET_SKINS.find((x) => x.id === btn.dataset.equipSkin);
+      if (!sk || !isCabinetSkinUnlocked(sk)) return;
+      rootState.cabinetSkin = sk.id;
+      sfx.unlock(); sfx.upgrade();
+      applyEraLayoutAndTheme();
+      renderTrophies();
+      saveState();
+      showToast(`Cabinet Frame: ${sk.name}`, 'Cosmetic frame applied to your slot cabinet!');
+    });
+  }
+
+  function encodeSaveCode(obj) {
+    const json = JSON.stringify(obj);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return 'SOLIS1:' + btoa(bin);
+  }
+  function decodeSaveCodeOrJson(raw) {
+    const txt = (raw || '').trim();
+    if (txt.startsWith('SOLIS1:')) {
+      const bin = atob(txt.slice(7));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder().decode(bytes));
+    }
+    return JSON.parse(txt);
+  }
 
   const importModalEl = $('importModal'), importTextEl = $('importTextarea');
+
+  if (dom.btnCopySaveCode) {
+    dom.btnCopySaveCode.addEventListener('click', () => {
+      saveState();
+      const code = encodeSaveCode(rootState);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(
+          () => showToast('Save Code Copied!', 'Paste this SOLIS1:... code on your phone or desktop to transfer all 7 Eras!'),
+          () => { importTextEl.value = code; importModalEl.classList.add('open'); importTextEl.select(); }
+        );
+      } else {
+        importTextEl.value = code;
+        importModalEl.classList.add('open');
+        importTextEl.select();
+      }
+    });
+  }
+
+  dom.btnExportSave.addEventListener('click', () => {
+    saveState();
+    const json = JSON.stringify(rootState, null, 2);
+    try {
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'solis-clicker-save.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Save JSON Downloaded!', 'Saved solis-clicker-save.json with all 7 Eras.');
+    } catch {
+      showToast('Save Stored', `${json.length} bytes stored in localStorage.`);
+    }
+  });
+
   $('btnImportSave').addEventListener('click', () => { importTextEl.value = ''; importModalEl.classList.add('open'); importTextEl.focus(); });
   $('btnCancelImport').addEventListener('click', () => importModalEl.classList.remove('open'));
   $('btnConfirmImport').addEventListener('click', () => {
     try {
-      const parsed = JSON.parse(importTextEl.value.trim());
+      const parsed = decodeSaveCodeOrJson(importTextEl.value);
       if (!parsed || typeof parsed !== 'object' || (typeof parsed.credits !== 'number' && !parsed.eras)) {
         showToast('Invalid Save JSON', 'Save must be a valid Solis Clicker JSON object.');
         return;
@@ -9242,9 +9699,9 @@
     showSymbolPopover(cell.dataset.sym, cell);
   });
 
-  // Mobile Left/Right Swipe Between Play & Shop Tabs
+  // Mobile Left/Right Swipe: On Cabinet -> Switch Unlocked Eras; Elsewhere -> Switch Play & Shop Tabs
   const MOBILE_SWIPE_TABS = ['play', 'paneUpgrades', 'paneCraft', 'panePrestige', 'panePantheon', 'paneStats'];
-  let swipeStartX = 0, swipeStartY = 0, swipeStartT = 0, swipeBlocked = false;
+  let swipeStartX = 0, swipeStartY = 0, swipeStartT = 0, swipeBlocked = false, swipeOnCabinet = false;
   if (dom.app) {
     dom.app.addEventListener('touchstart', (ev) => {
       if (window.innerWidth > 820 || ev.touches.length !== 1) { swipeBlocked = true; return; }
@@ -9254,12 +9711,13 @@
         (dom.vaultOverlay && dom.vaultOverlay.classList.contains('active')) ||
         (dom.offlineModal && dom.offlineModal.classList.contains('open')) ||
         (importModalEl && importModalEl.classList.contains('open')) ||
-        (tgt && tgt.closest && tgt.closest('input, textarea, #topActionsDrawer, #mobileBottomBar'))
+        (tgt && tgt.closest && tgt.closest('input, textarea, #topActionsDrawer, #mobileBottomBar, #eraSwitcher, #pantheonFilterBar'))
       ) {
         swipeBlocked = true;
         return;
       }
       swipeBlocked = false;
+      swipeOnCabinet = Boolean(tgt && tgt.closest && tgt.closest('#cabinetOuter'));
       swipeStartX = ev.touches[0].clientX;
       swipeStartY = ev.touches[0].clientY;
       swipeStartT = performance.now();
@@ -9270,6 +9728,18 @@
       const dy = ev.changedTouches[0].clientY - swipeStartY;
       const dt = performance.now() - swipeStartT;
       if (dt > 480 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+      if (swipeOnCabinet && runtime.phase === 'IDLE') {
+        const unlockedList = ERA_ORDER.filter((id) => rootState.unlockedEras[id]);
+        if (unlockedList.length > 1) {
+          const ci = unlockedList.indexOf(eraId());
+          const ni = dx < 0 ? Math.min(unlockedList.length - 1, ci + 1) : Math.max(0, ci - 1);
+          if (ni !== ci) {
+            triggerHaptic(18);
+            switchEra(unlockedList[ni]);
+          }
+          return;
+        }
+      }
       const view = dom.app.getAttribute('data-mobile-view') || 'play';
       const curKey = view === 'play' ? 'play' : (runtime.activeTab === 'paneMath' ? 'paneStats' : runtime.activeTab);
       const curIdx = Math.max(0, MOBILE_SWIPE_TABS.indexOf(curKey));
