@@ -5732,7 +5732,7 @@
       renderStaticGrid(initGrid, liveOrbs, h.wildMult, stake, { gearValGrid: initGears });
 
       for (let si = 0; si < res.steps.length; si++) {
-        await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, factoryMult);
+        await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, factoryMult, si);
       }
 
       if (res.rawSpinWin > 0 && res.spinGearSum > 0) {
@@ -5918,7 +5918,7 @@
         dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
         dom.ovCustomArea.querySelectorAll('[data-vault-dial]').forEach((btn) => {
           btn.addEventListener('click', async () => {
-            sfx.shieldFlip();
+            sfx.sealCrack();
             const m = 22 + csprngInt(42);
             total += m * h.bonusPayMult * ps * stake;
             dial++;
@@ -6404,7 +6404,7 @@
         dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
         dom.ovCustomArea.querySelectorAll('[data-enigma-rotor]').forEach((btn) => {
           btn.addEventListener('click', async () => {
-            sfx.shieldFlip();
+            sfx.sealCrack();
             const m = 24 + csprngInt(46);
             total += m * h.bonusPayMult * ps * stake;
             rotor++;
@@ -6963,11 +6963,11 @@
     }
   }
 
-  async function animateIndustrialTumbleStep(step, orbMap, wildMult, stake, factoryMult = 1) {
+  async function animateIndustrialTumbleStep(step, orbMap, wildMult, stake, factoryMult = 1, stepIdx = 0) {
     renderStaticGrid(step.grid, orbMap, wildMult, stake, { winCellMask: step.winCellMask, anyWin: true, gearValGrid: step.gearValGrid });
     const winPts = [];
     for (let c = 0; c < 6; c++) for (let r = 0; r < 5; r++) if (step.shatterMask[c][r]) winPts.push({ col: c, row: r });
-    sfx.cascade(1);
+    sfx.cascadePop(stepIdx + 1);
     if (winPts.length) spawnGridWinPopup(winPts, `+${fmtNum(step.stepRawWin * factoryMult)} Bn`);
     await sleep(Math.round(310 / getSpinSpeed()));
 
@@ -7017,6 +7017,7 @@
       }
     }
     await sleep(fallMs + 30);
+    sfx.cascadeLand();
     for (let c = 0; c < 6; c++) {
       const track = dom.reelTracks[c];
       for (let r = 0; r < 5; r++) {
@@ -7042,7 +7043,7 @@
     renderStaticGrid(initGrid, liveOrbs, h.wildMult, stake, { gearValGrid: initGears });
 
     for (let si = 0; si < res.steps.length; si++) {
-      await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, 1);
+      await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, 1, si);
     }
 
     if (res.rawSpinWin > 0 && res.spinGearSum > 0) {
@@ -7119,7 +7120,7 @@
         radarLocks: ev.radarLocks, newRadarSet, paraDropSet: paraSet,
       });
       if (paraSet.size > 0) {
-        sfx.shieldFlip();
+        sfx.mysteryFlip();
         spawnGridWinPopup(ev.paraDrops, `PARATROOPER WILD${paraSet.size > 1 ? 'S' : ''} DROPPED!`);
       }
       if (newRadarSet.size > 0) {
