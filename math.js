@@ -629,7 +629,7 @@
     modern: {
       medium: {
         id: 'medium', name: 'Medium', tag: 'STANDARD STACK', minPrestige: 0,
-        short: '5 Classic Lines + Mixed Tech Pays · 2×/3×/5× Stepper Wilds & steady Auto-Nudges',
+        short: '5 Lines + Mixed Pays · 2×–5× Stepper Wilds & Auto-Nudge',
         desc: 'Balanced Silicon Valley 3×3 stepper reels with 5 classic paylines, Any-High / Any-Low mixed tech pays &amp; steady Auto-Nudges.',
       },
       high: {

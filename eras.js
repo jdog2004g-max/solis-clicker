@@ -1000,9 +1000,9 @@
   const MODERN_ORB_TABLE = [
     { label: '2×',    mult: 2.0,  weight: 22, tier: null },
     { label: '4×',    mult: 4.0,  weight: 24, tier: null },
-    { label: '8×',    mult: 8.0,  weight: 20, tier: null },
-    { label: '15×',   mult: 15.0, weight: 14, tier: null },
-    { label: '30×',   mult: 30.0, weight: 9,  tier: null },
+    { label: '6×',    mult: 6.0,  weight: 20, tier: null },
+    { label: '8×',    mult: 8.0,  weight: 14, tier: null },
+    { label: '12×',   mult: 12.0, weight: 9,  tier: null },
     { label: 'MINI',  mult: 35,   weight: 6,  tier: 'MINI' },
     { label: 'MINOR', mult: 110,  weight: 3,  tier: 'MINOR' },
     { label: 'MAJOR', mult: 420,  weight: 2,  tier: 'MAJOR' },
@@ -1027,11 +1027,11 @@
   ];
 
   const MODERN_UPGRADES = [
-    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Venture Capital Lever',        max: 45, baseCost: 420000,    growth: 2.54, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
-    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Firmware Line Tuning',         max: 40, baseCost: 680000,    growth: 2.68, effectText: (l) => `5-line & mixed pays ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
-    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Cloud Bot Auto-Spinner',       max: 5,  baseCost: 850000,    growth: 3.45, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
-    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Turbo Bus & Hot-Streak',       max: 8,  baseCost: 1150000,   growth: 3.00, effectText: (l) => `5-Win Streak ${(1.65 + l * 0.16).toFixed(2)}× → ${(1.65 + (l + 1) * 0.16).toFixed(2)}×` },
-    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Servo Stepper Drive',          max: 4,  baseCost: 1450000,   growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Venture Capital Lever',        max: 45, baseCost: 220000,    growth: 2.54, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Firmware Line Tuning',         max: 40, baseCost: 360000,    growth: 2.68, effectText: (l) => `5-line & mixed pays ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Cloud Bot Auto-Spinner',       max: 5,  baseCost: 520000,    growth: 3.45, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
+    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Turbo Bus & Hot-Streak',       max: 8,  baseCost: 750000,    growth: 3.00, effectText: (l) => `5-Win Streak ${(1.65 + l * 0.16).toFixed(2)}× → ${(1.65 + (l + 1) * 0.16).toFixed(2)}×` },
+    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Servo Stepper Drive',          max: 4,  baseCost: 980000,    growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
     { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Overclocked Stepper Wilds',    max: 4,  baseCost: 3000000,   growth: 7.50, effectText: (l) => `Stepper Wild floor +${l}× → +${l + 1}× (up to 10× Golden!)` },
     { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'GPU Rack (+Craft Wild)',       max: 6,  baseCost: 4200000,   growth: 4.55, effectText: (l) => `+${l} → +${l + 1} crafted Stepper Wilds (Craft tab)` },
     { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Upgrade Fiber (→ Quantum)',    max: 8,  baseCost: 5800000,   growth: 4.15, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Fiber Nodes upgraded on strips` },
@@ -1077,14 +1077,18 @@
       arr.splice(9, 0, 'W_M');
       arr.splice(31, 0, 'W_M');
       if (r === 1) arr.splice(22, 0, 'W_M');
-      // Data Orbs (3+ triggers Dual-Layer 3×3 Vault)
+      // Data Orbs (4 per drum; 3+ triggers Dual-Layer 3×3 Vault)
       arr.splice(4, 0, 'DATA_ORB');
-      arr.splice(26, 0, 'DATA_ORB');
-      arr.splice(44, 0, 'DATA_ORB');
-      // Scatters (3 triggers or Random Pop)
-      arr.splice(15, 0, 'NEON_FS');
-      arr.splice(36, 0, 'ELEV_SC');
-      arr.splice(49, 0, 'IPO_SC');
+      arr.splice(18, 0, 'DATA_ORB');
+      arr.splice(33, 0, 'DATA_ORB');
+      arr.splice(47, 0, 'DATA_ORB');
+      // Scatters (2 per drum each; 3 triggers or Random Pop)
+      arr.splice(11, 0, 'NEON_FS');
+      arr.splice(38, 0, 'NEON_FS');
+      arr.splice(23, 0, 'ELEV_SC');
+      arr.splice(50, 0, 'ELEV_SC');
+      arr.splice(15, 0, 'IPO_SC');
+      arr.splice(42, 0, 'IPO_SC');
       strips.push(arr);
     }
     return strips;
@@ -1139,7 +1143,7 @@
       return Math.round(55000000000000000 * Math.pow(20, asc - 4));
     }
     if (eraId === 'modern') {
-      if (asc === 0) return 14000000;
+      if (asc === 0) return 12000000;
       if (asc === 1) return 110000000000;
       if (asc === 2) return 7500000000000000;
       if (asc === 3) return 220000000000000000;
@@ -1240,7 +1244,7 @@
     industrial: { hsScale: 0.46, p3Scale: 13.5, p4Scale: 50.0,  baseScale: 5.20 },
     wwii:       { hsScale: 0.82, p3Scale: 20.0, p4Scale: 69.0,  baseScale: 2.20 },
     apollo:     { hsScale: 1.75, p3Scale: 55.0, p4Scale: 215.0, baseScale: 4.00 },
-    modern:     { hsScale: 16.0, p3Scale: 36.0, p4Scale: 102.0, baseScale: 0.38 },
+    modern:     { hsScale: 2.60, p3Scale: 6.2,  p4Scale: 23.0,  baseScale: 0.56 },
   };
   function getHoldOrbScale(eraId) {
     return (ERA_PARITY_SCALES[eraId] && ERA_PARITY_SCALES[eraId].hsScale) || 1.0;
@@ -3424,7 +3428,7 @@
       let respins = livesState.maxLives;
       let filled = false;
       let guard = 0;
-      const hitPermille = Math.min(340, Math.round((h.holdHitPermille || 110) * 1.35) + 55);
+      const hitPermille = Math.min(285, Math.round((h.holdHitPermille || 110) * 1.15) + 40);
       const specialPermille = Math.min(320, 150 + ((h.upg && h.upg.vaultMastery) || 0) * 28 + ((h.pb && h.pb.modOrbBonusPct) || 0) * 10);
       while (respins > 0 && guard < 45) {
         guard++;
@@ -3488,7 +3492,7 @@
         const L = st.length, s = stops[c];
         return [st[s], st[(s + 1) % L], st[(s + 2) % L]];
       });
-      const ev = evaluateModernGrid(grid, h, h.bonusPayMult * 28.0, stake, { isFs: true, centerWildMult: centerMult });
+      const ev = evaluateModernGrid(grid, h, h.bonusPayMult * 1.25, stake, { isFs: true, centerWildMult: centerMult });
       total += ev.totalWin;
       if (ev.totalWin > 0) stepIdx = Math.min(ladder.length - 1, stepIdx + 1);
       if (ev.neonCoords.length >= 2) spinsLeft += 3;
@@ -3887,8 +3891,7 @@
         case 'W_M':
         case 'GW_M': {
           const isG = sym === 'GW_M';
-          const m = duelMult || (isG ? wildMult * 2 : wildMult);
-          const lbl = m > 1 ? `WILD ${m}×` : (isG ? 'GOLD 2×' : 'STEP WILD');
+          const lbl = duelMult ? `WILD ${duelMult}×` : (isG ? 'GOLD 2×' : '2×–5×');
           return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="16" fill="${isG ? 'url(#gGoldenWild)' : '#1e293b'}" stroke="${isG ? '#fff4b8' : '#38bdf8'}" stroke-width="3.2"/><polygon points="50,16 74,40 50,64 26,40" fill="${isG ? '#3b1c04' : '#0f172a'}" stroke="${isG ? '#ffe484' : '#a78bfa'}" stroke-width="2.6"/><text x="50" y="48" text-anchor="middle" fill="${isG ? '#ffe89e' : '#38bdf8'}" font-family="system-ui,sans-serif" font-weight="900" font-size="24">W</text><rect x="10" y="66" width="80" height="22" rx="6" fill="#091020" stroke="${isG ? '#ffe484' : '#38bdf8'}" stroke-width="2"/><text x="50" y="81" text-anchor="middle" fill="${isG ? '#ffe89e' : '#e0f2fe'}" font-family="system-ui,sans-serif" font-weight="900" font-size="11">${lbl}</text></svg>`;
         }
         case 'DATA_ORB':

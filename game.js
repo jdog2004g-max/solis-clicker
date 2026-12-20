@@ -55,6 +55,7 @@
         gearWins: 0, railRaces: 0, vaultHeists: 0,
         radarHits: 0, convoys: 0, enigmas: 0,
         splitHits: 0, ascents: 0, descents: 0,
+        nudgeWildHits: 0, elevators: 0, ipos: 0,
       },
       bounty: { id: cfg.bounties[0].id, prog: 0 },
       stats: {
@@ -8039,6 +8040,9 @@
 
   function drawModernLaserPaylines(wins) {
     if (!dom.fxOverlaySvg || !wins || !wins.length || document.hidden) return;
+    const vpW = (dom.reelsViewport && dom.reelsViewport.clientWidth) || 420;
+    const vpH = (dom.reelsViewport && dom.reelsViewport.clientHeight) || 280;
+    dom.fxOverlaySvg.setAttribute('viewBox', `0 0 ${vpW} ${vpH}`);
     const palette = ['#38bdf8', '#c084fc', '#34d399', '#ffe484', '#f472b6'];
     const svgParts = wins.map((w, idx) => {
       const pts = [0, 1, 2].map((c) => {
@@ -8122,7 +8126,6 @@
       if (!isBig) sfx.win(ev.hasWildMultHit ? 1 : 0, runtime.hotStreak);
       await animateWinCountUp(finalWin, isBig ? 740 : 420);
       await maybeCelebrateTieredWin(finalWin);
-      clearFxOverlay();
     } else {
       dom.winTickerMsg.textContent = vol === 'extreme'
         ? 'BONUS-ONLY 3×3 — Hunting Data Orbs & Silicon Scatters!'
@@ -8142,21 +8145,25 @@
     if (scatters.length) await animateRelicOrbsToVessels(scatters, popMask);
 
     if (hasP1() && ev.orbCoords.length >= 3) {
+      clearFxOverlay();
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runDataVaultBonus(ev.orbCoords, stake);
     }
     if (neonPop) {
+      clearFxOverlay();
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runSiliconFreeSpins(stake, 0, 2);
     }
     if (elevPop) {
+      clearFxOverlay();
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runPenthouseElevatorBonus(stake);
     }
     if (ipoPop) {
+      clearFxOverlay();
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runGlobalIpoBonus(stake);
@@ -8188,7 +8195,7 @@
     const totalCells = 9;
     const orbSvg = E.getEraSymbolSVG('modern', 'DATA_ORB');
     const hitTiers = new Set();
-    const hitPermille = Math.min(340, Math.round((h.holdHitPermille || 110) * 1.35) + 55 + (isPatronActiveKind('holdBoost') ? 25 : 0));
+    const hitPermille = Math.min(285, Math.round((h.holdHitPermille || 110) * 1.15) + 40 + (isPatronActiveKind('holdBoost') ? 25 : 0));
     const specialPermille = Math.min(340, 150 + (state.upg.vaultMastery || 0) * 28 + (h.pb?.modOrbBonusPct || 0) * 10);
 
     const runLayerLive = async (layerNum, layerMult, seedCoords) => {
@@ -8428,7 +8435,7 @@
         const centerMap = { '1,0': centerMult, '1,1': centerMult, '1,2': centerMult };
         await animateReelsToTarget(LIVE_FS_STRIPS, stops, rawGrid, orbPrizes, centerMult, stake, { duelMults: centerMap });
 
-        const ev = E.evaluateModernGrid(rawGrid, h, h.bonusPayMult * 28.0, stake, { isFs: true, centerWildMult: centerMult });
+        const ev = E.evaluateModernGrid(rawGrid, h, h.bonusPayMult * 1.25, stake, { isFs: true, centerWildMult: centerMult });
         renderStaticGrid(ev.resolvedGrid, orbPrizes, centerMult, stake, {
           winCellMask: ev.totalWin > 0 ? ev.winCellMask : null,
           anyWin: ev.totalWin > 0,
@@ -8841,7 +8848,7 @@
       if (spinToken === runtime.runToken) {
         runtime.phase = 'IDLE';
         runtime.lastSpinEndAt = performance.now();
-        clearFxOverlay();
+        if (eraId() !== 'modern') clearFxOverlay();
         hideCascadeMultPill();
         clearMobileBonusBanner();
         if (dom.cabinetOuter) dom.cabinetOuter.classList.remove('vault-active');
@@ -10355,9 +10362,9 @@
       dom.vBadges.B.textContent = `${popPct}% POP`;
       dom.vBadges.G.textContent = `${(Number(popPct) * 0.85).toFixed(1)}% POP`;
       dom.vBadges.R.textContent = `${(Number(popPct) * 0.75).toFixed(1)}% POP`;
-      dom.vSubs.B.textContent = 'Locked Center Wild (2×→10×) & Nudge';
-      dom.vSubs.G.textContent = '3-Floor Skyscraper + 2×–5× Ring';
-      dom.vSubs.R.textContent = '3-Round Auction + Grand IPO Chest';
+      dom.vSubs.B.textContent = 'Center Wild 2×→10× & Nudge';
+      dom.vSubs.G.textContent = '3-Floor Lift + 2×–5× Ring';
+      dom.vSubs.R.textContent = '3-Round Auction + IPO Chest';
       for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
     }
   }
@@ -11177,6 +11184,7 @@
       gearWins: 0, railRaces: 0, vaultHeists: 0,
       radarHits: 0, convoys: 0, enigmas: 0,
       splitHits: 0, ascents: 0, descents: 0,
+      nudgeWildHits: 0, elevators: 0, ipos: 0,
     };
     runtime.hotStreak = 0;
     runtime.bountyBuffUntil = 0;
@@ -12006,7 +12014,7 @@
       const code = encodeSaveCode(rootState);
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(code).then(
-          () => showToast('Save Code Copied!', 'Paste this SOLIS1:... code on your phone or desktop to transfer all 7 Eras!'),
+          () => showToast('Save Code Copied!', 'Paste this SOLIS1:... code on your phone or desktop to transfer all 9 Eras!'),
           () => { importTextEl.value = code; importModalEl.classList.add('open'); importTextEl.select(); }
         );
       } else {
@@ -12027,7 +12035,7 @@
       a.href = url; a.download = 'solis-clicker-save.json';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('Save JSON Downloaded!', 'Saved solis-clicker-save.json with all 7 Eras.');
+      showToast('Save JSON Downloaded!', 'Saved solis-clicker-save.json with all 9 Eras.');
     } catch {
       showToast('Save Stored', `${json.length} bytes stored in localStorage.`);
     }
