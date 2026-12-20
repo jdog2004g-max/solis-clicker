@@ -683,6 +683,16 @@
       effectText: (lvl) => `${Math.pow(1.22, lvl).toFixed(2)}× → ${Math.pow(1.22, lvl + 1).toFixed(2)}× All Orbs & Jackpots`,
     },
     {
+      id: 'autoClaim', minPrestige: 1, cat: 'AUTO', name: 'Auto-Claim Bounties', max: 1,
+      baseCost: 4200, growth: 1,
+      effectText: (lvl) => lvl ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for Egypt',
+    },
+    {
+      id: 'autoBuy', minPrestige: 1, cat: 'AUTO', name: 'Auto-Buy Upgrades', max: 1,
+      baseCost: 12000, growth: 1,
+      effectText: (lvl) => lvl ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for Egypt',
+    },
+    {
       id: 'addRelics', minPrestige: 2, cat: 'MATH', name: 'Relic Shrine (+Craft Relic)', max: 6,
       baseCost: 6500, growth: 4.90,
       effectText: (lvl) => `+${lvl} → +${lvl + 1} crafted Bonus Relics (choose reel in Craft tab!)`,

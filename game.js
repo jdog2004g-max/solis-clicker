@@ -406,6 +406,8 @@
     return MOTOR_STEPS[getEffMotorLevel(erSt)] * speedBoost * getEraMasterySpeedMult();
   }
   function isFastBonusUnlocked() { return (hasP2() && (state.upg.fastBonus || 0) >= 1) || getPB().eternalQol; }
+  function isAutoClaimUnlocked() { return hasP1() && (state.upg.autoClaim || 0) >= 1; }
+  function isAutoBuyUnlocked()   { return hasP1() && (state.upg.autoBuy || 0) >= 1; }
 
   function getHotStreakMult(streak) {
     const lv = state.upg.hotStreak || 0;
@@ -7821,15 +7823,13 @@
     const cutoff = now - 15000;
     while (runtime.recentEarnings.length && runtime.recentEarnings[0].t < cutoff) runtime.recentEarnings.shift();
 
-    // Unlockable Automation: Auto-Claim Bounties (P1+ or Eternal QoL) & Auto-Buy Upgrades (P2+ or Eternal QoL or Mastery)
+    // Unlockable Automation: Per-Era Prestige I Shop Upgrades (Auto-Claim Bounties & Auto-Buy Upgrades)
     // Run BEFORE Auto-Play triggers the next spin so Auto-Play never starves Auto-Buy!
-    const canAutoClaim = hasP1() || getPB().eternalQol || getMasteredEraCount() > 0;
-    if (canAutoClaim && rootState.autoClaimBounties) {
+    if (isAutoClaimUnlocked() && rootState.autoClaimBounties) {
       const bDef = getActiveBountyDef();
       if (state.bounty.prog >= bDef.goal) claimBounty();
     }
-    const canAutoBuy = hasP2() || getPB().eternalQol || getMasteredEraCount() > 0;
-    if (canAutoBuy && rootState.autoBuyUpgrades && (!runtime.lastAutoBuyAt || now - runtime.lastAutoBuyAt >= 1200)) {
+    if (isAutoBuyUnlocked() && rootState.autoBuyUpgrades && (!runtime.lastAutoBuyAt || now - runtime.lastAutoBuyAt >= 1200)) {
       runtime.lastAutoBuyAt = now;
       const visible = eraCfg().upgrades.filter((u) => u.minPrestige <= state.ascensions);
       let boughtAny = false;
@@ -7846,6 +7846,8 @@
         state.credits -= bestCost;
         state.upg[bestU.id] = prev + 1;
         if (bestU.id === 'autoSpin' && prev === 0) state.autoPlayOn = true;
+        if (bestU.id === 'autoClaim' && prev === 0) rootState.autoClaimBounties = true;
+        if (bestU.id === 'autoBuy' && prev === 0) rootState.autoBuyUpgrades = true;
         boughtAny = true;
       }
       if (boughtAny) {
@@ -8437,14 +8439,14 @@
       if (dom.nextUnlockFill) dom.nextUnlockFill.style.width = `${combPct}%`;
     }
 
-    // Update Auto-Claim Bounties & Auto-Buy Upgrades pills
-    const canAutoClaim = hasP1() || getPB().eternalQol || getMasteredEraCount() > 0;
+    // Update Auto-Claim Bounties & Auto-Buy Upgrades pills (require Prestige I + Shop Upgrade per Era)
+    const canAutoClaim = isAutoClaimUnlocked();
     if (dom.btnAutoClaimBounty) {
       dom.btnAutoClaimBounty.style.display = canAutoClaim ? 'inline-block' : 'none';
       dom.btnAutoClaimBounty.classList.toggle('on', Boolean(rootState.autoClaimBounties));
       setText(dom.btnAutoClaimBounty, rootState.autoClaimBounties ? 'Auto-Claim: ON' : 'Auto-Claim: OFF');
     }
-    const canAutoBuy = hasP2() || getPB().eternalQol || getMasteredEraCount() > 0;
+    const canAutoBuy = isAutoBuyUnlocked();
     if (dom.btnAutoBuyUpg) {
       dom.btnAutoBuyUpg.style.display = canAutoBuy ? 'inline-block' : 'none';
       dom.btnAutoBuyUpg.classList.toggle('on', Boolean(rootState.autoBuyUpgrades));
@@ -8685,6 +8687,14 @@
     state.credits -= bulk.totalCost;
     state.upg[id] = lvl + bulk.count;
     if (id === 'autoSpin' && lvl === 0) state.autoPlayOn = true;
+    if (id === 'autoClaim' && lvl === 0) {
+      rootState.autoClaimBounties = true;
+      showToast('Auto-Claim Bounties Unlocked!', 'Completed Bounties in this Era will now claim automatically.');
+    }
+    if (id === 'autoBuy' && lvl === 0) {
+      rootState.autoBuyUpgrades = true;
+      showToast('Auto-Buy Upgrades Unlocked!', 'Cheapest affordable upgrades in this Era will now purchase automatically.');
+    }
 
     if (id === 'addWilds' || id === 'addOrbs' || id === 'addRelics') {
       const label = id === 'addWilds' ? 'Wild'
@@ -8743,6 +8753,8 @@
       state.credits -= bestCost;
       state.upg[bestU.id] = prevLvl + 1;
       if (bestU.id === 'autoSpin' && prevLvl === 0) state.autoPlayOn = true;
+      if (bestU.id === 'autoClaim' && prevLvl === 0) rootState.autoClaimBounties = true;
+      if (bestU.id === 'autoBuy' && prevLvl === 0) rootState.autoBuyUpgrades = true;
       if (bestU.id === 'addWilds' || bestU.id === 'addOrbs' || bestU.id === 'addRelics') craftTokensAdded++;
       touchedIds.add(bestU.id);
       totalBought++;
@@ -9912,6 +9924,7 @@
   }
   if (dom.btnAutoClaimBounty) {
     dom.btnAutoClaimBounty.addEventListener('click', () => {
+      if (!isAutoClaimUnlocked()) return;
       rootState.autoClaimBounties = !rootState.autoClaimBounties;
       sfx.unlock(); sfx.upgrade();
       updateHud(); saveState();
@@ -9919,6 +9932,7 @@
   }
   if (dom.btnAutoBuyUpg) {
     dom.btnAutoBuyUpg.addEventListener('click', () => {
+      if (!isAutoBuyUnlocked()) return;
       rootState.autoBuyUpgrades = !rootState.autoBuyUpgrades;
       sfx.unlock(); sfx.upgrade();
       updateHud(); saveState();
