@@ -871,7 +871,6 @@
     rngSpinSpeed: $('rngSpinSpeed'), rngBonusSpeed: $('rngBonusSpeed'),
     spinSpeedVal: $('spinSpeedVal'), bonusSpeedVal: $('bonusSpeedVal'),
     btnWakeLock: $('btnWakeLock'), btnMobileSwipes: $('btnMobileSwipes'), btnReloadApp: $('btnReloadApp'),
-    swipeEdgePill: $('swipeEdgePill'),
     mobileBonusBanner: $('mobileBonusBanner'), mobileBonusText: $('mobileBonusText'), mobileBonusCta: $('mobileBonusCta'),
     btnMobileControlsToggle: $('btnMobileControlsToggle'), mctSummary: $('mctSummary'), mctChevron: $('mctChevron'),
     workspaceGrid: document.querySelector('.workspace-grid'),
@@ -10123,16 +10122,10 @@
     showSymbolPopover(cell.dataset.sym, cell);
   });
 
-  // Mobile Zone Swipes with Live Rubber-Band Drag + Edge Destination Pill + 2-Stage Slide Transition
+  // Mobile Zone Swipes with Live Rubber-Band Drag + 2-Stage Slide Transition
   // Top 42% -> Switch Unlocked Eras (all pages); Bottom 58% -> Switch Page Tabs
   const MOBILE_SWIPE_TABS = ['play', 'paneUpgrades', 'paneCraft', 'panePrestige', 'panePantheon', 'paneStats'];
-  const MOBILE_TAB_NAMES = { play: 'PLAY', paneUpgrades: 'SHOP', paneCraft: 'CRAFT', panePrestige: 'PRESTIGE', panePantheon: 'PANTHEON', paneStats: 'STATS' };
   let swipeStartX = 0, swipeStartY = 0, swipeStartT = 0, swipeBlocked = false, swipeDragging = false, swipeZoneTop = false;
-
-  function hideSwipeEdgePill() {
-    if (!dom.swipeEdgePill) return;
-    dom.swipeEdgePill.classList.remove('visible', 'edge-left', 'edge-right', 'zone-top', 'ready');
-  }
 
   function resolveSwipeTarget(isTopZone, dx) {
     if (isTopZone) {
@@ -10141,22 +10134,17 @@
       const ci = unlockedList.indexOf(eraId());
       const ni = dx < 0 ? Math.min(unlockedList.length - 1, ci + 1) : Math.max(0, ci - 1);
       if (ni === ci) return null;
-      const targetId = unlockedList[ni];
-      const m = ERA_META[targetId];
-      return { kind: 'era', id: targetId, label: dx < 0 ? `${m.roman}. ${m.name} →` : `← ${m.roman}. ${m.name}` };
+      return { kind: 'era', id: unlockedList[ni] };
     }
     const view = dom.app.getAttribute('data-mobile-view') || 'play';
     const curKey = view === 'play' ? 'play' : (runtime.activeTab === 'paneMath' ? 'paneStats' : runtime.activeTab);
     const curIdx = Math.max(0, MOBILE_SWIPE_TABS.indexOf(curKey));
     const nextIdx = dx < 0 ? Math.min(MOBILE_SWIPE_TABS.length - 1, curIdx + 1) : Math.max(0, curIdx - 1);
     if (nextIdx === curIdx) return null;
-    const targetTab = MOBILE_SWIPE_TABS[nextIdx];
-    const lbl = MOBILE_TAB_NAMES[targetTab] || 'NEXT';
-    return { kind: 'tab', tab: targetTab, label: dx < 0 ? `${lbl} →` : `← ${lbl}` };
+    return { kind: 'tab', tab: MOBILE_SWIPE_TABS[nextIdx] };
   }
 
   function snapBackSwipeDrag() {
-    hideSwipeEdgePill();
     const el = dom.workspaceGrid;
     if (!el || !swipeDragging) return;
     swipeDragging = false;
@@ -10212,18 +10200,6 @@
         dom.workspaceGrid.style.transform = `translateX(${shift.toFixed(1)}px)`;
         dom.workspaceGrid.style.opacity = target ? (1 - Math.abs(shift) / 230).toFixed(3) : '1';
       }
-      if (dom.swipeEdgePill) {
-        if (target) {
-          dom.swipeEdgePill.textContent = target.label;
-          dom.swipeEdgePill.classList.add('visible');
-          dom.swipeEdgePill.classList.toggle('edge-right', dx < 0);
-          dom.swipeEdgePill.classList.toggle('edge-left', dx > 0);
-          dom.swipeEdgePill.classList.toggle('zone-top', swipeZoneTop);
-          dom.swipeEdgePill.classList.toggle('ready', Math.abs(dx) >= 74);
-        } else {
-          hideSwipeEdgePill();
-        }
-      }
     }, { passive: true });
 
     dom.app.addEventListener('touchcancel', () => {
@@ -10232,7 +10208,6 @@
     }, { passive: true });
 
     dom.app.addEventListener('touchend', (ev) => {
-      hideSwipeEdgePill();
       if (swipeBlocked || window.innerWidth > 820 || rootState.mobileSwipesOn === false || !ev.changedTouches.length) {
         snapBackSwipeDrag();
         return;

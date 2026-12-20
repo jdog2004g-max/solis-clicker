@@ -2607,8 +2607,6 @@ html, body {
     100% { transform: scale(1);    filter: brightness(1); }
   }
 
-  .swipe-edge-pill { display: none; }
-
 @media (max-width: 1080px) {
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
   .right-pane { max-height: none; min-width: 0; max-width: 100%; }
@@ -2766,27 +2764,7 @@ html, body {
     background: linear-gradient(180deg, #78f5be, #229963); color: #052114;
   }
 
-  /* Directional Physical Swipe Transition + Edge Destination Indicator */
-  .swipe-edge-pill {
-    display: none;
-    position: fixed; z-index: 62; top: 50%;
-    padding: 7px 13px; border-radius: 999px;
-    border: 1.5px solid #ffe484;
-    background: linear-gradient(180deg, rgba(44, 30, 12, 0.96), rgba(18, 13, 8, 0.98));
-    color: #fff4cc;
-    font-family: var(--font-display); font-size: 11px; font-weight: 800; letter-spacing: 0.06em;
-    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.75), 0 0 16px rgba(246, 198, 72, 0.35);
-    pointer-events: none; white-space: nowrap;
-    transform: translateY(-50%) scale(0.9);
-    opacity: 0;
-    transition: opacity 0.12s ease-out, transform 0.12s ease-out;
-  }
-  .swipe-edge-pill.visible { display: block; opacity: 1; transform: translateY(-50%) scale(1); }
-  .swipe-edge-pill.edge-right { right: 10px; left: auto; }
-  .swipe-edge-pill.edge-left  { left: 10px; right: auto; }
-  .swipe-edge-pill.zone-top   { top: 24%; border-color: #78e8ff; color: #dff8ff; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.78), 0 0 16px rgba(120, 232, 255, 0.35); }
-  .swipe-edge-pill.ready      { filter: brightness(1.15); transform: translateY(-50%) scale(1.06); }
-
+  /* Directional Physical Swipe Transition */
   .workspace-grid.swipe-out-left  { transition: transform 0.11s ease-in, opacity 0.11s ease-in; transform: translateX(-76px) scale(0.985); opacity: 0; }
   .workspace-grid.swipe-out-right { transition: transform 0.11s ease-in, opacity 0.11s ease-in; transform: translateX(76px) scale(0.985); opacity: 0; }
   .workspace-grid.swipe-from-right { animation: mobSwipeFromRight 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
