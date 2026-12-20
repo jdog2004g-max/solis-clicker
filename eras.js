@@ -62,10 +62,10 @@
 
   const GREECE_SANCTUMS = [
     { id: 0, name: 'I. Agora of Athens',       mult: 1.0,  cost: 0,         desc: 'Marble halls beneath Mount Olympus.' },
-    { id: 1, name: 'II. Temple of Poseidon',   mult: 1.6,  cost: 5200,      desc: '1.6× ALL Drachma payouts & jackpots this run.' },
-    { id: 2, name: 'III. Oracle of Delphi',    mult: 2.8,  cost: 195000,    desc: '2.8× ALL Drachma payouts & jackpots this run.' },
-    { id: 3, name: 'IV. Minoan Labyrinth',     mult: 5.0,  cost: 8000000,   desc: '5.0× ALL Drachma payouts & jackpots this run.' },
-    { id: 4, name: 'V. Summit of Olympus',     mult: 10.0, cost: 300000000, desc: '10× ALL Drachma payouts & jackpots this run.' },
+    { id: 1, name: 'II. Temple of Poseidon',   mult: 1.6,  cost: 12000,     desc: '1.6× ALL Drachma payouts & jackpots this run.' },
+    { id: 2, name: 'III. Oracle of Delphi',    mult: 2.8,  cost: 500000,    desc: '2.8× ALL Drachma payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Minoan Labyrinth',     mult: 5.0,  cost: 22000000,  desc: '5.0× ALL Drachma payouts & jackpots this run.' },
+    { id: 4, name: 'V. Summit of Olympus',     mult: 10.0, cost: 900000000, desc: '10× ALL Drachma payouts & jackpots this run.' },
   ];
 
   const GREECE_LADDER = [
@@ -77,23 +77,23 @@
   ];
 
   const GREECE_UPGRADES = [
-    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Drachma Stake Pillar',       max: 35, baseCost: 55,    growth: 2.40, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
-    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Marble Paytable Carvings',   max: 30, baseCost: 90,    growth: 2.55, effectText: (l) => `Cascade ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
-    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Hephaestus Automaton',       max: 5,  baseCost: 120,   growth: 3.30, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
-    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Zeus Cascade Conduit',       max: 8,  baseCost: 150,   growth: 2.85, effectText: (l) => `Cascade step +${(1 + l * 0.35).toFixed(2)}× → +${(1 + (l + 1) * 0.35).toFixed(2)}× per tumble` },
-    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Hermes Winged Motor',        max: 4,  baseCost: 190,   growth: 3.45, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
-    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Thunderbolt Wild Charge',    max: 4,  baseCost: 420,   growth: 7.20, effectText: (l) => `Wild Multiplier ${WILD_STEPS[l]}× → ${WILD_STEPS[Math.min(4, l + 1)]}×` },
-    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Aegis Forge (+Craft Wild)',  max: 6,  baseCost: 580,   growth: 4.30, effectText: (l) => `+${l} → +${l + 1} crafted Lightning Wilds (Craft tab)` },
-    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Purge Omegas (Ω → Zeus)',    max: 8,  baseCost: 780,   growth: 3.90, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Omegas upgraded on strips` },
-    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Aegean Reef (+Craft Pearl)', max: 6,  baseCost: 2200,  growth: 4.80, effectText: (l) => `+${l} → +${l + 1} crafted Poseidon Pearls (Craft tab)` },
-    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Trident Collector Mastery',  max: 6,  baseCost: 3400,  growth: 4.60, effectText: (l) => `${(14 + l * 3)}% Trident chance · ${(1 + l * 0.45).toFixed(2)}× Pearl value` },
-    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Olympian Laurel Crown',      max: 10, baseCost: 2600,  growth: 3.80, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Pearls & Jackpots` },
-    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',        max: 1,  baseCost: 4200,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for Greece' },
-    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',          max: 1,  baseCost: 12000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for Greece' },
-    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Oracle Shrine (+Craft Bonus)',max: 6, baseCost: 6500,  growth: 4.90, effectText: (l) => `+${l} → +${l + 1} crafted Olympus/Oracle/Labyrinth Scatters` },
-    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Divine Vision Resonance',    max: 8,  baseCost: 5800,  growth: 4.20, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
-    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Mount Olympus Empowerment',  max: 6,  baseCost: 9500,  growth: 4.60, effectText: (l) => `FS/Wheel/Maze pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
-    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',       max: 1,  baseCost: 65000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Drachma Stake Pillar',       max: 45, baseCost: 140,    growth: 2.40, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Marble Paytable Carvings',   max: 40, baseCost: 225,    growth: 2.55, effectText: (l) => `Cascade ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Hephaestus Automaton',       max: 5,  baseCost: 300,    growth: 3.30, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
+    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Zeus Cascade Conduit',       max: 8,  baseCost: 375,    growth: 2.85, effectText: (l) => `Cascade step +${(1 + l * 0.35).toFixed(2)}× → +${(1 + (l + 1) * 0.35).toFixed(2)}× per tumble` },
+    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Hermes Winged Motor',        max: 4,  baseCost: 475,    growth: 3.45, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
+    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Thunderbolt Wild Charge',    max: 4,  baseCost: 1050,   growth: 7.20, effectText: (l) => `Wild Multiplier ${WILD_STEPS[l]}× → ${WILD_STEPS[Math.min(4, l + 1)]}×` },
+    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Aegis Forge (+Craft Wild)',  max: 6,  baseCost: 1450,   growth: 4.30, effectText: (l) => `+${l} → +${l + 1} crafted Lightning Wilds (Craft tab)` },
+    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Purge Omegas (Ω → Zeus)',    max: 8,  baseCost: 1950,   growth: 3.90, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Omegas upgraded on strips` },
+    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Aegean Reef (+Craft Pearl)', max: 6,  baseCost: 5500,   growth: 4.80, effectText: (l) => `+${l} → +${l + 1} crafted Poseidon Pearls (Craft tab)` },
+    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Trident Collector Mastery',  max: 6,  baseCost: 8500,   growth: 4.60, effectText: (l) => `${(14 + l * 3)}% Trident chance · ${(1 + l * 0.45).toFixed(2)}× Pearl value` },
+    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Olympian Laurel Crown',      max: 10, baseCost: 6500,   growth: 3.80, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Pearls & Jackpots` },
+    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',        max: 1,  baseCost: 10500,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for Greece' },
+    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',          max: 1,  baseCost: 30000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for Greece' },
+    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Oracle Shrine (+Craft Bonus)',max: 6, baseCost: 16250,  growth: 4.90, effectText: (l) => `+${l} → +${l + 1} crafted Olympus/Oracle/Labyrinth Scatters` },
+    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Divine Vision Resonance',    max: 8,  baseCost: 14500,  growth: 4.20, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
+    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Mount Olympus Empowerment',  max: 6,  baseCost: 23750,  growth: 4.60, effectText: (l) => `FS/Wheel/Maze pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
+    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',       max: 1,  baseCost: 160000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
   ];
 
   const GREECE_BOUNTIES = [
@@ -194,38 +194,38 @@
 
   const ROME_SANCTUMS = [
     { id: 0, name: 'I. Roman Forum',         mult: 1.0,  cost: 0,         desc: 'Heart of the Eternal Republic.' },
-    { id: 1, name: 'II. Circus Maximus',     mult: 1.6,  cost: 6400,      desc: '1.6× ALL Denarii payouts & jackpots this run.' },
-    { id: 2, name: 'III. Pantheon of Mars',  mult: 2.8,  cost: 240000,    desc: '2.8× ALL Denarii payouts & jackpots this run.' },
-    { id: 3, name: 'IV. Senate Basilica',    mult: 5.0,  cost: 9800000,   desc: '5.0× ALL Denarii payouts & jackpots this run.' },
-    { id: 4, name: 'V. Grand Colosseum',     mult: 10.0, cost: 360000000, desc: '10× ALL Denarii payouts & jackpots this run.' },
+    { id: 1, name: 'II. Circus Maximus',     mult: 1.6,  cost: 32000,      desc: '1.6× ALL Denarii payouts & jackpots this run.' },
+    { id: 2, name: 'III. Pantheon of Mars',  mult: 2.8,  cost: 1400000,    desc: '2.8× ALL Denarii payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Senate Basilica',    mult: 5.0,  cost: 65000000,   desc: '5.0× ALL Denarii payouts & jackpots this run.' },
+    { id: 4, name: 'V. Grand Colosseum',     mult: 10.0, cost: 3000000000, desc: '10× ALL Denarii payouts & jackpots this run.' },
   ];
 
   const ROME_LADDER = [
     { tier: 1, roman: 'I',   title: 'Caesar’s Triumph Hold & Extreme',       short: 'Gold Denarii, Centurion/Senator/Caesar Upgrades & Extreme Vol', desc: 'Unveils Caesar’s Triumph Hold & Upgrade! Centurions collect all coins, Senators double adjacent coins, and Caesar multiplies the whole board!' },
     { tier: 2, roman: 'II',  title: 'Colosseum Battle Free Spins',           short: 'Arena Shields, Sticky Gladiator Duel Wilds (+1× to +5× per duel!)', desc: 'Unveils Colosseum Battle Free Spins! Gladiator Wilds stay STICKY and duel every spin to gain permanent +1× to +5× multipliers!' },
     { tier: 3, roman: 'III', title: 'Circus Maximus Chariot Race',           short: 'Circus Chariots & Live Animated 4-Chariot Jackpot Race', desc: 'Unveils the Circus Maximus Chariot Race! Four chariots race 6 laps for guaranteed MINI / MINOR / MAJOR / CAESAR GRAND Jackpots!' },
-    { tier: 4, roman: 'IV',  title: 'Imperial Apex & The Colosseum Wonder',  short: 'Imperial Seals, Double Arena Fury & The Colosseum Wonder!', desc: 'Completes the Roman Empire! Unlocks Imperial Seals, massive Dual-Arena multipliers, and lets you construct THE COLOSSEUM WONDER!' },
+    { tier: 4, roman: 'IV',  title: 'Imperial Apex & The Colosseum Wonder',  short: '2× Pre-Locked Sticky Gladiators & The Colosseum Wonder!', desc: 'Completes the Roman Empire! Colosseum Battles start with 2 guaranteed Sticky 3× Gladiator Wilds, plus THE COLOSSEUM WONDER!' },
     { tier: 5, roman: 'V',   title: 'Pax Imperia: Emperor Mastery',          short: 'Emperor 2× Duel Wilds, CAESAR SUPER Jackpot & Endless Trials', desc: 'Rule the Eternal Empire with double-power Emperor Duel Wilds and the CAESAR SUPER Jackpot!' },
   ];
 
   const ROME_UPGRADES = [
-    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Imperial Denarii Mint',      max: 35, baseCost: 55,    growth: 2.40, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
-    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Senate Paytable Decree',     max: 30, baseCost: 90,    growth: 2.55, effectText: (l) => `Arena ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
-    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Praetorian Auto-Spinner',    max: 5,  baseCost: 120,   growth: 3.30, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
-    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Gladiator Duel Fury',        max: 8,  baseCost: 150,   growth: 2.85, effectText: (l) => `Duel Wilds +${l} min power & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
-    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Chariot Axle Motor',         max: 4,  baseCost: 190,   growth: 3.45, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
-    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Gladius Blade Tempering',    max: 4,  baseCost: 420,   growth: 7.20, effectText: (l) => `Base Duel Mult +${l}× → +${l + 1}× on every Gladiator Wild` },
-    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Ludus Barracks (+Craft Wild)',max: 6, baseCost: 580,   growth: 4.30, effectText: (l) => `+${l} → +${l + 1} crafted Gladiator Duel Wilds (Craft tab)` },
-    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Purge Bronze Coins (→ Caesar)',max: 8,baseCost: 780,   growth: 3.90, effectText: (l) => `${l * 3} → ${(l + 1) * 3} Bronze coins upgraded on strips` },
-    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Caesar Treasury (+Craft Coin)',max: 6,baseCost: 2200,  growth: 4.80, effectText: (l) => `+${l} → +${l + 1} crafted Gold Denarii (Craft tab)` },
-    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Legion Triumph Mastery',     max: 6,  baseCost: 3400,  growth: 4.60, effectText: (l) => `${(18 + l * 3)}% Centurion/Senator/Caesar · ${(1 + l * 0.45).toFixed(2)}× Coin value` },
-    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Caesar’s Imperial Crown',    max: 10, baseCost: 2600,  growth: 3.80, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Coins & Jackpots` },
-    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',        max: 1,  baseCost: 4200,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for Rome' },
-    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',          max: 1,  baseCost: 12000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for Rome' },
-    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Arena Gate (+Craft Scatter)',max: 6,  baseCost: 6500,  growth: 4.90, effectText: (l) => `+${l} → +${l + 1} crafted Arena/Chariot Scatters` },
-    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Colosseum Crowd Roar',       max: 8,  baseCost: 5800,  growth: 4.20, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
-    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Imperium Arena Mastery',     max: 6,  baseCost: 9500,  growth: 4.60, effectText: (l) => `Battle/Race pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base Battle FS` },
-    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',       max: 1,  baseCost: 65000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Imperial Denarii Mint',      max: 45, baseCost: 330,    growth: 2.40, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Senate Paytable Decree',     max: 40, baseCost: 540,    growth: 2.55, effectText: (l) => `Arena ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Praetorian Auto-Spinner',    max: 5,  baseCost: 720,    growth: 3.30, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
+    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Gladiator Duel Fury',        max: 8,  baseCost: 900,    growth: 2.85, effectText: (l) => `Duel Wilds +${l} min power & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
+    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Chariot Axle Motor',         max: 4,  baseCost: 1140,   growth: 3.45, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
+    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Gladius Blade Tempering',    max: 4,  baseCost: 2520,   growth: 7.20, effectText: (l) => `Base Duel Mult +${l}× → +${l + 1}× on every Gladiator Wild` },
+    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Ludus Barracks (+Craft Wild)',max: 6, baseCost: 3480,   growth: 4.30, effectText: (l) => `+${l} → +${l + 1} crafted Gladiator Duel Wilds (Craft tab)` },
+    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Purge Bronze Coins (→ Caesar)',max: 8,baseCost: 4680,   growth: 3.90, effectText: (l) => `${l * 3} → ${(l + 1) * 3} Bronze coins upgraded on strips` },
+    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Caesar Treasury (+Craft Coin)',max: 6,baseCost: 13200,  growth: 4.80, effectText: (l) => `+${l} → +${l + 1} crafted Gold Denarii (Craft tab)` },
+    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Legion Triumph Mastery',     max: 6,  baseCost: 20400,  growth: 4.60, effectText: (l) => `${(18 + l * 3)}% Centurion/Senator/Caesar · ${(1 + l * 0.45).toFixed(2)}× Coin value` },
+    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Caesar’s Imperial Crown',    max: 10, baseCost: 15600,  growth: 3.80, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Coins & Jackpots` },
+    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',        max: 1,  baseCost: 25200,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for Rome' },
+    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',          max: 1,  baseCost: 72000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for Rome' },
+    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Arena Gate (+Craft Scatter)',max: 6,  baseCost: 39000,  growth: 4.90, effectText: (l) => `+${l} → +${l + 1} crafted Arena/Chariot Scatters` },
+    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Colosseum Crowd Roar',       max: 8,  baseCost: 34800,  growth: 4.20, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
+    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Imperium Arena Mastery',     max: 6,  baseCost: 57000,  growth: 4.60, effectText: (l) => `Battle/Race pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base Battle FS` },
+    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',       max: 1,  baseCost: 390000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
   ];
 
   const ROME_BOUNTIES = [
@@ -330,38 +330,38 @@
 
   const NORSE_SANCTUMS = [
     { id: 0, name: 'I. Midgard Longhouse',    mult: 1.0,  cost: 0,         desc: 'Frostbound hearth beneath the aurora.' },
-    { id: 1, name: 'II. Bifrost Rainbow Bridge', mult: 1.6, cost: 7800,   desc: '1.6× ALL Hacksilver payouts & jackpots this run.' },
-    { id: 2, name: 'III. Forge of Nidavellir',mult: 2.8,  cost: 295000,    desc: '2.8× ALL Hacksilver payouts & jackpots this run.' },
-    { id: 3, name: 'IV. Mead Hall of Valhalla',mult: 5.0, cost: 12000000,  desc: '5.0× ALL Hacksilver payouts & jackpots this run.' },
-    { id: 4, name: 'V. Crown of Asgard',      mult: 10.0, cost: 440000000, desc: '10× ALL Hacksilver payouts & jackpots this run.' },
+    { id: 1, name: 'II. Bifrost Rainbow Bridge', mult: 1.6, cost: 85000,       desc: '1.6× ALL Hacksilver payouts & jackpots this run.' },
+    { id: 2, name: 'III. Forge of Nidavellir',mult: 2.8,  cost: 4200000,     desc: '2.8× ALL Hacksilver payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Mead Hall of Valhalla',mult: 5.0, cost: 220000000,   desc: '5.0× ALL Hacksilver payouts & jackpots this run.' },
+    { id: 4, name: 'V. Crown of Asgard',      mult: 10.0, cost: 12000000000, desc: '10× ALL Hacksilver payouts & jackpots this run.' },
   ];
 
   const NORSE_LADDER = [
     { tier: 1, roman: 'I',   title: 'Valhalla Hoard Hold & Extreme',       short: 'Bifrost Orbs, Modifier Orbs (Collect / 2× / +1 Life) & Extreme Vol', desc: 'Unveils Valhalla Hoard on the 6×5 board! Land Collector, Doubler & +1 Life Modifier Orbs alongside Hacksilver Orbs & Jackpots!' },
     { tier: 2, roman: 'II',  title: 'Ragnarok Persistent Rune Free Spins', short: 'Ragnarok Horns & Permanent 2×–32× Rune Multiplier Spots all bonus!', desc: 'Unveils Ragnarok Free Spins! Glowing Rune Multiplier Spots NEVER reset between spins — stack entire boards of 16×–32× Runes!' },
     { tier: 3, roman: 'III', title: 'Yggdrasil Nine-Realms Wheel',         short: 'Yggdrasil Seeds & Animated Nine-Realms Jackpot Wheel', desc: 'Unveils the Yggdrasil Nine-Realms Wheel! Spin through Midgard, Jotunheim & Asgard for Jackpots or Super Ragnarok Free Spins!' },
-    { tier: 4, roman: 'IV',  title: 'Asgardian Apex & Yggdrasil Wonder',   short: 'Max 64× Rune Spots & Construct Yggdrasil, The World Tree!', desc: 'Ascend to Asgard! Unlock 64× Elder Rune Spots and construct YGGDRASIL, THE WORLD TREE for +120% All-Era payouts!' },
+    { tier: 4, roman: 'IV',  title: 'Asgardian Apex & Yggdrasil Wonder',   short: '4× Pre-Charged Runes, 1.45× Ragnarok FS, 64× Cap & Yggdrasil Wonder!', desc: 'Ascend to Asgard! Ragnarok FS starts with 4 center 4× Rune Spots, 1.45× payouts, 64× cap, plus YGGDRASIL, THE WORLD TREE!' },
     { tier: 5, roman: 'V',   title: 'Allfather Mastery: Asgardian Wilds',  short: 'Asgardian 2× Wilds, VALHALLA SUPER Jackpot & Endless Trials', desc: 'Command the Nine Realms with double-strength Asgardian Wilds and the VALHALLA SUPER Jackpot!' },
   ];
 
   const NORSE_UPGRADES = [
-    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Hacksilver Hoard Stake',     max: 35, baseCost: 55,    growth: 2.40, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
-    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Elder Futhark Carvings',     max: 30, baseCost: 90,    growth: 2.55, effectText: (l) => `Cluster pays ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
-    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Dwarven Automaton Loom',     max: 5,  baseCost: 120,   growth: 3.30, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
-    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Runic Spot Resonance',       max: 8,  baseCost: 150,   growth: 2.85, effectText: (l) => `Rune Spot boost ${(1 + l * 0.22).toFixed(2)}× → ${(1 + (l + 1) * 0.22).toFixed(2)}×` },
-    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Sleipnir 8-Legged Motor',    max: 4,  baseCost: 190,   growth: 3.45, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
-    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Bifrost Prism Wilds',        max: 4,  baseCost: 420,   growth: 7.20, effectText: (l) => `Wild Cluster Mult ${WILD_STEPS[l]}× → ${WILD_STEPS[Math.min(4, l + 1)]}×` },
-    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Nidavellir Anvil (+Wild)',   max: 6,  baseCost: 580,   growth: 4.30, effectText: (l) => `+${l} → +${l + 1} crafted Bifrost Wilds (Craft tab)` },
-    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Purge Runes (→ Odin/Thor)',  max: 8,  baseCost: 780,   growth: 3.90, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Elder Runes upgraded on strips` },
-    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Bifrost Shard (+Craft Orb)', max: 6,  baseCost: 2200,  growth: 4.80, effectText: (l) => `+${l} → +${l + 1} crafted Bifrost Orbs (Craft tab)` },
-    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Valhalla Hoard Mastery',     max: 6,  baseCost: 3400,  growth: 4.60, effectText: (l) => `+${l * 2}% Mod Orb odds · ${(1 + l * 0.45).toFixed(2)}× Orb value` },
-    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Allfather’s Golden Torc',    max: 10, baseCost: 2600,  growth: 3.80, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Orbs & Jackpots` },
-    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',        max: 1,  baseCost: 4200,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for Norse' },
-    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',          max: 1,  baseCost: 12000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for Norse' },
-    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Gjallarhorn (+Craft Bonus)', max: 6,  baseCost: 6500,  growth: 4.90, effectText: (l) => `+${l} → +${l + 1} crafted Ragnarok/Yggdrasil Scatters` },
-    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Aurora Borealis Resonance',  max: 8,  baseCost: 5800,  growth: 4.20, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
-    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Ragnarok Fury Mastery',      max: 6,  baseCost: 9500,  growth: 4.60, effectText: (l) => `Ragnarok/Wheel pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
-    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',       max: 1,  baseCost: 65000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Hacksilver Hoard Stake',     max: 45, baseCost: 780,    growth: 2.40, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Elder Futhark Carvings',     max: 40, baseCost: 1250,   growth: 2.55, effectText: (l) => `Cluster pays ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Dwarven Automaton Loom',     max: 5,  baseCost: 1680,   growth: 3.30, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
+    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Runic Spot Resonance',       max: 8,  baseCost: 2100,   growth: 2.85, effectText: (l) => `Rune Spot boost ${(1 + l * 0.22).toFixed(2)}× → ${(1 + (l + 1) * 0.22).toFixed(2)}×` },
+    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Sleipnir 8-Legged Motor',    max: 4,  baseCost: 2660,   growth: 3.45, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
+    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Bifrost Prism Wilds',        max: 4,  baseCost: 5880,   growth: 7.20, effectText: (l) => `Wild Cluster Mult ${WILD_STEPS[l]}× → ${WILD_STEPS[Math.min(4, l + 1)]}×` },
+    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Nidavellir Anvil (+Wild)',   max: 6,  baseCost: 8120,   growth: 4.30, effectText: (l) => `+${l} → +${l + 1} crafted Bifrost Wilds (Craft tab)` },
+    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Purge Runes (→ Odin/Thor)',  max: 8,  baseCost: 10900,  growth: 3.90, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Elder Runes upgraded on strips` },
+    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Bifrost Shard (+Craft Orb)', max: 6,  baseCost: 30800,  growth: 4.80, effectText: (l) => `+${l} → +${l + 1} crafted Bifrost Orbs (Craft tab)` },
+    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Valhalla Hoard Mastery',     max: 6,  baseCost: 47600,  growth: 4.60, effectText: (l) => `+${l * 2}% Mod Orb odds · ${(1 + l * 0.45).toFixed(2)}× Orb value` },
+    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Allfather’s Golden Torc',    max: 10, baseCost: 36400,  growth: 3.80, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Orbs & Jackpots` },
+    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',        max: 1,  baseCost: 58800,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for Norse' },
+    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',          max: 1,  baseCost: 168000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for Norse' },
+    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Gjallarhorn (+Craft Bonus)', max: 6,  baseCost: 91000,  growth: 4.90, effectText: (l) => `+${l} → +${l + 1} crafted Ragnarok/Yggdrasil Scatters` },
+    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Aurora Borealis Resonance',  max: 8,  baseCost: 81200,  growth: 4.20, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
+    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Ragnarok Fury Mastery',      max: 6,  baseCost: 133000, growth: 4.60, effectText: (l) => `Ragnarok/Wheel pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
+    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',       max: 1,  baseCost: 910000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
   ];
 
   const NORSE_BOUNTIES = [
@@ -480,8 +480,8 @@
   ];
 
   const CAMELOT_UPGRADES = [
-    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Royal Sovereign Mint',       max: 35, baseCost: 1400,    growth: 2.48, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
-    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Royal Heraldry Decree',      max: 30, baseCost: 2200,    growth: 2.62, effectText: (l) => `Camelot ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Royal Sovereign Mint',       max: 45, baseCost: 1400,    growth: 2.48, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Royal Heraldry Decree',      max: 40, baseCost: 2200,    growth: 2.62, effectText: (l) => `Camelot ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
     { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Squire Auto-Spinner',        max: 5,  baseCost: 2800,    growth: 3.40, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
     { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Chivalry Streak & Shields',  max: 8,  baseCost: 3600,    growth: 2.95, effectText: (l) => `Excalibur base +${Math.floor(l / 2)}× & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
     { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Drawbridge Winch Motor',     max: 4,  baseCost: 4600,    growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
@@ -626,8 +626,8 @@
   ];
 
   const IND_UPGRADES = [
-    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Imperial Bullion Press',      max: 35, baseCost: 6800,     growth: 2.50, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
-    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Bessemer Steel Refining',     max: 30, baseCost: 11000,    growth: 2.64, effectText: (l) => `Pay-Anywhere pays ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Imperial Bullion Press',      max: 45, baseCost: 6800,     growth: 2.50, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Bessemer Steel Refining',     max: 40, baseCost: 11000,    growth: 2.64, effectText: (l) => `Pay-Anywhere pays ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
     { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Clockwork Auto-Engine',       max: 5,  baseCost: 14000,    growth: 3.45, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
     { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Steam Pressure & Gear Gauge', max: 8,  baseCost: 18000,    growth: 2.98, effectText: (l) => `Gear Mult boost +${l * 12}% & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
     { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Watt Flywheel Governor',      max: 4,  baseCost: 23000,    growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
@@ -739,10 +739,10 @@
 
   const WWII_SANCTUMS = [
     { id: 0, name: 'I. Forward Outpost',      mult: 1.0,  cost: 0,               desc: 'Allied field camp on the eve of Operation Victory.' },
-    { id: 1, name: 'II. Bletchley Park',      mult: 1.6,  cost: 12000000,        desc: '1.6× ALL War Bond payouts & jackpots this run.' },
-    { id: 2, name: 'III. RAF Airfield Base',  mult: 2.8,  cost: 1200000000,      desc: '2.8× ALL War Bond payouts & jackpots this run.' },
-    { id: 3, name: 'IV. Atlantic Fleet HQ',   mult: 5.0,  cost: 130000000000,    desc: '5.0× ALL War Bond payouts & jackpots this run.' },
-    { id: 4, name: 'V. Supreme Allied HQ',    mult: 10.0, cost: 16000000000000,  desc: '10× ALL War Bond payouts & jackpots this run.' },
+    { id: 1, name: 'II. Bletchley Park',      mult: 1.6,  cost: 4500000,       desc: '1.6× ALL War Bond payouts & jackpots this run.' },
+    { id: 2, name: 'III. RAF Airfield Base',  mult: 2.8,  cost: 450000000,     desc: '2.8× ALL War Bond payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Atlantic Fleet HQ',   mult: 5.0,  cost: 48000000000,   desc: '5.0× ALL War Bond payouts & jackpots this run.' },
+    { id: 4, name: 'V. Supreme Allied HQ',    mult: 10.0, cost: 6000000000000, desc: '10× ALL War Bond payouts & jackpots this run.' },
   ];
 
   const WWII_LADDER = [
@@ -754,23 +754,23 @@
   ];
 
   const WWII_UPGRADES = [
-    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'War Bonds Treasury Press',    max: 35, baseCost: 85000,     growth: 2.58, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
-    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Combined Arms Doctrine',      max: 30, baseCost: 135000,    growth: 2.72, effectText: (l) => `Tactical 1,024 ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
-    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Automated Command Desk',      max: 5,  baseCost: 165000,    growth: 3.45, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
-    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Radar Lock & Momentum',       max: 8,  baseCost: 220000,    growth: 3.05, effectText: (l) => `Radar Lock power +${Math.floor(l / 2)}× & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
-    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Merlin Aero-Engine Drive',    max: 4,  baseCost: 275000,    growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
-    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Radar Fire-Control Optics',   max: 4,  baseCost: 580000,    growth: 7.50, effectText: (l) => `Radar Lock & Paratrooper Mult +${l}× → +${l + 1}×` },
-    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'C-47 Airlift (+Craft Wild)',  max: 6,  baseCost: 820000,    growth: 4.55, effectText: (l) => `+${l} → +${l + 1} crafted Paratrooper Wilds (Craft tab)` },
-    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Promote Dog Tags (→ Spitfire)',max: 8, baseCost: 1100000,   growth: 4.15, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Dog Tags upgraded on strips` },
-    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'War Bond Drive (+Craft Bond)',max: 6,  baseCost: 3600000,   growth: 5.05, effectText: (l) => `+${l} → +${l + 1} crafted Gold War Bonds (Craft tab)` },
-    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Battleship Broadside Mastery',max: 6,  baseCost: 5200000,   growth: 4.85, effectText: (l) => `${16 + l * 3}% Artillery Salvo rate · ${(1 + l * 0.45).toFixed(2)}× Bond value` },
-    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Allied Reserve Treasury',     max: 10, baseCost: 4000000,   growth: 4.05, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Bonds & Jackpots` },
-    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',         max: 1,  baseCost: 6500000,   growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for WWII' },
-    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',           max: 1,  baseCost: 17500000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for WWII' },
-    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Signal Corps (+Craft Scatter)',max: 6, baseCost: 10500000,  growth: 5.15, effectText: (l) => `+${l} → +${l + 1} crafted Airborne/Convoy/Cipher Scatters` },
-    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Ultra Signal Intercept',      max: 8,  baseCost: 9200000,   growth: 4.45, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
-    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Operation Overlord Mastery',  max: 6,  baseCost: 15500000,  growth: 4.85, effectText: (l) => `Airborne/Convoy/Enigma pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
-    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',        max: 1,  baseCost: 95000000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'War Bonds Treasury Press',    max: 45, baseCost: 32000,     growth: 2.52, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Combined Arms Doctrine',      max: 40, baseCost: 52000,     growth: 2.66, effectText: (l) => `Tactical 1,024 ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Automated Command Desk',      max: 5,  baseCost: 63000,     growth: 3.45, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
+    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Radar Lock & Momentum',       max: 8,  baseCost: 84000,     growth: 3.05, effectText: (l) => `Radar Lock power +${Math.floor(l / 2)}× & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
+    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Merlin Aero-Engine Drive',    max: 4,  baseCost: 105000,    growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
+    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Radar Fire-Control Optics',   max: 4,  baseCost: 220000,    growth: 7.50, effectText: (l) => `Radar Lock & Paratrooper Mult +${l}× → +${l + 1}×` },
+    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'C-47 Airlift (+Craft Wild)',  max: 6,  baseCost: 310000,    growth: 4.55, effectText: (l) => `+${l} → +${l + 1} crafted Paratrooper Wilds (Craft tab)` },
+    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Promote Dog Tags (→ Spitfire)',max: 8, baseCost: 420000,    growth: 4.15, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Dog Tags upgraded on strips` },
+    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'War Bond Drive (+Craft Bond)',max: 6,  baseCost: 1370000,   growth: 5.05, effectText: (l) => `+${l} → +${l + 1} crafted Gold War Bonds (Craft tab)` },
+    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Battleship Broadside Mastery',max: 6,  baseCost: 1980000,   growth: 4.85, effectText: (l) => `${16 + l * 3}% Artillery Salvo rate · ${(1 + l * 0.45).toFixed(2)}× Bond value` },
+    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Allied Reserve Treasury',     max: 10, baseCost: 1520000,   growth: 4.05, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Bonds & Jackpots` },
+    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',         max: 1,  baseCost: 2470000,   growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for WWII' },
+    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',           max: 1,  baseCost: 6650000,   growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for WWII' },
+    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Signal Corps (+Craft Scatter)',max: 6, baseCost: 4000000,   growth: 5.15, effectText: (l) => `+${l} → +${l + 1} crafted Airborne/Convoy/Cipher Scatters` },
+    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Ultra Signal Intercept',      max: 8,  baseCost: 3500000,   growth: 4.45, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
+    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Operation Overlord Mastery',  max: 6,  baseCost: 5900000,   growth: 4.85, effectText: (l) => `Airborne/Convoy/Enigma pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
+    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',        max: 1,  baseCost: 36000000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
   ];
 
   const WWII_BOUNTIES = [
@@ -867,10 +867,10 @@
 
   const APOLLO_SANCTUMS = [
     { id: 0, name: 'I. Pad 39A Launch Complex',  mult: 1.0,  cost: 0,               desc: 'Cape Kennedy launch gantry on countdown to liftoff.' },
-    { id: 1, name: 'II. Houston Mission Control', mult: 1.6,  cost: 45000000,        desc: '1.6× ALL Lunar Credit payouts & jackpots this run.' },
-    { id: 2, name: 'III. Low Earth Orbit Dock',   mult: 2.8,  cost: 4200000000,      desc: '2.8× ALL Lunar Credit payouts & jackpots this run.' },
-    { id: 3, name: 'IV. Translunar Injection',    mult: 5.0,  cost: 460000000000,    desc: '5.0× ALL Lunar Credit payouts & jackpots this run.' },
-    { id: 4, name: 'V. Sea of Tranquility Base',  mult: 10.0, cost: 60000000000000,  desc: '10× ALL Lunar Credit payouts & jackpots this run.' },
+    { id: 1, name: 'II. Houston Mission Control', mult: 1.6,  cost: 22000000,       desc: '1.6× ALL Lunar Credit payouts & jackpots this run.' },
+    { id: 2, name: 'III. Low Earth Orbit Dock',   mult: 2.8,  cost: 2000000000,     desc: '2.8× ALL Lunar Credit payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Translunar Injection',    mult: 5.0,  cost: 220000000000,   desc: '5.0× ALL Lunar Credit payouts & jackpots this run.' },
+    { id: 4, name: 'V. Sea of Tranquility Base',  mult: 10.0, cost: 28000000000000, desc: '10× ALL Lunar Credit payouts & jackpots this run.' },
   ];
 
   const APOLLO_LADDER = [
@@ -882,23 +882,23 @@
   ];
 
   const APOLLO_UPGRADES = [
-    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'NASA Mission Budget',          max: 35, baseCost: 200000,    growth: 2.54, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
-    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Split-Booster Calibration',    max: 30, baseCost: 320000,    growth: 2.68, effectText: (l) => `Split-Booster ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
-    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Apollo Guidance Computer',     max: 5,  baseCost: 400000,    growth: 3.45, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
-    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Orbital Telemetry & Streak',   max: 8,  baseCost: 540000,    growth: 3.00, effectText: (l) => `Laser Wild power +${Math.floor(l / 2)}× & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
-    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'F-1 Cryogenic Turbopump',      max: 4,  baseCost: 680000,    growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
-    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Satellite Laser Optics',       max: 4,  baseCost: 1400000,   growth: 7.50, effectText: (l) => `Orbital Laser Wild Mult +${l}× → +${l + 1}×` },
-    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Orbital Relay (+Craft Wild)',  max: 6,  baseCost: 2000000,   growth: 4.55, effectText: (l) => `+${l} → +${l + 1} crafted Orbital Wilds (Craft tab)` },
-    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Promote Patches (→ Saturn V)', max: 8,  baseCost: 2700000,   growth: 4.15, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Flight Patches upgraded on strips` },
-    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Lunar Cargo (+Craft Pod)',     max: 6,  baseCost: 8500000,   growth: 5.05, effectText: (l) => `+${l} → +${l + 1} crafted Lunar Supply Pods (Craft tab)` },
-    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Thruster & Docking Mastery',   max: 6,  baseCost: 12500000,  growth: 4.85, effectText: (l) => `${16 + l * 3}% Thruster/Docking rate · ${(1 + l * 0.45).toFixed(2)}× Pod value` },
-    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Apollo Gold Foil Reserve',     max: 10, baseCost: 9500000,   growth: 4.05, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Pods & Jackpots` },
-    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',          max: 1,  baseCost: 16000000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for Space Age' },
-    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',            max: 1,  baseCost: 42000000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for Space Age' },
-    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Deep Space Dish (+Craft Scat)',max: 6,  baseCost: 24000000,  growth: 5.15, effectText: (l) => `+${l} → +${l + 1} crafted Orbital/Ascent/Descent Scatters` },
-    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Houston Telemetry Boost',      max: 8,  baseCost: 21000000,  growth: 4.45, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
-    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Apollo Program Mastery',       max: 6,  baseCost: 36000000,  growth: 4.85, effectText: (l) => `Orbital/Ascent/Descent pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
-    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',         max: 1,  baseCost: 220000000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'NASA Mission Budget',          max: 45, baseCost: 120000,    growth: 2.54, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Split-Booster Calibration',    max: 40, baseCost: 190000,    growth: 2.68, effectText: (l) => `Split-Booster ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Apollo Guidance Computer',     max: 5,  baseCost: 240000,    growth: 3.45, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
+    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Orbital Telemetry & Streak',   max: 8,  baseCost: 325000,    growth: 3.00, effectText: (l) => `Laser Wild power +${Math.floor(l / 2)}× & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
+    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'F-1 Cryogenic Turbopump',      max: 4,  baseCost: 410000,    growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
+    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Satellite Laser Optics',       max: 4,  baseCost: 840000,    growth: 7.50, effectText: (l) => `Orbital Laser Wild Mult +${l}× → +${l + 1}×` },
+    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Orbital Relay (+Craft Wild)',  max: 6,  baseCost: 1200000,   growth: 4.55, effectText: (l) => `+${l} → +${l + 1} crafted Orbital Wilds (Craft tab)` },
+    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Promote Patches (→ Saturn V)', max: 8,  baseCost: 1620000,   growth: 4.15, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Flight Patches upgraded on strips` },
+    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Lunar Cargo (+Craft Pod)',     max: 6,  baseCost: 5100000,   growth: 5.05, effectText: (l) => `+${l} → +${l + 1} crafted Lunar Supply Pods (Craft tab)` },
+    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Thruster & Docking Mastery',   max: 6,  baseCost: 7500000,   growth: 4.85, effectText: (l) => `${16 + l * 3}% Thruster/Docking rate · ${(1 + l * 0.45).toFixed(2)}× Pod value` },
+    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Apollo Gold Foil Reserve',     max: 10, baseCost: 5700000,   growth: 4.05, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Pods & Jackpots` },
+    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',          max: 1,  baseCost: 9600000,   growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for Space Age' },
+    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',            max: 1,  baseCost: 25200000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for Space Age' },
+    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Deep Space Dish (+Craft Scat)',max: 6,  baseCost: 14400000,  growth: 5.15, effectText: (l) => `+${l} → +${l + 1} crafted Orbital/Ascent/Descent Scatters` },
+    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Houston Telemetry Boost',      max: 8,  baseCost: 12600000,  growth: 4.45, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
+    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Apollo Program Mastery',       max: 6,  baseCost: 21600000,  growth: 4.85, effectText: (l) => `Orbital/Ascent/Descent pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
+    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',         max: 1,  baseCost: 132000000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
   ];
 
   const APOLLO_BOUNTIES = [
@@ -945,44 +945,53 @@
      ========================================================================= */
   function getEraPrestigeThreshold(eraId, asc) {
     if (eraId === 'egypt') return M.getPrestigeThreshold(asc);
+    if (eraId === 'greece') {
+      if (asc === 0) return 1500;
+      if (asc === 1) return 400000;
+      if (asc === 2) return 400000000000;
+      if (asc === 3) return 15000000000000;
+      return Math.round(300000000000000 * Math.pow(16, asc - 4));
+    }
+    if (eraId === 'rome') {
+      if (asc === 0) return 7500;
+      if (asc === 1) return 10000000;
+      if (asc === 2) return 1500000000000;
+      if (asc === 3) return 100000000000000;
+      return Math.round(750000000000000 * Math.pow(16, asc - 4));
+    }
+    if (eraId === 'norse') {
+      if (asc === 0) return 30000;
+      if (asc === 1) return 12000000;
+      if (asc === 2) return 3000000000000;
+      if (asc === 3) return 200000000000000;
+      return Math.round(2000000000000000 * Math.pow(16, asc - 4));
+    }
     if (eraId === 'camelot') {
-      // Era V smooth escalating curve (eliminates P2 dead-zone while keeping endgame slow-burn)
-      if (asc === 0) return 320000;
-      if (asc === 1) return 260000000;
-      if (asc === 2) return 180000000000;
-      if (asc === 3) return 85000000000000;
-      return Math.round(5500000000000000 * Math.pow(18, asc - 4));
+      if (asc === 0) return 5500;
+      if (asc === 1) return 550000;
+      if (asc === 2) return 40000000000;
+      if (asc === 3) return 15000000000000;
+      return Math.round(300000000000000 * Math.pow(18, asc - 4));
     }
     if (eraId === 'industrial') {
-      // Era VI smooth escalating curve for 5 built Wonders & Pantheon
-      if (asc === 0) return 1800000;
-      if (asc === 1) return 1500000000;
-      if (asc === 2) return 1100000000000;
-      if (asc === 3) return 550000000000000;
-      return Math.round(45000000000000000 * Math.pow(18, asc - 4));
+      if (asc === 0) return 400000;
+      if (asc === 1) return 400000000;
+      if (asc === 2) return 20000000000000;
+      if (asc === 3) return 1200000000000000;
+      return Math.round(15000000000000000 * Math.pow(18, asc - 4));
     }
     if (eraId === 'wwii') {
-      // Era VII smooth escalating slow-burn curve for 6 built Wonders & deep Pantheon
-      if (asc === 0) return 20000000;
-      if (asc === 1) return 18000000000;
-      if (asc === 2) return 12000000000000;
-      if (asc === 3) return 6200000000000000;
-      return Math.round(600000000000000000 * Math.pow(20, asc - 4));
+      if (asc === 0) return 300000;
+      if (asc === 1) return 120000000;
+      if (asc === 2) return 40000000000000;
+      if (asc === 3) return 3000000000000000;
+      return Math.round(55000000000000000 * Math.pow(20, asc - 4));
     }
-    if (eraId === 'apollo') {
-      // Era VIII smooth escalating curve for 7 built Wonders & full Pantheon
-      if (asc === 0) return 68000000;
-      if (asc === 1) return 62000000000;
-      if (asc === 2) return 48000000000000;
-      if (asc === 3) return 26000000000000000;
-      return Math.round(2800000000000000000 * Math.pow(20, asc - 4));
-    }
-    const scale = eraId === 'norse' ? 1.55 : eraId === 'rome' ? 1.35 : 1.15;
-    if (asc === 0) return Math.round(9000 * scale);
-    if (asc === 1) return Math.round(11500000 * scale);
-    if (asc === 2) return Math.round(38000000000 * scale);
-    if (asc === 3) return Math.round(2600000000000 * scale);
-    return Math.round(130000000000000 * scale * Math.pow(16, asc - 4));
+    if (asc === 0) return 4000000;
+    if (asc === 1) return 30000000000;
+    if (asc === 2) return 2000000000000000;
+    if (asc === 3) return 55000000000000000;
+    return Math.round(1200000000000000000 * Math.pow(20, asc - 4));
   }
 
   function getEraPrestigeMilestone(eraId, asc, runFeats) {
@@ -991,24 +1000,24 @@
     if (eraId === 'greece') {
       if (asc === 0) return { label: 'Hit a 3+ Cascade Chain 3× this run', cur: f.cascades3 || 0, req: 3 };
       if (asc === 1) return { label: 'Complete 3 Poseidon Collectors this run', cur: f.vaults || 0, req: 3 };
-      if (asc === 2) return { label: 'Trigger 2 Olympus Free Spins this run', cur: f.freeSpins || 0, req: 2 };
-      if (asc === 3) return { label: 'Spin 2 Oracle Wheels of Fate this run', cur: f.wheels || 0, req: 2 };
-      if (asc === 4) return { label: 'Complete 1 Labyrinth of Crete this run', cur: f.labyrinths || 0, req: 1 };
+      if (asc === 2) return { label: 'Trigger 3 Olympus Free Spins this run', cur: f.freeSpins || 0, req: 3 };
+      if (asc === 3) return { label: 'Spin 3 Oracle Wheels of Fate this run', cur: f.wheels || 0, req: 3 };
+      if (asc === 4) return { label: 'Complete 2 Labyrinths of Crete this run', cur: f.labyrinths || 0, req: 2 };
       const reqV = 2 + Math.min(6, asc - 4);
       return { label: `Olympian Mastery: Complete ${reqV} Poseidon Collectors`, cur: f.vaults || 0, req: reqV };
     }
     if (eraId === 'rome') {
       if (asc === 0) return { label: 'Win 3 Gladiator Duels (5×+ Wild) this run', cur: f.duels5x || 0, req: 3 };
       if (asc === 1) return { label: 'Complete 3 Caesar’s Triumphs this run', cur: f.vaults || 0, req: 3 };
-      if (asc === 2) return { label: 'Trigger 2 Colosseum Battles this run', cur: f.freeSpins || 0, req: 2 };
-      if (asc === 3) return { label: 'Complete 2 Chariot Races this run', cur: f.races || 0, req: 2 };
-      if (asc === 4) return { label: 'Trigger 3 Colosseum Battles this run', cur: f.freeSpins || 0, req: 3 };
+      if (asc === 2) return { label: 'Trigger 3 Colosseum Battles this run', cur: f.freeSpins || 0, req: 3 };
+      if (asc === 3) return { label: 'Complete 3 Chariot Races this run', cur: f.races || 0, req: 3 };
+      if (asc === 4) return { label: 'Trigger 4 Colosseum Battles this run', cur: f.freeSpins || 0, req: 4 };
       const reqV = 2 + Math.min(6, asc - 4);
       return { label: `Imperial Mastery: Complete ${reqV} Caesar’s Triumphs`, cur: f.vaults || 0, req: reqV };
     }
     if (eraId === 'camelot') {
-      if (asc === 0) return { label: 'Reveal 5 Knight Mystery Shield wins this run', cur: f.mysteryHits || 0, req: 5 };
-      if (asc === 1) return { label: 'Complete 4 Dragon’s Hoards this run', cur: f.vaults || 0, req: 4 };
+      if (asc === 0) return { label: 'Reveal 4 Knight Mystery Shield wins this run', cur: f.mysteryHits || 0, req: 4 };
+      if (asc === 1) return { label: 'Complete 3 Dragon’s Hoards this run', cur: f.vaults || 0, req: 3 };
       if (asc === 2) return { label: 'Trigger 3 Siege of Camelot FS this run', cur: f.freeSpins || 0, req: 3 };
       if (asc === 3) return { label: 'Complete 3 Royal Jousting Tournaments', cur: f.jousts || 0, req: 3 };
       if (asc === 4) return { label: 'Defeat 2 Dragon’s Lair Boss Chests this run', cur: f.lairs || 0, req: 2 };
@@ -1017,7 +1026,7 @@
     }
     if (eraId === 'industrial') {
       if (asc === 0) return { label: 'Land 4 winning Brass Gear Multiplier tumbles', cur: f.gearWins || 0, req: 4 };
-      if (asc === 1) return { label: 'Complete 4 Iron Foundry Hold & Spins this run', cur: f.vaults || 0, req: 4 };
+      if (asc === 1) return { label: 'Complete 3 Iron Foundry Hold & Spins this run', cur: f.vaults || 0, req: 3 };
       if (asc === 2) return { label: 'Trigger 3 Grand Steamworks Free Spins this run', cur: f.freeSpins || 0, req: 3 };
       if (asc === 3) return { label: 'Complete 3 Transcontinental Rail Races', cur: f.railRaces || 0, req: 3 };
       if (asc === 4) return { label: 'Crack 2 Tycoon Vault Heists this run', cur: f.vaultHeists || 0, req: 2 };
@@ -1025,8 +1034,8 @@
       return { label: `Ironworks Mastery: Complete ${reqV} Iron Foundries`, cur: f.vaults || 0, req: reqV };
     }
     if (eraId === 'wwii') {
-      if (asc === 0) return { label: 'Score 5 Radar Lock-On multiplied wins this run', cur: f.radarHits || 0, req: 5 };
-      if (asc === 1) return { label: 'Complete 4 Battleship Strike Hold & Spins', cur: f.vaults || 0, req: 4 };
+      if (asc === 0) return { label: 'Score 4 Radar Lock-On multiplied wins this run', cur: f.radarHits || 0, req: 4 };
+      if (asc === 1) return { label: 'Complete 3 Battleship Strike Hold & Spins', cur: f.vaults || 0, req: 3 };
       if (asc === 2) return { label: 'Trigger 3 Airborne Assault Free Spins this run', cur: f.freeSpins || 0, req: 3 };
       if (asc === 3) return { label: 'Complete 3 Atlantic Convoy Escorts this run', cur: f.convoys || 0, req: 3 };
       if (asc === 4) return { label: 'Decrypt 2 Enigma Codebreakers this run', cur: f.enigmas || 0, req: 2 };
@@ -1034,8 +1043,8 @@
       return { label: `Supreme Mastery: Complete ${reqV} Battleship Strikes`, cur: f.vaults || 0, req: reqV };
     }
     if (eraId === 'apollo') {
-      if (asc === 0) return { label: 'Score 5 Split-Booster or Laser Wild wins this run', cur: f.splitHits || 0, req: 5 };
-      if (asc === 1) return { label: 'Complete 4 Lunar Landing Hold & Spins', cur: f.vaults || 0, req: 4 };
+      if (asc === 0) return { label: 'Score 4 Split-Booster or Laser Wild wins this run', cur: f.splitHits || 0, req: 4 };
+      if (asc === 1) return { label: 'Complete 3 Lunar Landing Hold & Spins', cur: f.vaults || 0, req: 3 };
       if (asc === 2) return { label: 'Trigger 3 Apollo Orbital Free Spins this run', cur: f.freeSpins || 0, req: 3 };
       if (asc === 3) return { label: 'Complete 3 3-Stage Rocket Ascents this run', cur: f.ascents || 0, req: 3 };
       if (asc === 4) return { label: 'Land 2 Eagle Lunar Descents this run', cur: f.descents || 0, req: 2 };
@@ -1045,9 +1054,9 @@
     // Norse Valhalla
     if (asc === 0) return { label: 'Hit 3 Large Clusters (8+ symbols) this run', cur: f.clusters8 || 0, req: 3 };
     if (asc === 1) return { label: 'Complete 3 Valhalla Hoards this run', cur: f.vaults || 0, req: 3 };
-    if (asc === 2) return { label: 'Trigger 2 Ragnarok Free Spins this run', cur: f.freeSpins || 0, req: 2 };
-    if (asc === 3) return { label: 'Spin 2 Yggdrasil Nine-Realms Wheels', cur: f.wheels || 0, req: 2 };
-    if (asc === 4) return { label: 'Trigger 3 Ragnarok Free Spins this run', cur: f.freeSpins || 0, req: 3 };
+    if (asc === 2) return { label: 'Trigger 3 Ragnarok Free Spins this run', cur: f.freeSpins || 0, req: 3 };
+    if (asc === 3) return { label: 'Spin 3 Yggdrasil Nine-Realms Wheels', cur: f.wheels || 0, req: 3 };
+    if (asc === 4) return { label: 'Trigger 4 Ragnarok Free Spins this run', cur: f.freeSpins || 0, req: 4 };
     const reqV = 2 + Math.min(6, asc - 4);
     return { label: `Asgardian Mastery: Complete ${reqV} Valhalla Hoards`, cur: f.vaults || 0, req: reqV };
   }
@@ -1055,6 +1064,20 @@
   /* =========================================================================
      ERA HELPERS & VOLATILITY STRIP BUILDERS (GREECE & ROME)
      ========================================================================= */
+  const ERA_PARITY_SCALES = {
+    egypt:      { hsScale: 0.42, p3Scale: 4.2,  p4Scale: 8.4,   baseScale: 1.00 },
+    greece:     { hsScale: 0.31, p3Scale: 4.8,  p4Scale: 17.5,  baseScale: 0.55 },
+    rome:       { hsScale: 1.95, p3Scale: 13.0, p4Scale: 8.4,   baseScale: 2.20 },
+    norse:      { hsScale: 0.20, p3Scale: 7.4,  p4Scale: 8.4,   baseScale: 3.40 },
+    camelot:    { hsScale: 0.36, p3Scale: 1.9,  p4Scale: 5.0,   baseScale: 0.55 },
+    industrial: { hsScale: 0.46, p3Scale: 13.5, p4Scale: 50.0,  baseScale: 5.20 },
+    wwii:       { hsScale: 0.82, p3Scale: 20.0, p4Scale: 69.0,  baseScale: 2.20 },
+    apollo:     { hsScale: 1.75, p3Scale: 55.0, p4Scale: 215.0, baseScale: 4.00 },
+  };
+  function getHoldOrbScale(eraId) {
+    return (ERA_PARITY_SCALES[eraId] && ERA_PARITY_SCALES[eraId].hsScale) || 1.0;
+  }
+
   function getEraHelpers(eraId, eraState, meta = null) {
     const asc = eraState.ascensions || 0;
     const upg = eraState.upg || {};
@@ -1074,17 +1097,22 @@
     const payShare = Math.pow(Math.max(1, payMult), 0.82);
     const crownMult = Math.pow(1.35, ast.aCrown || 0);
     const relicBonusMult = (rel.rSunDial ? 1.20 : 1.0) * pb.bonusMult;
-    const extremeBonusMult = volatility === 'extreme' ? 2.2 : 1.0;
+    const extremeBonusMult = 1.0;
+    const parity = ERA_PARITY_SCALES[eraId] || ERA_PARITY_SCALES.egypt;
+
+    const baseTier = asc === 0 ? 1.0 : asc === 1 ? 2.8 : asc === 2 ? 9.5 : asc === 3 ? 22.0 : 42.0 * Math.pow(1.35, Math.max(0, asc - 4));
+    const baseEraMult = volatility === 'extreme' ? 0 : baseTier * (parity.baseScale || 1.0) * (volatility === 'medium' ? 1.45 : 1.05);
 
     const jackpotMult = Math.pow(1.22, upg.jackpotCrown || 0) * crownMult * relicBonusMult * extremeBonusMult * pb.jpSeedMult * payShare;
     const vaultOrbMult = 1 + (upg.vaultMastery || 0) * 0.45;
     const orbCrownMult = jackpotMult * vaultOrbMult;
-    const p3Scale = 4.2;
-    const p4Scale = 8.4;
+    const hsScale = parity.hsScale;
+    const p3Scale = parity.p3Scale;
+    const p4Scale = parity.p4Scale;
 
-    const volPopScale = volatility === 'extreme' ? 2.0 : volatility === 'high' ? 1.25 : 1.0;
+    const volPopScale = volatility === 'extreme' ? 1.02 : volatility === 'high' ? 1.06 : 1.0;
     const basePopPermille = Math.round((20 + (upg.vesselPop || 0) * 7) * volPopScale * pb.popScale);
-    const holdHitPermille = Math.round((40 + (upg.vaultMastery || 0) * 5.0 + pb.holdLockBonusPermille) * (volatility === 'extreme' ? 1.08 : 1.0));
+    const holdHitPermille = Math.round((40 + (upg.vaultMastery || 0) * 5.0 + pb.holdLockBonusPermille) * (volatility === 'extreme' ? 1.03 : 1.0));
     const holdStartLives = ((upg.vaultMastery || 0) >= 4 ? 4 : 3) + pb.extraHoldLives;
     const bonusPayMult = (1 + (upg.vesselPower || 0) * 0.40) * relicBonusMult * extremeBonusMult;
     const baseFsSpins = 8 + (upg.vesselPower || 0) + pb.extraFsSpins;
@@ -1099,7 +1127,7 @@
     const maxRuneSpot = hasP4 ? 64 : 32;
     const duelVolAdd = ((eraId === 'rome' || eraId === 'camelot') && volatility === 'high') ? 2 : 0;
     const duelBonusAdd = (upg.wildMult || 0) + Math.floor((upg.hotStreak || 0) / 2) + Math.round(pb.wildAdd * 2) + duelVolAdd;
-    const gearVolMult = (eraId === 'industrial' && volatility === 'high') ? 1.45 : 1.0;
+    const gearVolMult = (eraId === 'industrial' && volatility === 'high') ? 1.90 : 1.0;
 
     const lowKindBoost = volatility === 'medium' ? (eraId === 'industrial' ? 1.18 : 1.15) : 1.0;
     const fourKindBoost = volatility === 'high' ? 1.45 : (volatility === 'medium' ? 1.15 : 1.0);
@@ -1107,7 +1135,7 @@
 
     return {
       eraId, asc, volatility, hasP1, hasP2, hasP3, hasP4, hasMastery, pb,
-      wildMult, payMult, payShare, jackpotMult, orbCrownMult, vaultOrbMult, bonusPayMult, extremeBonusMult, p3Scale, p4Scale,
+      wildMult, payMult, payShare, baseEraMult, jackpotMult, orbCrownMult, vaultOrbMult, bonusPayMult, extremeBonusMult, hsScale, p3Scale, p4Scale,
       basePopPermille, holdHitPermille, holdStartLives, baseFsSpins, cascadeStep, runeSpotScale, maxRuneSpot, duelBonusAdd, gearVolMult,
       lowKindBoost, fourKindBoost, fiveKindBoost, upg, ast, rel,
     };
@@ -1164,7 +1192,7 @@
     const wildReels = (isGreece || isNorse || isIndustrial) ? [1, 2, 3, 4] : [1, 2, 3];
     const wildTargets = (craft.wilds || []).slice(0, h.upg.addWilds || 0);
     for (let i = 0; i < wildExtra; i++) wildTargets.push(wildReels[i % wildReels.length]);
-    if (h.volatility === 'high') { wildTargets.push(1, 3); }
+    if (h.volatility === 'high') { wildTargets.push(2); }
     wildTargets.forEach((reelIdx, i) => {
       const r = wildReels.includes(reelIdx) ? reelIdx : wildReels[i % wildReels.length];
       const pos = (i * 17 + 9) % base[r].length;
@@ -1187,8 +1215,8 @@
     if (h.hasP1) {
       const orbTargets = (craft.orbs || []).slice(0, h.upg.addOrbs || 0);
       for (let i = 0; i < aBonus; i++) orbTargets.push(i % cols);
-      if (h.volatility === 'high') orbTargets.push(1, 3);
-      else if (h.volatility === 'extreme') { for (let c = 0; c < cols; c++) orbTargets.push(c); }
+      if (h.volatility === 'high') orbTargets.push(2);
+      else if (h.volatility === 'extreme') { orbTargets.push(1, 3); }
       orbTargets.forEach((reelIdx, i) => {
         const r = Math.max(0, Math.min(cols - 1, reelIdx));
         const idx = base[r].indexOf(orbSym);
@@ -1204,8 +1232,7 @@
       if (sc3 && h.hasP4) scPool.push(sc3);
       const relTargets = (craft.relics || []).slice(0, h.upg.addRelics || 0);
       for (let i = 0; i < aBonus; i++) relTargets.push(i % cols);
-      if (h.volatility === 'high') relTargets.push(2);
-      else if (h.volatility === 'extreme') { for (let c = 0; c < cols; c++) relTargets.push(c); }
+      if (h.volatility === 'extreme') { relTargets.push(1, 3); }
       relTargets.forEach((reelIdx, i) => {
         const r = Math.max(0, Math.min(cols - 1, reelIdx));
         const sym = scPool[i % scPool.length];
@@ -1252,6 +1279,7 @@
      GREECE 6×4 CASCADING, ROME 5×4 DUEL & NORSE 6×5 CLUSTER EVALUATORS
      ========================================================================= */
   function drawEraOrbPrize(eraId, masteryActive = false) {
+    if (eraId === 'egypt') return M.drawOrbPrize(masteryActive);
     if (eraId === 'greece') {
       if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 9000, tier: 'SUPER' };
       return GREECE_PEARL_LUT[csprngInt(GREECE_PEARL_LUT.length)];
@@ -1857,7 +1885,8 @@
     const selfKey = `${srcCol},${srcRow}`;
     const allKeys = Object.keys(lockedMap).filter((k) => k !== selfKey);
     const stdKeys = allKeys.filter((k) => !lockedMap[k].specialId && !lockedMap[k].tier);
-    const baseUnit = stake * (h.orbCrownMult || 1);
+    const hsScale = getHoldOrbScale(eraId);
+    const baseUnit = stake * (h.orbCrownMult || 1) * hsScale;
     const beamColor = special.beamColor || '#ffe066';
     const id = special.id;
     let targets = [];
@@ -1873,7 +1902,7 @@
       tier = mysteryTier;
       const superBoost = (h.rel && h.rel.rSuperKey && (tier === 'GRAND' || tier === 'SUPER')) ? 1.5 : 1.0;
       const seed = ((jpTable && jpTable[tier] ? jpTable[tier].seed : 25) * superBoost);
-      val = (seed + (progMults ? (progMults[tier] || 0) : 0)) * (h.jackpotMult || 1) * stake;
+      val = (seed + (progMults ? (progMults[tier] || 0) : 0)) * (h.jackpotMult || 1) * hsScale * stake;
       hudMsg = `${special.name.toUpperCase()} REVEALS ${tier}!`;
       soundKind = 'mystery';
     } else if (special.isLife) {
@@ -2119,9 +2148,11 @@
     const totalCells = cols * rows;
     const locked = {};
     const hitTiers = new Set();
+    const hsScale = getHoldOrbScale(eraId);
+    const superSeedBoost = (h.rel && h.rel.rSuperKey) ? 1.5 : 1.0;
     const valOf = (p) => p.tier
-      ? (jp[p.tier].seed + (progMults ? (progMults[p.tier] || 0) : 0)) * h.jackpotMult * stake
-      : p.mult * h.orbCrownMult * stake;
+      ? (jp[p.tier].seed * (p.tier === 'GRAND' || p.tier === 'SUPER' ? superSeedBoost : 1.0) + (progMults ? (progMults[p.tier] || 0) : 0)) * h.jackpotMult * hsScale * stake
+      : p.mult * h.orbCrownMult * hsScale * stake;
 
     const coords = [];
     for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) coords.push([c, r]);
@@ -2168,7 +2199,7 @@
     const lockedCount = Object.keys(locked).length;
     const hitGrand = lockedCount >= totalCells;
     if (hitGrand) {
-      total = total * 1.5 + (jp.GRAND.seed + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * stake;
+      total = total * 1.5 + (jp.GRAND.seed * superSeedBoost + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * hsScale * stake;
       hitTiers.add('GRAND');
     } else if (lockedCount >= Math.ceil(totalCells * 0.75)) {
       total *= 1.35;
@@ -2190,7 +2221,7 @@
     while (spinsLeft > 0 && guard < 120) {
       spinsLeft--; guard++;
       const stops = stripsFs.map((st) => csprngInt(st.length));
-      const res = resolveGreeceCascades(stripsFs, stops, h, persistMult, stake * h.bonusPayMult, true);
+      const res = resolveGreeceCascades(stripsFs, stops, h, persistMult, stake * h.bonusPayMult * 1.25, true);
       total += res.totalWin;
       persistMult = res.endMult;
       if (res.boltCoords.length >= 3) spinsLeft += 4;
@@ -2251,7 +2282,9 @@
 
   function simColosseumFsFast(stripsFs, h, stake = 1, progMults = null) {
     let spinsLeft = h.baseFsSpins;
-    const sticky = h.volatility === 'extreme' ? { '2,1': { sym: 'W_R', mult: 4 } } : {}; // "c,r" -> { sym, mult }
+    const sticky = h.hasP4
+      ? { '1,1': { sym: 'W_R', mult: h.volatility === 'extreme' ? 4 : 3 }, '3,2': { sym: 'W_R', mult: h.volatility === 'extreme' ? 4 : 3 } }
+      : (h.volatility === 'extreme' ? { '2,1': { sym: 'W_R', mult: 4 } } : {}); // "c,r" -> { sym, mult }
     let total = 0, guard = 0;
     while (spinsLeft > 0 && guard < 120) {
       spinsLeft--; guard++;
@@ -2297,7 +2330,7 @@
     const ringMult = rollBonusRingMult();
     const ps = (h.payShare || 1) * (h.p3Scale || 1);
     const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * 1.45 * ringMult * stake;
-    const lapBonus = laps * 11.0 * h.bonusPayMult * ps * ringMult * stake;
+    const lapBonus = laps * 11.0 * 1.18 * h.bonusPayMult * ps * ringMult * stake;
     return { total: jpWin + lapBonus, winnerTier: tier, laps, ringMult };
   }
 
@@ -2308,14 +2341,17 @@
   function simRagnarokFsFast(stripsFs, h, stake = 1, progMults = null, bonusSpins = 0) {
     let spinsLeft = h.baseFsSpins + bonusSpins;
     let runeSpots = createEmptyRuneSpots();
-    if (h.volatility === 'extreme') {
+    if (h.hasP4) {
+      const initR = h.volatility === 'extreme' ? 6 : 4;
+      runeSpots[2][1] = initR; runeSpots[3][1] = initR; runeSpots[2][3] = initR; runeSpots[3][3] = initR;
+    } else if (h.volatility === 'extreme') {
       runeSpots[2][1] = 2; runeSpots[3][1] = 2; runeSpots[2][3] = 2; runeSpots[3][3] = 2;
     }
     let total = 0, guard = 0;
     while (spinsLeft > 0 && guard < 120) {
       spinsLeft--; guard++;
       const stops = stripsFs.map((st) => csprngInt(st.length));
-      const res = resolveNorseClusters(stripsFs, stops, h, runeSpots, stake * h.bonusPayMult, true, 1);
+      const res = resolveNorseClusters(stripsFs, stops, h, runeSpots, stake * h.bonusPayMult * (h.hasP4 ? 1.45 : 1.0), true, 1);
       total += res.totalWin;
       runeSpots = res.endRuneSpots;
       if (res.fsCoords.length >= 3) spinsLeft += 4;
@@ -2358,7 +2394,7 @@
         const L = st.length, s = csprngInt(L);
         return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
       });
-      const ev = evaluateCamelotGrid(grid, h, h.bonusPayMult * 1.65, stake, { stickyFrames, fsExpandBonus: expandBonus });
+      const ev = evaluateCamelotGrid(grid, h, h.bonusPayMult * 4.2, stake, { stickyFrames, fsExpandBonus: expandBonus });
       for (const pt of ev.mysteryCoords) {
         if (stickyFrames.size < 8) stickyFrames.add(`${pt.col},${pt.row}`);
       }
@@ -2610,7 +2646,7 @@
     const tier = tiers[winner];
     const ringMult = rollBonusRingMult();
     const ps = (h.payShare || 1) * (h.p3Scale || 1);
-    const lapBonus = laps * 9.5 * h.bonusPayMult * ps * ringMult * stake;
+    const lapBonus = laps * 9.5 * 1.18 * h.bonusPayMult * ps * ringMult * stake;
     if ((tier === 'MAJOR' || tier === 'GRAND') && csprngInt(100) < 25) {
       const fs = simSteamworksFsFast(stripsFs, h, stake, progMults, ringMult, 3);
       return { total: lapBonus + fs.total, winnerTier: 'SUPER_FS', laps, ringMult };
@@ -3017,15 +3053,17 @@
   }
 
   function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount = 2400) {
-    const h = getEraHelpers(eraId, eraState, meta);
+    const isEgypt = eraId === 'egypt';
     const isGreece = eraId === 'greece';
     const isNorse = eraId === 'norse';
     const isCamelot = eraId === 'camelot';
     const isIndustrial = eraId === 'industrial';
     const isWwii = eraId === 'wwii';
     const isApollo = eraId === 'apollo';
-    const jp = isGreece ? GREECE_JACKPOTS : isNorse ? NORSE_JACKPOTS : isCamelot ? CAMELOT_JACKPOTS : isIndustrial ? IND_JACKPOTS : isWwii ? WWII_JACKPOTS : isApollo ? APOLLO_JACKPOTS : ROME_JACKPOTS;
-    const progPerSpin = h.hasP1
+    const h = isEgypt ? M.getHelpers(eraState, meta) : getEraHelpers(eraId, eraState, meta);
+    const jp = isEgypt ? M.JACKPOTS : isGreece ? GREECE_JACKPOTS : isNorse ? NORSE_JACKPOTS : isCamelot ? CAMELOT_JACKPOTS : isIndustrial ? IND_JACKPOTS : isWwii ? WWII_JACKPOTS : isApollo ? APOLLO_JACKPOTS : ROME_JACKPOTS;
+    const hasHold = isEgypt ? h.hasSunVault : h.hasP1;
+    const progPerSpin = hasHold
       ? Object.values(jp).filter((j) => !j.masteryOnly || h.hasMastery).reduce((a, j) => a + j.contrib, 0) * h.jackpotMult
       : 0;
 
@@ -3038,8 +3076,38 @@
       r1Hist[stops[0]]++;
       let ret = progPerSpin;
 
-      if (isGreece) {
-        const res = resolveGreeceCascades(stripsBase, stops, h, 1, 1, false);
+      if (isEgypt) {
+        const grid = stripsBase.map((st, c) => {
+          const L = st.length, s = stops[c];
+          return [st[s], st[(s + 1) % L], st[(s + 2) % L]];
+        });
+        const ev = M.evaluateWaysGrid(grid, h.wildMult, h.baseEraMult, 1, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, h.extremeBonusMult);
+        baseWaysSum += ev.totalWin;
+        ret += ev.totalWin;
+        if (h.hasSunVault && ev.orbCount >= 6) {
+          hrHits++;
+          ret += simEraHoldFast('egypt', 5, 3, M.JACKPOTS, ev.orbCount, h, 1, null).total;
+        }
+        if (h.hasSapphire && ev.scatterCount > 0) {
+          if (ev.scatterCount >= 3 || csprngInt(1000) < h.basePopPermille * ev.scatterCount) {
+            fsHits++;
+            let spinsLeft = 8 + (h.hasEmerald ? h.greenSpins : 0) + (h.extremeExtraFs || 0);
+            let fsSum = 0, fsGuard = 0;
+            while (spinsLeft > 0 && fsGuard < 60) {
+              spinsLeft--; fsGuard++;
+              const fg = stripsFs.map((st) => {
+                const L = st.length, s = csprngInt(L);
+                return [st[s], st[(s + 1) % L], st[(s + 2) % L]];
+              });
+              const fev = M.evaluateWaysGrid(fg, h.wildMult, h.blueMult * h.fsWaysBonusMult, 1, h.payMult, 1, 1, 1, 1);
+              fsSum += fev.totalWin;
+              if (h.hasSunVault && fev.orbCount >= 6) fsSum += simEraHoldFast('egypt', 5, 3, M.JACKPOTS, fev.orbCount, h, 1, null).total;
+            }
+            ret += fsSum;
+          }
+        }
+      } else if (isGreece) {
+        const res = resolveGreeceCascades(stripsBase, stops, h, 1, h.baseEraMult, false);
         baseWaysSum += res.totalWin;
         ret += res.totalWin;
         if (h.hasP1 && res.pearlCoords.length >= 6) {
@@ -3065,7 +3133,7 @@
           }
         }
       } else if (isNorse) {
-        const res = resolveNorseClusters(stripsBase, stops, h, null, 1, false, 1);
+        const res = resolveNorseClusters(stripsBase, stops, h, null, 1, false, h.baseEraMult);
         baseWaysSum += res.totalWin;
         ret += res.totalWin;
         if (h.hasP1 && res.orbCoords.length >= 6) {
@@ -3089,7 +3157,7 @@
           const L = st.length, s = stops[c];
           return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
         });
-        const ev = evaluateCamelotGrid(grid, h, 1, 1);
+        const ev = evaluateCamelotGrid(grid, h, h.baseEraMult, 1);
         baseWaysSum += ev.totalWin;
         ret += ev.totalWin;
         if (h.hasP1 && ev.sovereignCoords.length >= 6) {
@@ -3115,7 +3183,7 @@
           }
         }
       } else if (isIndustrial) {
-        const res = resolveIndustrialTumbles(stripsBase, stops, h, 1, 1, false, 1);
+        const res = resolveIndustrialTumbles(stripsBase, stops, h, 1, 1, false, h.baseEraMult);
         baseWaysSum += res.totalWin;
         ret += res.totalWin;
         if (h.hasP1 && res.bullionCoords.length >= 6) {
@@ -3145,7 +3213,7 @@
           const L = st.length, s = stops[c];
           return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
         });
-        const ev = evaluateWwiiGrid(grid, h, 1, 1);
+        const ev = evaluateWwiiGrid(grid, h, h.baseEraMult, 1);
         baseWaysSum += ev.totalWin;
         ret += ev.totalWin;
         if (h.hasP1 && ev.bondCoords.length >= 6) {
@@ -3175,7 +3243,7 @@
           const L = st.length, s = stops[c];
           return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
         });
-        const ev = evaluateApolloGrid(grid, h, 1, 1);
+        const ev = evaluateApolloGrid(grid, h, h.baseEraMult, 1);
         baseWaysSum += ev.totalWin;
         ret += ev.totalWin;
         if (h.hasP1 && ev.podCoords.length >= 6) {
@@ -3205,7 +3273,7 @@
           const L = st.length, s = stops[c];
           return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
         });
-        const ev = evaluateRomeGrid(grid, h, 1, 1, null);
+        const ev = evaluateRomeGrid(grid, h, h.baseEraMult, 1, null);
         baseWaysSum += ev.totalWin;
         ret += ev.totalWin;
         if (h.hasP1 && ev.denariusCoords.length >= 6) {
@@ -3236,7 +3304,10 @@
       const refN = Math.min(400, sampleCount);
       for (let i = 0; i < refN; i++) {
         const st = stripsFs.map((s) => csprngInt(s.length));
-        if (isGreece) refSum += resolveGreeceCascades(stripsFs, st, h, 1, 1, false).totalWin;
+        if (isEgypt) {
+          const g = stripsFs.map((s, c) => [s[st[c]], s[(st[c] + 1) % s.length], s[(st[c] + 2) % s.length]]);
+          refSum += M.evaluateWaysGrid(g, h.wildMult, 1, 1, h.payMult, 1, 1, 1, 1).totalWin;
+        } else if (isGreece) refSum += resolveGreeceCascades(stripsFs, st, h, 1, 1, false).totalWin;
         else if (isNorse) refSum += resolveNorseClusters(stripsFs, st, h, null, 1, false, 1).totalWin;
         else if (isCamelot) {
           const g = stripsFs.map((s, c) => [s[st[c]], s[(st[c] + 1) % s.length], s[(st[c] + 2) % s.length], s[(st[c] + 3) % s.length]]);
@@ -3678,6 +3749,7 @@
     simBattleshipStrikeFast, simAirborneFsFast, simConvoyEscortFast, simEnigmaCipherFast,
     simLunarLandingFast, simApolloOrbitalFsFast, simRocketAscentFast, simEagleDescentFast,
     rollBonusRingMult, runEraSample,
+    simEraHoldFast, getHoldOrbScale,
     ERA_HOLD_SPECIALS, drawEraHoldSpecial, resolveEraHoldSpecial, getEraHoldSpecialSVG,
     getEraSymbolSVG, getWonderSVG,
   };

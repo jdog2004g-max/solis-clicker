@@ -670,18 +670,18 @@
   ];
 
   function getPrestigeThreshold(asc) {
-    if (asc === 0) return 7500;
-    if (asc === 1) return 10000000;
-    if (asc === 2) return 35000000000;
-    if (asc === 3) return 2400000000000;
-    return Math.round(120000000000000 * Math.pow(16, asc - 4));
+    if (asc === 0) return 600;
+    if (asc === 1) return 25000;
+    if (asc === 2) return 45000000;
+    if (asc === 3) return 30000000000;
+    return Math.round(1500000000000 * Math.pow(16, asc - 4));
   }
 
   function getPrestigeMilestone(asc, runFeats) {
     const f = runFeats || {};
     if (asc === 0) return { label: 'Reach a 3-Spin Hot Streak 3× this run', cur: f.hotStreaks3 || 0, req: 3 };
     if (asc === 1) return { label: 'Complete 3 Sun Vaults this run', cur: f.vaults || 0, req: 3 };
-    if (asc === 2) return { label: 'Trigger 2 Sapphire Free Spins this run', cur: f.sapphireFs || 0, req: 2 };
+    if (asc === 2) return { label: 'Trigger 3 Sapphire Free Spins this run', cur: f.sapphireFs || 0, req: 3 };
     if (asc === 3) return { label: 'Trigger 1 Double Sanctum Bonus this run', cur: f.doubleSanctums || 0, req: 1 };
     if (asc === 4) return { label: 'Trigger 1 Triple Sanctum Bonus this run', cur: f.tripleSanctums || 0, req: 1 };
     const reqVaults = 2 + Math.min(6, asc - 4);
@@ -697,12 +697,12 @@
 
   const UPGRADE_DEFS = [
     {
-      id: 'lever', minPrestige: 0, cat: 'BASE', name: 'Sun-Forged Stake Lever', max: 35,
+      id: 'lever', minPrestige: 0, cat: 'BASE', name: 'Sun-Forged Stake Lever', max: 45,
       baseCost: 55, growth: 2.40,
       effectText: (lvl) => `Stake ${Math.pow(1.26, lvl).toFixed(2)}× → ${Math.pow(1.26, lvl + 1).toFixed(2)}× (0-cost spins)`,
     },
     {
-      id: 'relicPolish', minPrestige: 0, cat: 'MATH', name: 'Relic Paytable Polish', max: 30,
+      id: 'relicPolish', minPrestige: 0, cat: 'MATH', name: 'Relic Paytable Polish', max: 40,
       baseCost: 90, growth: 2.55,
       effectText: (lvl) => `Ways pays ${Math.pow(1.15, lvl).toFixed(2)}× → ${Math.pow(1.15, lvl + 1).toFixed(2)}×`,
     },
@@ -937,37 +937,40 @@
     const payShare = Math.pow(Math.max(1, payMult), 0.82);
     const crownMult = Math.pow(1.35, ast.aCrown || 0);
     const relicBonusMult = (rel.rSunDial ? 1.20 : 1.0) * pb.bonusMult;
-    const extremeBonusMult = volatility === 'extreme' ? 2.2 : 1.0;
+    const extremeBonusMult = 1.0;
+
+    const baseTier = asc === 0 ? 1.0 : asc === 1 ? 1.8 : asc === 2 ? 3.4 : asc === 3 ? 6.5 : 12.0 * Math.pow(1.25, Math.max(0, asc - 4));
+    const baseEraMult = volatility === 'extreme' ? 0 : baseTier * (volatility === 'medium' ? 0.34 : 0.26);
 
     const jackpotMult = Math.pow(1.22, upg.jackpotCrown || 0) * crownMult * relicBonusMult * extremeBonusMult * pb.jpSeedMult * payShare;
     const vaultOrbMult = 1 + (upg.vaultMastery || 0) * 0.45;
     const orbCrownMult = jackpotMult * vaultOrbMult;
 
-    // Egypt Volatility tuning: High = +30% Vessel Pop; Extreme = 2.0x Pop + +1 Hold Life & +1 FS!
-    const volPopScale = volatility === 'extreme' ? 2.0 : volatility === 'high' ? 1.30 : 1.0;
+    // Egypt Volatility tuning: Medium/High/Extreme stay close in long-run EV (risk/rhythm choice)
+    const volPopScale = volatility === 'extreme' ? 1.55 : volatility === 'high' ? 1.12 : 1.0;
     const basePopPermille = Math.round(
       (14 + (upg.vesselPop || 0) * 6.5) * volPopScale * (rel.rTrinity ? 1.15 : 1.0) * pb.popScale
     );
-    const fsUpgPermille = Math.min(260, Math.round((75 + (upg.vesselPop || 0) * 12) * (volatility === 'extreme' ? 1.25 : 1.0) * pb.popScale));
-    const holdHitPermille = Math.round((52 + (upg.vaultMastery || 0) * 6.0 + (rel.rSuperKey ? 12 : 0) + pb.holdLockBonusPermille) * (volatility === 'extreme' ? 1.10 : 1.0));
-    const holdStartLives = ((upg.vaultMastery || 0) >= 4 ? 4 : 3) + pb.extraHoldLives + (volatility === 'extreme' ? 1 : 0);
+    const fsUpgPermille = Math.min(260, Math.round((75 + (upg.vesselPop || 0) * 12) * (volatility === 'extreme' ? 1.12 : 1.0) * pb.popScale));
+    const holdHitPermille = Math.round((52 + (upg.vaultMastery || 0) * 6.0 + (rel.rSuperKey ? 12 : 0) + pb.holdLockBonusPermille) * (volatility === 'extreme' ? 1.03 : 1.0));
+    const holdStartLives = ((upg.vaultMastery || 0) >= 4 ? 4 : 3) + pb.extraHoldLives;
     const blueMult = 2.5 + (upg.vesselPower || 0) * 0.75;
-    const fsWaysBonusMult = (1 + (upg.vesselPower || 0) * 0.35) * relicBonusMult * extremeBonusMult;
-    const greenSpins = 4 + (upg.vesselPower || 0) + (volatility === 'extreme' ? 1 : 0);
+    const fsWaysBonusMult = (1 + (upg.vesselPower || 0) * 0.35) * 5.6 * relicBonusMult * extremeBonusMult;
+    const greenSpins = 4 + (upg.vesselPower || 0);
     const redStrikes = 1 + Math.floor(((upg.vesselPower || 0) + 1) / 3);
-    const extremeExtraFs = volatility === 'extreme' ? 1 : 0;
+    const extremeExtraFs = 0;
 
     // Volatility pay-tier shaping:
     // Medium: +15% on 2/3/4-of-a-kind consistency
     // High:   +45% on 4/5-of-a-kind peaks (and blank stones over low J/T in base)
-    // Extreme: base game is bonus symbols only (0 base ways); FS uses full paying symbols * 2.2x!
+    // Extreme: base game is bonus symbols only (0 base ways); FS uses full paying symbols * 1.28x!
     const lowKindBoost = volatility === 'medium' ? 1.15 : 1.0;
     const fourKindBoost = volatility === 'high' ? 1.45 : (volatility === 'medium' ? 1.15 : 1.0);
     const fiveKindBoost = volatility === 'high' ? 1.45 : 1.0;
 
     return {
       asc, volatility, hasSunVault, hasSapphire, hasEmerald, hasRuby, hasMastery, pb,
-      wildMult, payMult, payShare, jackpotMult, orbCrownMult, vaultOrbMult, fsWaysBonusMult, extremeBonusMult,
+      wildMult, payMult, payShare, baseEraMult, jackpotMult, orbCrownMult, vaultOrbMult, fsWaysBonusMult, extremeBonusMult,
       basePopPermille, fsUpgPermille, holdHitPermille, holdStartLives, extremeExtraFs,
       blueMult, greenSpins, redStrikes, lowKindBoost, fourKindBoost, fiveKindBoost,
       rel, ast, upg,
@@ -1010,7 +1013,7 @@
     // 2. Crafted Wilds (+High Volatility +25% bonus Wilds on R2 & R4!)
     const wildTargets = (craft.wilds || []).slice(0, h.upg.addWilds || 0);
     for (let i = 0; i < wildExtra; i++) wildTargets.push(1 + (i % 3));
-    if (h.volatility === 'high') { wildTargets.push(1); wildTargets.push(3); }
+    if (h.volatility === 'high') { wildTargets.push(2); }
     wildTargets.forEach((reelIdx, i) => {
       const r = Math.max(1, Math.min(3, reelIdx));
       const pos = (i * 19 + 11) % base[r].length;
@@ -1037,8 +1040,8 @@
     if (h.hasSunVault) {
       const orbTargets = (craft.orbs || []).slice(0, h.upg.addOrbs || 0);
       for (let i = 0; i < aBonus; i++) orbTargets.push(i % 5);
-      if (h.volatility === 'high') { orbTargets.push(1, 3); }
-      else if (h.volatility === 'extreme') { orbTargets.push(0, 1, 2, 3, 4); }
+      if (h.volatility === 'high') { orbTargets.push(2); }
+      else if (h.volatility === 'extreme') { orbTargets.push(1, 3); }
       orbTargets.forEach((reelIdx, i) => {
         const r = Math.max(0, Math.min(4, reelIdx));
         const idx = base[r].indexOf('ORB');
@@ -1052,8 +1055,7 @@
     if (h.hasSapphire) {
       const relicTargets = (craft.relics || []).slice(0, h.upg.addRelics || 0);
       for (let i = 0; i < aBonus; i++) relicTargets.push(i % 5);
-      if (h.volatility === 'high') { relicTargets.push(2); }
-      else if (h.volatility === 'extreme') { relicTargets.push(0, 1, 2, 3, 4); }
+      if (h.volatility === 'extreme') { relicTargets.push(1, 3); }
       const pool = ['SC_B'];
       if (h.hasEmerald) pool.push('SC_G');
       if (h.hasRuby) pool.push('SC_R');

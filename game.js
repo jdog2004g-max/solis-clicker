@@ -2308,14 +2308,16 @@
 
   function getOrbCreditValue(prize, stake) {
     const h = eraHelpers();
+    const id = eraId();
     const jpTable = eraCfg().jackpots;
+    const hsScale = E.getHoldOrbScale(id);
     const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
     const patronOrbMult = (getActivePatron().passive?.orbMult || 1) * (isPatronActiveKind('holdBoost') ? 1.3 : 1);
     if (prize.tier) {
       const baseSeed = jpTable[prize.tier].seed * (prize.tier === 'GRAND' || prize.tier === 'SUPER' ? superSeedBoost : 1.0);
-      return (baseSeed + (state.progMults[prize.tier] || 0)) * h.jackpotMult * stake * patronOrbMult;
+      return (baseSeed + (state.progMults[prize.tier] || 0)) * h.jackpotMult * hsScale * stake * patronOrbMult;
     }
-    return prize.mult * h.orbCrownMult * stake * patronOrbMult;
+    return prize.mult * h.orbCrownMult * hsScale * stake * patronOrbMult;
   }
 
   function getOrbLabelText(prize, stake) {
@@ -3773,61 +3775,13 @@
 
   function simulateSunVaultFast(initOrbPrizes, stake) {
     const h = eraHelpers();
-    const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
-    const locked = [];
-    const hitTiers = new Set();
-    for (const p of Object.values(initOrbPrizes)) {
-      locked.push({ val: getOrbCreditValue(p, stake), tier: p.tier || null });
-      if (p.tier) hitTiers.add(p.tier);
-    }
-    let maxLives = h.holdStartLives;
-    let lives = maxLives;
-    const hitPermille = getEffectiveHoldHitPermille(h);
-    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
-    while (lives > 0 && locked.length < 15) {
-      const emp = 15 - locked.length;
-      let got = 0;
-      for (let i = 0; i < emp; i++) {
-        if (csprngInt(1000) < hitPermille) {
-          got++;
-          if (csprngInt(1000) < modPermille) {
-            const mo = drawModifierOrb(maxLives < 5);
-            const std = locked.filter((x) => !x.mod);
-            if (mo.mod === 'COLLECT') {
-              const sum = std.reduce((a, x) => a + x.val, 0) * 0.75;
-              locked.push({ val: Math.max(stake * h.orbCrownMult * 4, sum), tier: null, mod: 'COLLECT' });
-            } else if (mo.mod === 'DOUBLE') {
-              const picks = Math.min(std.length, 3);
-              for (let k = 0; k < picks; k++) std[csprngInt(std.length)].val *= 2;
-              locked.push({ val: stake * h.orbCrownMult * 3.5, tier: null, mod: 'DOUBLE' });
-            } else {
-              maxLives = Math.min(5, maxLives + 1);
-              locked.push({ val: stake * h.orbCrownMult * 4, tier: null, mod: 'LIFE' });
-            }
-          } else {
-            const p = drawOrbPrize(hasMastery());
-            locked.push({ val: getOrbCreditValue(p, stake), tier: p.tier || null });
-            if (p.tier) hitTiers.add(p.tier);
-          }
-        }
-      }
-      if (got > 0) lives = maxLives; else lives--;
-    }
-    let total = locked.reduce((a, x) => a + x.val, 0);
-    let hitGrand = false;
-    if (locked.length >= 15) {
-      hitGrand = true;
-      total = total * 1.5 + (JACKPOTS.GRAND.seed * superSeedBoost + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
-      hitTiers.add('GRAND');
-    } else if (locked.length >= 12) {
-      total *= 1.35;
-    }
-    for (const tier of hitTiers) state.progMults[tier] = 0;
+    const res = E.simEraHoldFast('egypt', 5, 3, JACKPOTS, Object.keys(initOrbPrizes || {}).length, h, stake, state.progMults);
+    for (const tier of res.hitTiers) state.progMults[tier] = 0;
     state.stats.vaults++;
     state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
     advanceBounty('vaults', 1);
-    if (hitGrand) state.stats.grands++;
-    return { total, lockedCount: locked.length, hitGrand };
+    if (res.hitGrand) state.stats.grands++;
+    return { total: res.total, lockedCount: res.lockedCount, hitGrand: res.hitGrand };
   }
 
   async function runSunVaultBonus(grid, orbPrizes, stake) {
@@ -4397,7 +4351,7 @@
     const lockedCnt = Object.keys(locked).length;
     const hitGrand = lockedCnt >= totalCells;
     if (hitGrand) {
-      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale(eraId()) * stake;
       hitTiers.add('GRAND');
       showToast('24/24 OLYMPUS GRAND JACKPOT!', `1.5× Full Board + GRAND! Won +${fmtNum(total)} Dr!`);
     } else if (lockedCnt >= Math.ceil(totalCells * 0.75)) {
@@ -4474,7 +4428,7 @@
       runtime.slamBoost = 1;
       await animateReelsToTarget(LIVE_FS_STRIPS, stops, initGrid, liveOrbs, h.wildMult, stake);
 
-      const casc = E.resolveGreeceCascades(LIVE_FS_STRIPS, stops, h, globalMult, stake * h.bonusPayMult, true);
+      const casc = E.resolveGreeceCascades(LIVE_FS_STRIPS, stops, h, globalMult, stake * h.bonusPayMult * 1.25, true);
       globalMult = casc.endMult;
 
       for (let si = 0; si < casc.steps.length; si++) {
@@ -4999,7 +4953,7 @@
     const lockedCnt = Object.keys(locked).length;
     const hitGrand = lockedCnt >= totalCells;
     if (hitGrand) {
-      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale(eraId()) * stake;
       hitTiers.add('GRAND');
       showToast('20/20 CAESAR GRAND JACKPOT!', `1.5× Full Board + GRAND! Won +${fmtNum(total)} Dn!`);
     } else if (lockedCnt >= Math.ceil(totalCells * 0.75)) {
@@ -5049,7 +5003,9 @@
     let spinsLeft = h.baseFsSpins;
     let totalSpins = spinsLeft;
     let spinsPlayed = 0, bonusTotal = 0;
-    const sticky = h.volatility === 'extreme' ? { '2,1': { sym: 'W_R', mult: 4 } } : {}; // "c,r" -> { sym, mult }
+    const sticky = h.hasP4
+      ? { '1,1': { sym: 'W_R', mult: h.volatility === 'extreme' ? 4 : 3 }, '3,2': { sym: 'W_R', mult: h.volatility === 'extreme' ? 4 : 3 } }
+      : (h.volatility === 'extreme' ? { '2,1': { sym: 'W_R', mult: 4 } } : {}); // "c,r" -> { sym, mult }
     runtime.activeFeatureMask = BIT_B;
     updateVesselsUI();
 
@@ -5057,9 +5013,11 @@
     await showCabinetOverlay({
       kicker: 'THE ARENA ROARS!', title: 'COLOSSEUM BATTLE FREE SPINS',
       amount: `${spinsLeft} FREE SPINS`,
-      sub: h.volatility === 'extreme'
-        ? 'TRIUMPH HUNT BOOST: Starts with a Sticky 4× Gladiator Wild pre-locked at center! Duel Wilds grow +1× to +3× every spin!'
-        : 'Gladiator Wilds lock STICKY & duel every spin for permanent +1× to +3× multiplier growth!',
+      sub: h.hasP4
+        ? 'IMPERIAL P4 BOOST: Starts with 2 guaranteed Sticky Gladiator Wilds! Duel Wilds grow +1× to +3× every spin!'
+        : (h.volatility === 'extreme'
+          ? 'TRIUMPH HUNT BOOST: Starts with a Sticky 4× Gladiator Wild pre-locked at center! Duel Wilds grow +1× to +3× every spin!'
+          : 'Gladiator Wilds lock STICKY & duel every spin for permanent +1× to +3× multiplier growth!'),
       btnText: 'ENTER ARENA', autoMs: 2200, tierCls: 'tier-mega',
     });
 
@@ -5442,7 +5400,7 @@
     const lockedCnt = Object.keys(locked).length;
     const hitGrand = lockedCnt >= totalCells;
     if (hitGrand) {
-      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale(eraId()) * stake;
       hitTiers.add('GRAND');
       showToast('30/30 VALHALLA GRAND JACKPOT!', `1.5× Full Board + GRAND! Won +${fmtNum(total)} Rn!`);
     } else if (lockedCnt >= Math.ceil(totalCells * 0.75)) {
@@ -5493,7 +5451,11 @@
     let totalSpins = spinsLeft;
     let spinsPlayed = 0, bonusTotal = 0;
     let runeSpots = E.createEmptyRuneSpots();
-    if (h.volatility === 'extreme') {
+    if (h.hasP4) {
+      const initR = h.volatility === 'extreme' ? 6 : 4;
+      runeSpots[2][1] = initR; runeSpots[3][1] = initR;
+      runeSpots[2][3] = initR; runeSpots[3][3] = initR;
+    } else if (h.volatility === 'extreme') {
       runeSpots[2][1] = 2; runeSpots[3][1] = 2;
       runeSpots[2][3] = 2; runeSpots[3][3] = 2;
     }
@@ -5505,9 +5467,11 @@
     await showCabinetOverlay({
       kicker: 'THE HORN OF HEIMDALL SOUNDS!', title,
       amount: `${spinsLeft} FREE SPINS`,
-      sub: h.volatility === 'extreme'
-        ? `RAGNAROK HUNT BOOST: 4 center Rune Spots start pre-charged at 2× and climb to ${h.maxRuneSpot || 32}× without resetting!`
-        : `Glowing Rune Multiplier Spots (2× → 4× → 8× → ${h.maxRuneSpot || 32}×) NEVER RESET between spins!`,
+      sub: h.hasP4
+        ? `ASGARD P4 BOOST: 4 center Rune Spots start pre-charged at ${h.volatility === 'extreme' ? 6 : 4}× + 1.45× payouts & ${h.maxRuneSpot || 64}× cap!`
+        : (h.volatility === 'extreme'
+          ? `RAGNAROK HUNT BOOST: 4 center Rune Spots start pre-charged at 2× and climb to ${h.maxRuneSpot || 32}× without resetting!`
+          : `Glowing Rune Multiplier Spots (2× → 4× → 8× → ${h.maxRuneSpot || 32}×) NEVER RESET between spins!`),
       btnText: 'UNLEASH RAGNAROK', autoMs: 2200, tierCls: 'tier-mega',
     });
 
@@ -5531,7 +5495,7 @@
       runtime.slamBoost = 1;
       await animateReelsToTarget(LIVE_FS_STRIPS, stops, initGrid, liveOrbs, h.wildMult, stake, { runeSpots });
 
-      const res = E.resolveNorseClusters(LIVE_FS_STRIPS, stops, h, runeSpots, stake * h.bonusPayMult, true, 1);
+      const res = E.resolveNorseClusters(LIVE_FS_STRIPS, stops, h, runeSpots, stake * h.bonusPayMult * (h.hasP4 ? 1.45 : 1.0), true, 1);
       runeSpots = res.endRuneSpots;
       runtime.activeRuneSpots = runeSpots;
 
@@ -5818,7 +5782,7 @@
     const lockedCnt = Object.keys(locked).length;
     const hitGrand = lockedCnt >= totalCells;
     if (hitGrand) {
-      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale(eraId()) * stake;
       hitTiers.add('GRAND');
       showToast('20/20 CAMELOT GRAND JACKPOT!', `1.5× Full Board + GRAND! Won +${fmtNum(total)} Sv!`);
     } else if (lockedCnt >= Math.ceil(totalCells * 0.75)) {
@@ -5892,7 +5856,7 @@
 
       const stops = sampleStops(LIVE_FS_STRIPS);
       const grid = buildGrid(LIVE_FS_STRIPS, stops);
-      const ev = E.evaluateCamelotGrid(grid, h, h.bonusPayMult * 1.65, stake, { stickyFrames, fsExpandBonus: expandBonus });
+      const ev = E.evaluateCamelotGrid(grid, h, h.bonusPayMult * 4.2, stake, { stickyFrames, fsExpandBonus: expandBonus });
       const orbPrizes = {};
       for (const pt of ev.sovereignCoords) orbPrizes[`${pt.col},${pt.row}`] = E.drawEraOrbPrize('camelot', hasMastery());
 
@@ -6433,7 +6397,7 @@
     const lockedCnt = Object.keys(locked).length;
     const hitGrand = lockedCnt >= totalCells;
     if (hitGrand) {
-      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale(eraId()) * stake;
       hitTiers.add('GRAND');
       showToast('30/30 IRONWORKS GRAND JACKPOT!', `1.5× Full Board + GRAND! Won +${fmtNum(total)} Bn!`);
     } else if (lockedCnt >= Math.ceil(totalCells * 0.75)) {
@@ -7002,7 +6966,7 @@
     const lockedCnt = Object.keys(locked).length;
     const hitGrand = lockedCnt >= totalCells;
     if (hitGrand) {
-      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale(eraId()) * stake;
       hitTiers.add('GRAND');
       showToast('20/20 VICTORY GRAND JACKPOT!', `1.5× Full Board + GRAND! Won +${fmtNum(total)} Wb!`);
     } else if (lockedCnt >= Math.ceil(totalCells * 0.75)) {
@@ -7578,11 +7542,14 @@
 
     let total = 0;
     for (const v of Object.values(locked)) total += v.val;
-    const isGrand = Object.keys(locked).length >= totalCells;
+    const lockedCnt = Object.keys(locked).length;
+    const isGrand = lockedCnt >= totalCells;
     if (isGrand) {
-      total += (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale('apollo') * stake;
       state.progMults.GRAND = 0;
       state.stats.grands++;
+    } else if (lockedCnt >= Math.ceil(totalCells * 0.75)) {
+      total *= 1.35;
     }
     for (const t of hitTiers) state.progMults[t] = 0;
 
@@ -8107,7 +8074,7 @@
           : `Reels spinning on live ${eraMeta().name} Web Crypto CSPRNG strips...`);
 
       // For Rome, evaluate Gladiator Duel multipliers before animating; hide badges on landing so swords clash & spring-reveal them!
-      const preRomeEv = id === 'rome' ? E.evaluateRomeGrid(grid.map((c) => [...c]), h, 1, stake, null) : null;
+      const preRomeEv = id === 'rome' ? E.evaluateRomeGrid(grid.map((c) => [...c]), h, h.baseEraMult, stake, null) : null;
       await animateReelsToTarget(activeBaseStrips, stops, grid, orbPrizes, h.wildMult, stake);
 
       state.stats.spins++;
@@ -8176,7 +8143,7 @@
   }
 
   async function resolveEgyptSpin(grid, orbPrizes, h, vol, stake) {
-    const ev = evaluateWaysGrid(grid, h.wildMult, 1, stake, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, h.extremeBonusMult);
+    const ev = evaluateWaysGrid(grid, h.wildMult, h.baseEraMult, stake, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, h.extremeBonusMult);
     let streakMult = 1;
     if (ev.totalWin > 0) {
       runtime.hotStreak++;
@@ -8235,7 +8202,7 @@
   }
 
   async function resolveGreeceSpin(strips, stops, orbPrizes, h, vol, stake) {
-    const casc = E.resolveGreeceCascades(strips, stops, h, 1.0, stake, false);
+    const casc = E.resolveGreeceCascades(strips, stops, h, 1.0, stake * h.baseEraMult, false);
     let streakMult = 1;
     if (casc.totalWin > 0) {
       runtime.hotStreak++;
@@ -8385,7 +8352,7 @@
   }
 
   async function resolveNorseSpin(strips, stops, orbPrizes, h, vol, stake) {
-    const res = E.resolveNorseClusters(strips, stops, h, E.createEmptyRuneSpots(), stake, false, 1);
+    const res = E.resolveNorseClusters(strips, stops, h, E.createEmptyRuneSpots(), stake, false, h.baseEraMult);
     let streakMult = 1;
     if (res.totalWin > 0) {
       runtime.hotStreak++;
@@ -8465,7 +8432,7 @@
   }
 
   async function resolveCamelotSpin(grid, orbPrizes, h, vol, stake) {
-    const ev = E.evaluateCamelotGrid(grid, h, 1, stake);
+    const ev = E.evaluateCamelotGrid(grid, h, h.baseEraMult, stake);
     let streakMult = 1;
     if (ev.totalWin > 0) {
       runtime.hotStreak++;
@@ -8645,7 +8612,7 @@
   }
 
   async function resolveIndustrialSpin(strips, stops, orbPrizes, h, vol, stake) {
-    const res = E.resolveIndustrialTumbles(strips, stops, h, 1, stake, false, 1);
+    const res = E.resolveIndustrialTumbles(strips, stops, h, 1, stake, false, h.baseEraMult);
     let streakMult = 1;
     if (res.totalWin > 0) {
       runtime.hotStreak++;
@@ -8776,7 +8743,7 @@
   }
 
   async function resolveWwiiSpin(grid, orbPrizes, h, vol, stake) {
-    const ev = E.evaluateWwiiGrid(grid, h, 1, stake);
+    const ev = E.evaluateWwiiGrid(grid, h, h.baseEraMult, stake);
     let streakMult = 1;
     if (ev.totalWin > 0) {
       runtime.hotStreak++;
@@ -8890,7 +8857,7 @@
   }
 
   async function resolveApolloSpin(grid, orbPrizes, h, vol, stake) {
-    const ev = E.evaluateApolloGrid(grid, h, 1, stake);
+    const ev = E.evaluateApolloGrid(grid, h, h.baseEraMult, stake);
     let streakMult = 1;
     if (ev.totalWin > 0) {
       runtime.hotStreak++;
