@@ -605,11 +605,12 @@
 
     const wildMult = WILD_STEPS[Math.min(4, upg.wildMult || 0)] + pb.wildAdd;
     const payMult = Math.pow(1.15, upg.relicPolish || 0) * pb.waysMult;
+    const payShare = Math.pow(Math.max(1, payMult), 0.55);
     const crownMult = Math.pow(1.35, ast.aCrown || 0);
     const relicBonusMult = (rel.rSunDial ? 1.20 : 1.0) * pb.bonusMult;
     const extremeBonusMult = volatility === 'extreme' ? 2.2 : 1.0;
 
-    const jackpotMult = Math.pow(1.22, upg.jackpotCrown || 0) * crownMult * relicBonusMult * extremeBonusMult * pb.jpSeedMult;
+    const jackpotMult = Math.pow(1.22, upg.jackpotCrown || 0) * crownMult * relicBonusMult * extremeBonusMult * pb.jpSeedMult * payShare;
     const vaultOrbMult = 1 + (upg.vaultMastery || 0) * 0.45;
     const orbCrownMult = jackpotMult * vaultOrbMult;
 
@@ -636,7 +637,7 @@
 
     return {
       asc, volatility, hasSunVault, hasSapphire, hasEmerald, hasRuby, hasMastery, pb,
-      wildMult, payMult, jackpotMult, orbCrownMult, vaultOrbMult, fsWaysBonusMult, extremeBonusMult,
+      wildMult, payMult, payShare, jackpotMult, orbCrownMult, vaultOrbMult, fsWaysBonusMult, extremeBonusMult,
       basePopPermille, fsUpgPermille, holdHitPermille, holdStartLives,
       blueMult, greenSpins, redStrikes, lowKindBoost, fourKindBoost, fiveKindBoost,
       rel, ast, upg,

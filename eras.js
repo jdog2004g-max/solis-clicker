@@ -467,11 +467,12 @@
 
     const wildMult = WILD_STEPS[Math.min(4, upg.wildMult || 0)] + pb.wildAdd;
     const payMult = Math.pow(1.15, upg.relicPolish || 0) * pb.waysMult;
+    const payShare = Math.pow(Math.max(1, payMult), 0.55);
     const crownMult = Math.pow(1.35, ast.aCrown || 0);
     const relicBonusMult = (rel.rSunDial ? 1.20 : 1.0) * pb.bonusMult;
     const extremeBonusMult = volatility === 'extreme' ? 2.2 : 1.0;
 
-    const jackpotMult = Math.pow(1.22, upg.jackpotCrown || 0) * crownMult * relicBonusMult * extremeBonusMult * pb.jpSeedMult;
+    const jackpotMult = Math.pow(1.22, upg.jackpotCrown || 0) * crownMult * relicBonusMult * extremeBonusMult * pb.jpSeedMult * payShare;
     const vaultOrbMult = 1 + (upg.vaultMastery || 0) * 0.45;
     const orbCrownMult = jackpotMult * vaultOrbMult;
 
@@ -492,7 +493,7 @@
 
     return {
       eraId, asc, volatility, hasP1, hasP2, hasP3, hasP4, hasMastery, pb,
-      wildMult, payMult, jackpotMult, orbCrownMult, vaultOrbMult, bonusPayMult, extremeBonusMult,
+      wildMult, payMult, payShare, jackpotMult, orbCrownMult, vaultOrbMult, bonusPayMult, extremeBonusMult,
       basePopPermille, holdHitPermille, holdStartLives, baseFsSpins, cascadeStep, runeSpotScale, maxRuneSpot, duelBonusAdd,
       lowKindBoost, fourKindBoost, fiveKindBoost, upg, ast, rel,
     };
@@ -988,22 +989,22 @@
             const mo = drawModifierOrb(maxLives < 5);
             if (mo.mod === 'COLLECT') {
               const stdSum = locked.filter((x) => !x.isMod).reduce((a, x) => a + x.val, 0);
-              locked.push({ val: Math.max(stake * h.orbCrownMult * 3, stdSum * 0.55), isTrident: true, isMod: true });
+              locked.push({ val: Math.max(stake * h.orbCrownMult * 4, stdSum * 0.75), isTrident: true, isMod: true });
             } else if (mo.mod === 'DOUBLE') {
               const pool = locked.filter((x) => !x.isMod);
-              const picks = Math.min(pool.length, 2);
+              const picks = Math.min(pool.length, 3);
               for (let k = 0; k < picks; k++) pool[csprngInt(pool.length)].val *= 2;
-              locked.push({ val: stake * h.orbCrownMult * 2, isTrident: true, isMod: true });
+              locked.push({ val: stake * h.orbCrownMult * 3.5, isTrident: true, isMod: true });
             } else {
               maxLives = Math.min(5, maxLives + 1);
-              locked.push({ val: stake * h.orbCrownMult * 2.5, isTrident: true, isMod: true });
+              locked.push({ val: stake * h.orbCrownMult * 4, isTrident: true, isMod: true });
             }
           } else if (rMod < modOrbPermille + tridentPermille) {
-            // POSEIDON TRIDENT COLLECTOR: scoops up to 40% of standard pearls + boosts 2 pearls +25%!
+            // POSEIDON TRIDENT COLLECTOR: scoops 55% of standard pearls + boosts 2 pearls +35%!
             const std = locked.filter((x) => !x.isMod);
-            const scoop = std.reduce((a, x) => a + x.val, 0) * 0.40;
-            for (let k = 0; k < Math.min(2, std.length); k++) std[csprngInt(std.length)].val *= 1.25;
-            locked.push({ val: Math.max(stake * h.orbCrownMult * 2, scoop), isTrident: true, isMod: true });
+            const scoop = std.reduce((a, x) => a + x.val, 0) * 0.55;
+            for (let k = 0; k < Math.min(2, std.length); k++) std[csprngInt(std.length)].val *= 1.35;
+            locked.push({ val: Math.max(stake * h.orbCrownMult * 3, scoop), isTrident: true, isMod: true });
           } else {
             const p = drawEraOrbPrize('greece', h.hasMastery);
             if (p.tier) hitTiers.add(p.tier);
@@ -1018,8 +1019,10 @@
     let total = locked.reduce((a, x) => a + x.val, 0);
     const hitGrand = locked.length >= totalCells;
     if (hitGrand) {
-      total += (jp.GRAND.seed + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * stake;
+      total = total * 1.5 + (jp.GRAND.seed + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * stake;
       hitTiers.add('GRAND');
+    } else if (locked.length >= Math.ceil(totalCells * 0.75)) {
+      total *= 1.35;
     }
     return { total, lockedCount: locked.length, hitGrand, hitTiers };
   }
@@ -1042,28 +1045,47 @@
     return { total, finalMult: persistMult, spinsPlayed: guard };
   }
 
-  function simOracleWheelFast(stripsFs, h, stake = 1, progMults = null) {
-    const jp = GREECE_JACKPOTS;
-    // Outer ring: instant mults or ADVANCE to Inner Ring
-    const roll = csprngInt(100);
-    if (roll < 35) return { total: (18 + csprngInt(24)) * h.bonusPayMult * stake, label: 'DRACHMA MULT' };
-    if (roll < 62) return { total: (jp.MINI.seed + (progMults?.MINI || 0)) * h.jackpotMult * stake, label: 'MINI JACKPOT', tier: 'MINI' };
-    if (roll < 82) return { total: (jp.MINOR.seed + (progMults?.MINOR || 0)) * h.jackpotMult * stake, label: 'MINOR JACKPOT', tier: 'MINOR' };
-    if (roll < 94) {
-      const fs = simOlympusFsFast(stripsFs, h, stake, progMults, 2, 3);
-      return { total: fs.total, label: 'SUPER OLYMPUS FS' };
-    }
-    return { total: (jp.MAJOR.seed + (progMults?.MAJOR || 0)) * h.jackpotMult * stake, label: 'MAJOR JACKPOT', tier: 'MAJOR' };
+  function rollBonusRingMult() {
+    const r = csprngInt(100);
+    if (r < 45) return 2;
+    if (r < 77) return 3;
+    if (r < 93) return 4;
+    return 5;
   }
 
-  function simLabyrinthFast(h, stake = 1) {
-    // Average player picks 3 safe chambers out of 5 before banking!
-    let mult = 8;
-    for (let floor = 1; floor <= 4; floor++) {
-      if (csprngInt(5) === 0 && floor >= 3) { mult *= 0.5; break; } // Minotaur hit halves loot
-      mult += (8 + floor * 6);
+  function simOracleWheelFast(stripsFs, h, stake = 1, progMults = null) {
+    const jp = GREECE_JACKPOTS;
+    const ringMult = rollBonusRingMult();
+    const ps = h.payShare || 1;
+    const roll = csprngInt(100);
+    if (roll < 16) return { total: 35 * h.bonusPayMult * ps * ringMult * stake, label: `35× DRACHMAS (${ringMult}× RING)`, ringMult };
+    if (roll < 34) return { total: (jp.MINI.seed + (progMults?.MINI || 0)) * h.jackpotMult * ringMult * stake, label: `MINI JACKPOT (${ringMult}×)`, tier: 'MINI', ringMult };
+    if (roll < 50) return { total: 70 * h.bonusPayMult * ps * ringMult * stake, label: `70× DRACHMAS (${ringMult}× RING)`, ringMult };
+    if (roll < 68) return { total: (jp.MINOR.seed + (progMults?.MINOR || 0)) * h.jackpotMult * ringMult * stake, label: `MINOR JACKPOT (${ringMult}×)`, tier: 'MINOR', ringMult };
+    if (roll < 86) {
+      const fs = simOlympusFsFast(stripsFs, h, stake, progMults, 2, 2 + ringMult);
+      return { total: fs.total, label: `SUPER OLYMPUS FS (${2 + ringMult}× START)`, ringMult };
     }
-    return { total: mult * h.bonusPayMult * stake };
+    return { total: (jp.MAJOR.seed + (progMults?.MAJOR || 0)) * h.jackpotMult * ringMult * stake, label: `MAJOR JACKPOT (${ringMult}×)`, tier: 'MAJOR', ringMult };
+  }
+
+  function simLabyrinthFast(h, stake = 1, progMults = null) {
+    const jp = GREECE_JACKPOTS;
+    const steps = [14, 28, 52, 95, 180];
+    const ps = h.payShare || 1;
+    let bankMult = 0;
+    let chestTier = null;
+    for (let floor = 0; floor < 5; floor++) {
+      if (csprngInt(3) === 0) {
+        const salvage = Math.max(10, bankMult * 0.25) * h.bonusPayMult * ps * stake;
+        return { total: salvage, chestTier: null, cleared: false };
+      }
+      bankMult += steps[floor];
+    }
+    const rChest = csprngInt(100);
+    chestTier = rChest < 50 ? 'MINOR' : rChest < 88 ? 'MAJOR' : 'GRAND';
+    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * stake;
+    return { total: bankMult * h.bonusPayMult * ps * stake + chestWin, chestTier, cleared: true };
   }
 
   function simCaesarTriumphFast(initCount, h, stake = 1, progMults = null) {
@@ -1096,29 +1118,29 @@
             const mo = drawModifierOrb(maxLives < 5);
             if (mo.mod === 'COLLECT') {
               const stdSum = locked.filter((x) => x.role === 'COIN').reduce((a, x) => a + x.val, 0);
-              locked.push({ val: Math.max(stake * h.orbCrownMult * 3, stdSum * 0.6), role: 'COLLECT' });
+              locked.push({ val: Math.max(stake * h.orbCrownMult * 4, stdSum * 0.75), role: 'COLLECT' });
             } else if (mo.mod === 'DOUBLE') {
               const pool = locked.filter((x) => x.role === 'COIN');
-              const picks = Math.min(pool.length, 2);
+              const picks = Math.min(pool.length, 3);
               for (let k = 0; k < picks; k++) pool[csprngInt(pool.length)].val *= 2;
-              locked.push({ val: stake * h.orbCrownMult * 2.5, role: 'DOUBLE' });
+              locked.push({ val: stake * h.orbCrownMult * 3.5, role: 'DOUBLE' });
             } else {
               maxLives = Math.min(5, maxLives + 1);
-              locked.push({ val: stake * h.orbCrownMult * 3, role: 'LIFE' });
+              locked.push({ val: stake * h.orbCrownMult * 4, role: 'LIFE' });
             }
           } else if (rRoll < modOrbPermille + specialPermille) {
             const spRoll = csprngInt(10);
             const std = locked.filter((x) => x.role === 'COIN');
             if (spRoll < 5) {
-              const sum = std.reduce((a, x) => a + x.val, 0) * 0.45;
-              locked.push({ val: Math.max(stake * h.orbCrownMult * 2, sum), role: 'CENTURION' });
+              const sum = std.reduce((a, x) => a + x.val, 0) * 0.60;
+              locked.push({ val: Math.max(stake * h.orbCrownMult * 3, sum), role: 'CENTURION' });
             } else if (spRoll < 9) {
               const targets = Math.min(std.length, 2);
-              for (let k = 0; k < targets; k++) std[csprngInt(std.length)].val *= 1.5;
-              locked.push({ val: stake * h.orbCrownMult * 2.5, role: 'SENATOR' });
+              for (let k = 0; k < targets; k++) std[csprngInt(std.length)].val *= 1.6;
+              locked.push({ val: stake * h.orbCrownMult * 3.5, role: 'SENATOR' });
             } else {
-              for (const x of std) x.val *= 1.25;
-              locked.push({ val: stake * h.orbCrownMult * 4, role: 'CAESAR' });
+              for (const x of std) x.val *= 1.35;
+              locked.push({ val: stake * h.orbCrownMult * 5, role: 'CAESAR' });
             }
           } else {
             const p = drawEraOrbPrize('rome', h.hasMastery);
@@ -1134,8 +1156,10 @@
     let total = locked.reduce((a, x) => a + x.val, 0);
     const hitGrand = locked.length >= totalCells;
     if (hitGrand) {
-      total += (jp.GRAND.seed + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * stake;
+      total = total * 1.5 + (jp.GRAND.seed + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * stake;
       hitTiers.add('GRAND');
+    } else if (locked.length >= Math.ceil(totalCells * 0.75)) {
+      total *= 1.35;
     }
     return { total, lockedCount: locked.length, hitGrand, hitTiers };
   }
@@ -1174,7 +1198,7 @@
     const jp = ROME_JACKPOTS;
     const pos = [0, 0, 0, 0]; // MINI, MINOR, MAJOR, GRAND
     const tiers = ['MINI', 'MINOR', 'MAJOR', 'GRAND'];
-    const weights = [38, 32, 22, 8];
+    const weights = [26, 30, 30, 14];
     let winner = 0, laps = 0;
     while (laps < 40) {
       laps++;
@@ -1185,9 +1209,11 @@
       if (pos[pick] >= 6) { winner = pick; break; }
     }
     const tier = tiers[winner];
-    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * stake;
-    const lapBonus = laps * 2.5 * h.bonusPayMult * stake;
-    return { total: jpWin + lapBonus, winnerTier: tier, laps };
+    const ringMult = rollBonusRingMult();
+    const ps = h.payShare || 1;
+    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * ringMult * stake;
+    const lapBonus = laps * 5.0 * h.bonusPayMult * ps * ringMult * stake;
+    return { total: jpWin + lapBonus, winnerTier: tier, laps, ringMult };
   }
 
   function simValhallaHoardFast(initCount, h, stake = 1, progMults = null) {
@@ -1218,15 +1244,15 @@
             const mo = drawModifierOrb(maxLives < 5);
             if (mo.mod === 'COLLECT') {
               const stdSum = locked.filter((x) => !x.mod).reduce((a, x) => a + x.val, 0);
-              locked.push({ val: Math.max(stake * h.orbCrownMult * 3, stdSum * 0.55), mod: 'COLLECT' });
+              locked.push({ val: Math.max(stake * h.orbCrownMult * 4, stdSum * 0.75), mod: 'COLLECT' });
             } else if (mo.mod === 'DOUBLE') {
               const pool = locked.filter((x) => !x.mod);
-              const picks = Math.min(pool.length, 2);
+              const picks = Math.min(pool.length, 3);
               for (let k = 0; k < picks; k++) pool[csprngInt(pool.length)].val *= 2;
-              locked.push({ val: stake * h.orbCrownMult * 2.5, mod: 'DOUBLE' });
+              locked.push({ val: stake * h.orbCrownMult * 3.5, mod: 'DOUBLE' });
             } else {
               maxLives = Math.min(5, maxLives + 1);
-              locked.push({ val: stake * h.orbCrownMult * 3, mod: 'LIFE' });
+              locked.push({ val: stake * h.orbCrownMult * 4, mod: 'LIFE' });
             }
           } else {
             const p = drawEraOrbPrize('norse', h.hasMastery);
@@ -1242,8 +1268,10 @@
     let total = locked.reduce((a, x) => a + x.val, 0);
     const hitGrand = locked.length >= totalCells;
     if (hitGrand) {
-      total += (jp.GRAND.seed + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * stake;
+      total = total * 1.5 + (jp.GRAND.seed + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * stake;
       hitTiers.add('GRAND');
+    } else if (locked.length >= Math.ceil(totalCells * 0.75)) {
+      total *= 1.35;
     }
     return { total, lockedCount: locked.length, hitGrand, hitTiers };
   }
@@ -1268,15 +1296,18 @@
 
   function simNineRealmsWheelFast(stripsFs, h, stake = 1, progMults = null) {
     const jp = NORSE_JACKPOTS;
+    const ringMult = rollBonusRingMult();
+    const ps = h.payShare || 1;
     const roll = csprngInt(100);
-    if (roll < 32) return { total: (24 + csprngInt(30)) * h.bonusPayMult * stake, label: 'MIDGARD BOUNTY' };
-    if (roll < 58) return { total: (jp.MINI.seed + (progMults?.MINI || 0)) * h.jackpotMult * stake, label: 'MINI JACKPOT', tier: 'MINI' };
-    if (roll < 78) return { total: (jp.MINOR.seed + (progMults?.MINOR || 0)) * h.jackpotMult * stake, label: 'MINOR JACKPOT', tier: 'MINOR' };
-    if (roll < 92) {
-      const fs = simRagnarokFsFast(stripsFs, h, stake, progMults, 2);
-      return { total: fs.total, label: 'SUPER RAGNAROK FS' };
+    if (roll < 15) return { total: 45 * h.bonusPayMult * ps * ringMult * stake, label: `45× MIDGARD (${ringMult}× RING)`, ringMult };
+    if (roll < 32) return { total: (jp.MINI.seed + (progMults?.MINI || 0)) * h.jackpotMult * ringMult * stake, label: `MINI JACKPOT (${ringMult}×)`, tier: 'MINI', ringMult };
+    if (roll < 48) return { total: 90 * h.bonusPayMult * ps * ringMult * stake, label: `90× MIDGARD (${ringMult}× RING)`, ringMult };
+    if (roll < 66) return { total: (jp.MINOR.seed + (progMults?.MINOR || 0)) * h.jackpotMult * ringMult * stake, label: `MINOR JACKPOT (${ringMult}×)`, tier: 'MINOR', ringMult };
+    if (roll < 85) {
+      const fs = simRagnarokFsFast(stripsFs, h, stake, progMults, ringMult);
+      return { total: fs.total, label: `SUPER RAGNAROK (+${ringMult} FS)`, ringMult };
     }
-    return { total: (jp.MAJOR.seed + (progMults?.MAJOR || 0)) * h.jackpotMult * stake, label: 'MAJOR JACKPOT', tier: 'MAJOR' };
+    return { total: (jp.MAJOR.seed + (progMults?.MAJOR || 0)) * h.jackpotMult * ringMult * stake, label: `MAJOR JACKPOT (${ringMult}×)`, tier: 'MAJOR', ringMult };
   }
 
   function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount = 2400) {
@@ -1418,35 +1449,35 @@
     if (eraId === 'norse') {
       switch (sym) {
         case 'ODIN':
-          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#0d1e2e" stroke="#ffe484" stroke-width="3"/><path d="M22,52 C14,34 22,16 36,24 L42,36 L50,18 L58,36 L64,24 C78,16 86,34 78,52 Z" fill="url(#gGoldSun)" stroke="#fff4c4" stroke-width="2"/><rect x="24" y="50" width="52" height="14" rx="4" fill="#183852" stroke="#7de8ff" stroke-width="2"/><circle cx="38" cy="70" r="5" fill="#7de8ff"/><path d="M56,66 L68,74 M68,66 L56,74" stroke="#ffe484" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#0c1c2e" stroke="#ffe484" stroke-width="2.8"/><path d="M16,42 C12,24 22,14 34,26 L36,42 Z M84,42 C88,24 78,14 66,26 L64,42 Z" fill="#dceeff" stroke="#7bc4f5" stroke-width="1.6" stroke-linejoin="round"/><path d="M30,44 Q32,18 50,16 Q68,18 70,44 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.8"/><polygon points="50,21 55,31 45,31" fill="none" stroke="#82f0ff" stroke-width="1.6"/><rect x="28" y="38" width="44" height="8" rx="3" fill="#173854" stroke="#ffe484" stroke-width="1.6"/><path d="M32,46 L68,46 L66,64 L50,86 L34,64 Z" fill="#d9c0a3" stroke="#5c3d22" stroke-width="1.4"/><path d="M29,56 C28,70 38,83 50,88 C62,83 72,70 71,56 C64,61 57,62 50,60 C43,62 36,61 29,56 Z" fill="#e8f2fc" stroke="#7f9bb8" stroke-width="1.8" stroke-linejoin="round"/><path d="M38,68 L42,80 M50,64 L50,84 M62,68 L58,80" stroke="#9db8d4" stroke-width="1.5" stroke-linecap="round"/><circle cx="40" cy="51" r="4.5" fill="#10253b"/><circle cx="40" cy="51" r="2.7" fill="#78f2ff"/><circle cx="39.2" cy="50.2" r="1" fill="#ffffff"/><path d="M54,47 L67,55 M55,54 L66,48" stroke="#ffe484" stroke-width="1.8"/><ellipse cx="60.5" cy="51" rx="5.2" ry="4" fill="#1d2633" stroke="#ffe484" stroke-width="1.5"/><path d="M35,58 Q50,53 65,58 Q58,66 50,62 Q42,66 35,58 Z" fill="#f7fbff" stroke="#8aa6c2" stroke-width="1.4"/></svg>`;
         case 'THOR':
-          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#0a2436" stroke="#82f0ff" stroke-width="2.8"/><rect x="20" y="22" width="60" height="32" rx="6" fill="#9fb6cc" stroke="#e6f7ff" stroke-width="2.6"/><path d="M36,28 L52,48 M58,28 L46,48" stroke="#62e8ff" stroke-width="2.5"/><rect x="44" y="54" width="12" height="30" rx="3" fill="#8a5422" stroke="#ffe484" stroke-width="2"/><circle cx="50" cy="84" r="6" fill="url(#gGoldSun)"/></svg>`;
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#091f34" stroke="#82f0ff" stroke-width="2.8"/><path d="M12,38 L22,32 L18,42 L26,38 M88,36 L78,30 L82,40 L74,36" fill="none" stroke="#7af0ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><rect x="44" y="52" width="12" height="32" rx="3" fill="#7a4618" stroke="#ffe484" stroke-width="1.8"/><path d="M44,58 L56,64 M44,66 L56,72 M44,74 L56,80" stroke="#d99a3b" stroke-width="1.8"/><circle cx="50" cy="84" r="6" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.6"/><polygon points="22,22 78,22 84,36 78,52 22,52 16,36" fill="#9eb5cc" stroke="#e8f7ff" stroke-width="2.4" stroke-linejoin="round"/><polygon points="26,26 74,26 78,36 74,48 26,48 22,36" fill="#6d86a1" stroke="#c8e6ff" stroke-width="1.2"/><path d="M36,30 L50,44 L64,30 M42,44 L50,36 L58,44" fill="none" stroke="#78f2ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="42" y="18" width="16" height="6" rx="2" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.4"/></svg>`;
         case 'FENRIR':
-          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#1a1833" stroke="#b994ff" stroke-width="2.6"/><polygon points="24,26 38,40 50,34 62,40 76,26 72,62 50,82 28,62" fill="#5e6b85" stroke="#d9e6ff" stroke-width="2.2"/><polygon points="36,48 44,52 38,56" fill="#82f0ff"/><polygon points="64,48 56,52 62,56" fill="#82f0ff"/><path d="M38,66 L44,72 L50,66 L56,72 L62,66" fill="none" stroke="#ffffff" stroke-width="2.4"/></svg>`;
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#181533" stroke="#b994ff" stroke-width="2.8"/><polygon points="22,20 38,34 50,28 62,34 78,20 74,44 82,56 70,66 50,86 30,66 18,56 26,44" fill="#525f7d" stroke="#d9e6ff" stroke-width="2.2" stroke-linejoin="round"/><polygon points="26,25 35,34 29,39" fill="#2c244d"/><polygon points="74,25 65,34 71,39" fill="#2c244d"/><polygon points="34,42 50,34 66,42 62,62 50,74 38,62" fill="#7787a8" stroke="#c9daf5" stroke-width="1.4"/><polygon points="33,44 45,49 36,53" fill="#7cf2ff"/><polygon points="67,44 55,49 64,53" fill="#7cf2ff"/><polygon points="45,56 55,56 50,62" fill="#131826"/><path d="M35,66 Q50,78 65,66 L61,76 L50,82 L39,76 Z" fill="#2b0f1c" stroke="#d9e6ff" stroke-width="1.4"/><polygon points="38,67 42,75 45,69" fill="#ffffff"/><polygon points="62,67 58,75 55,69" fill="#ffffff"/><polygon points="47,69 50,74 53,69" fill="#ffffff"/></svg>`;
         case 'VALKYRIE':
-          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#0e2a2c" stroke="#78f5be" stroke-width="2.6"/><path d="M16,44 C20,24 38,24 46,46 L34,64 C22,62 16,54 16,44 Z M84,44 C80,24 62,24 54,46 L66,64 C78,62 84,54 84,44 Z" fill="#e6f7ff" stroke="#78f5be" stroke-width="2"/><path d="M38,44 Q50,24 62,44 L60,76 L50,84 L40,76 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/></svg>`;
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#0b262a" stroke="#78f5be" stroke-width="2.8"/><path d="M36,48 C22,42 12,30 14,18 C22,22 28,28 33,36 C25,30 18,28 14,32 C20,38 26,44 33,49 C22,48 16,52 17,58 C25,58 32,56 38,53 Z" fill="#f0faff" stroke="#78f5be" stroke-width="1.6" stroke-linejoin="round"/><path d="M64,48 C78,42 88,30 86,18 C78,22 72,28 67,36 C75,30 82,28 86,32 C80,38 74,44 67,49 C78,48 84,52 83,58 C75,58 68,56 62,53 Z" fill="#f0faff" stroke="#78f5be" stroke-width="1.6" stroke-linejoin="round"/><path d="M34,48 Q35,24 50,20 Q65,24 66,48 L64,74 L54,82 L53,60 L47,60 L46,82 L36,74 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2" stroke-linejoin="round"/><path d="M36,48 L64,48 L61,56 L50,53 L39,56 Z" fill="#102c32" stroke="#ffe89e" stroke-width="1.4"/><polygon points="50,27 56,37 50,45 44,37" fill="#5bf2ad" stroke="#e8fff5" stroke-width="1.4"/></svg>`;
         case 'RAVEN':
-          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="#141a2b" stroke="#8ad4ff" stroke-width="2.4"/><path d="M22,64 C28,34 46,24 68,26 L82,34 L66,42 C66,62 52,74 28,74 Z" fill="#1f293d" stroke="#a6c8ff" stroke-width="2.2"/><circle cx="62" cy="34" r="3.4" fill="#ffe484"/></svg>`;
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#11192e" stroke="#8ad4ff" stroke-width="2.6"/><circle cx="50" cy="50" r="32" fill="none" stroke="#427aa8" stroke-width="1.4" stroke-dasharray="5 5" opacity="0.65"/><path d="M22,72 C24,52 34,36 52,26 C60,22 70,22 75,28 L86,34 L73,39 C72,54 62,68 42,74 L24,80 L30,72 Z" fill="#1b2438" stroke="#a6cfff" stroke-width="2.2" stroke-linejoin="round"/><path d="M32,62 C40,48 52,42 64,42 C56,52 46,60 32,68 Z" fill="#2c3a59" stroke="#8ad4ff" stroke-width="1.5"/><path d="M36,56 L56,48 M34,63 L52,56" stroke="#78b8e8" stroke-width="1.4" stroke-linecap="round"/><polygon points="74,28 87,34 73,38" fill="#5e6e8a" stroke="#cfe4ff" stroke-width="1.2"/><circle cx="65" cy="31" r="3.4" fill="#ffe484"/><circle cx="66" cy="30.2" r="1.2" fill="#11192e"/></svg>`;
         case 'SHIELD_N':
-          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="#1c4a5c" stroke="#ffe484" stroke-width="4"/><path d="M50,12 L50,88 M12,50 L88,50" stroke="#78f5be" stroke-width="3.2"/><circle cx="50" cy="50" r="12" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/></svg>`;
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#194a5c" stroke="#c8d8e6" stroke-width="5"/><circle cx="50" cy="50" r="35" fill="none" stroke="#ffe484" stroke-width="2"/><path d="M50,15 A35,35 0 0,1 85,50 L50,50 Z M50,85 A35,35 0 0,1 15,50 L50,50 Z" fill="#103242"/><path d="M50,15 L50,85 M15,50 L85,50" stroke="#78f5be" stroke-width="2.8"/><g fill="#ffe484"><circle cx="50" cy="11" r="2.2"/><circle cx="89" cy="50" r="2.2"/><circle cx="50" cy="89" r="2.2"/><circle cx="11" cy="50" r="2.2"/><circle cx="22" cy="22" r="2.2"/><circle cx="78" cy="22" r="2.2"/><circle cx="78" cy="78" r="2.2"/><circle cx="22" cy="78" r="2.2"/></g><circle cx="50" cy="50" r="13" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2.2"/><circle cx="47" cy="47" r="4" fill="#fff7cc" opacity="0.7"/></svg>`;
         case 'HORN':
-          return `<svg viewBox="0 0 100 100"><path d="M24,26 C26,64 52,82 80,74 C64,66 56,50 56,28 Z" fill="#e8d8b0" stroke="#8a5a18" stroke-width="2.6"/><rect x="20" y="22" width="40" height="10" rx="4" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.8"/><path d="M40,54 L58,48" stroke="#78f5be" stroke-width="4"/></svg>`;
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#142330" stroke="#c8a86b" stroke-width="2.4"/><path d="M26,24 C24,58 46,82 82,72 C64,64 56,48 56,24 Z" fill="#efe2c2" stroke="#8a5a18" stroke-width="2.4" stroke-linejoin="round"/><path d="M26,22 Q41,14 56,22 Q41,28 26,22 Z" fill="#fff8e0" stroke="#d49b35" stroke-width="1.6"/><rect x="23" y="21" width="36" height="9" rx="3" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.8"/><path d="M35,52 L57,46 L61,54 L41,62 Z" fill="#15473e" stroke="#78f5be" stroke-width="1.8"/><path d="M71,69 L83,72 L75,78 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.4"/></svg>`;
         case 'AXE':
-          return `<svg viewBox="0 0 100 100"><rect x="46" y="16" width="8" height="70" rx="3" fill="#8a5422" stroke="#ffe484" stroke-width="1.6"/><path d="M52,22 C74,16 84,32 82,54 C70,48 60,46 52,46 Z M48,24 C32,20 22,30 24,48 C34,44 42,44 48,44 Z" fill="#b8d4e8" stroke="#e8f7ff" stroke-width="2.2"/></svg>`;
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#0f2130" stroke="#7ec8e8" stroke-width="2.4"/><rect x="46" y="14" width="8" height="72" rx="3" fill="#7c481c" stroke="#ffe484" stroke-width="1.6"/><path d="M46,56 L54,62 M46,66 L54,72 M46,76 L54,82" stroke="#d99a3b" stroke-width="1.6"/><path d="M53,20 C75,14 86,28 84,54 C74,47 64,45 53,46 Z M47,20 C25,14 14,28 16,54 C26,47 36,45 47,46 Z" fill="#b8d6eb" stroke="#eef9ff" stroke-width="2.2" stroke-linejoin="round"/><path d="M56,26 C70,23 77,32 76,46 M44,26 C30,23 23,32 24,46" fill="none" stroke="#68e8ff" stroke-width="2.2" stroke-linecap="round"/><rect x="43" y="24" width="14" height="18" rx="3" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.6"/><circle cx="50" cy="85" r="5" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.4"/></svg>`;
         case 'RUNE':
-          return `<svg viewBox="0 0 100 100"><polygon points="24,14 76,14 86,26 86,74 76,86 24,86 14,74 14,26" fill="#122634" stroke="#6ae8cf" stroke-width="2.6"/><path d="M40,26 L40,74 M40,34 L62,24 M40,50 L62,40" fill="none" stroke="#96f7ff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+          return `<svg viewBox="0 0 100 100"><polygon points="26,12 74,12 86,26 84,78 72,88 28,88 16,78 14,26" fill="#122738" stroke="#6ae8cf" stroke-width="2.8" stroke-linejoin="round"/><polygon points="30,18 70,18 79,28 78,74 68,82 32,82 22,74 21,28" fill="#1b3a50" stroke="#9cf7ff" stroke-width="1.2" opacity="0.8"/><path d="M38,24 L38,76 M38,34 L64,22 M38,52 L64,40 M38,66 L58,74" fill="none" stroke="#88f7ff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M38,24 L38,76 M38,34 L64,22 M38,52 L64,40" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/></svg>`;
         case 'W_N':
         case 'GW_N': {
           const isG = sym === 'GW_N';
           const lbl = isG ? `ASGARD ${Math.round(wildMult * 2)}×` : (wildMult > 1 ? `BIFROST ${wildMult}×` : 'BIFROST');
-          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="${isG ? 'url(#gGoldenWild)' : 'url(#gLapisSun)'}" stroke="#78f5be" stroke-width="3"/><path d="M22,64 A28,28 0 0,1 78,64" fill="none" stroke="#ffe484" stroke-width="6"/><path d="M30,64 A20,20 0 0,1 70,64" fill="none" stroke="#62f5d8" stroke-width="5"/><path d="M38,64 A12,12 0 0,1 62,64" fill="none" stroke="#d49cff" stroke-width="4"/><rect x="8" y="68" width="84" height="22" rx="5" fill="#091a26" stroke="#78f5be" stroke-width="1.8"/><text x="50" y="83" text-anchor="middle" fill="#ffe794" font-family="Georgia,serif" font-weight="800" font-size="11">${lbl}</text></svg>`;
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="${isG ? 'url(#gGoldenWild)' : 'url(#gLapisSun)'}" stroke="#78f5be" stroke-width="3"/><circle cx="24" cy="22" r="1.6" fill="#fff"/><circle cx="76" cy="20" r="1.8" fill="#ffe484"/><circle cx="50" cy="18" r="1.4" fill="#fff"/><path d="M18,68 A32,32 0 0,1 82,68" fill="none" stroke="#ffe484" stroke-width="6.5"/><path d="M25,68 A25,25 0 0,1 75,68" fill="none" stroke="#5cf5d0" stroke-width="5.5"/><path d="M32,68 A18,18 0 0,1 68,68" fill="none" stroke="#72c8ff" stroke-width="5"/><path d="M39,68 A11,11 0 0,1 61,68" fill="none" stroke="#d89eff" stroke-width="4.5"/><rect x="14" y="48" width="8" height="22" rx="2" fill="url(#gGoldSun)"/><rect x="78" y="48" width="8" height="22" rx="2" fill="url(#gGoldSun)"/><rect x="8" y="68" width="84" height="22" rx="5" fill="#091a26" stroke="#78f5be" stroke-width="1.8"/><text x="50" y="83" text-anchor="middle" fill="#ffe794" font-family="Georgia,serif" font-weight="800" font-size="11">${lbl}</text></svg>`;
         }
         case 'BIFROST':
-          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="38" fill="none" stroke="#78f5be" stroke-width="2.6" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="32" fill="url(#gScGreen)" stroke="#d4fff2" stroke-width="2.8"/><circle cx="41" cy="37" r="9" fill="#ffffff" opacity="0.5"/></svg>`;
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="39" fill="none" stroke="#78f5be" stroke-width="2.6" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="33" fill="url(#gScGreen)" stroke="#d8fff4" stroke-width="2.8"/><path d="M26,56 A26,26 0 0,1 74,40" fill="none" stroke="#ffe484" stroke-width="4.5" opacity="0.85"/><path d="M30,62 A24,24 0 0,1 72,48" fill="none" stroke="#7ce8ff" stroke-width="4" opacity="0.85"/><circle cx="40" cy="36" r="9" fill="#ffffff" opacity="0.58"/><circle cx="58" cy="56" r="4" fill="#d89eff" opacity="0.7"/></svg>`;
         case 'RAGNAROK':
-          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="url(#gScRed)" stroke="#82f0ff" stroke-width="2.8"/><path d="M26,56 C30,30 50,18 72,26 C60,40 58,52 68,62 L26,56 Z" fill="#ffe484" stroke="#5c2804" stroke-width="2"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#2b0c12" stroke="#82f0ff" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="11">RAGNAROK</text></svg>`;
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="url(#gScRed)" stroke="#82f0ff" stroke-width="2.8"/><path d="M20,56 C24,28 46,16 74,24 C60,36 58,48 70,60 L20,56 Z" fill="url(#gGoldSun)" stroke="#5c2804" stroke-width="2" stroke-linejoin="round"/><path d="M24,48 L58,34 M30,54 L62,46" stroke="#82f0ff" stroke-width="2.6" stroke-linecap="round"/><polygon points="72,22 84,18 78,30" fill="#ffcf54"/><polygon points="70,56 84,60 76,48" fill="#82f0ff"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#2b0c12" stroke="#82f0ff" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="11">RAGNAROK</text></svg>`;
         default:
-          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="url(#gScGreen)" stroke="#ffe484" stroke-width="2.8"/><path d="M50,66 L50,36 M50,48 L34,34 M50,48 L66,34" stroke="#ffe484" stroke-width="4.5" stroke-linecap="round"/><circle cx="50" cy="28" r="14" fill="#78f5be" opacity="0.85"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#092920" stroke="#ffe484" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="10">YGGDRASIL</text></svg>`;
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="url(#gScGreen)" stroke="#ffe484" stroke-width="2.8"/><circle cx="50" cy="30" r="18" fill="#22b886" stroke="#a6ffdc" stroke-width="1.6"/><circle cx="36" cy="35" r="12" fill="#2cd49b" opacity="0.9"/><circle cx="64" cy="35" r="12" fill="#2cd49b" opacity="0.9"/><path d="M50,68 L50,30 M50,48 L34,34 M50,48 L66,34 M50,62 L32,68 M50,62 L68,68" stroke="url(#gGoldSun)" stroke-width="4.5" stroke-linecap="round"/><circle cx="42" cy="24" r="2" fill="#fff4b8"/><circle cx="58" cy="24" r="2" fill="#fff4b8"/><circle cx="50" cy="18" r="2.2" fill="#fff4b8"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#092920" stroke="#ffe484" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="10">YGGDRASIL</text></svg>`;
       }
     }
 
@@ -1490,37 +1521,37 @@
     // Ancient Rome SVG Art
     switch (sym) {
       case 'CAESAR':
-        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#4a0f14" stroke="#ffe484" stroke-width="3"/><circle cx="50" cy="46" r="22" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><path d="M26,42 C24,24 38,16 50,18 C62,16 76,24 74,42" fill="none" stroke="#52e3a4" stroke-width="4.5"/><path d="M28,82 Q50,66 72,82" fill="url(#gPhxRed)" stroke="#ffe484" stroke-width="2"/></svg>`;
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#4a0c12" stroke="#ffe484" stroke-width="3"/><circle cx="50" cy="50" r="36" fill="none" stroke="#c98924" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.7"/><path d="M22,84 C26,70 36,64 50,64 C64,64 74,70 78,84 Z" fill="url(#gPhxRed)" stroke="#ffe484" stroke-width="2"/><path d="M36,66 L50,76 L64,66" fill="none" stroke="#ffe484" stroke-width="2.4"/><path d="M40,65 L40,56 C33,52 30,42 32,33 C35,23 43,19 52,20 C61,21 67,27 68,36 L73,44 L67,47 L69,52 L65,55 L64,61 C60,64 56,65 52,64 L52,69 L40,65 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.8" stroke-linejoin="round"/><circle cx="59" cy="39" r="2.2" fill="#4a0c12"/><path d="M55,36 L63,36" stroke="#5c3605" stroke-width="1.6" stroke-linecap="round"/><path d="M30,36 C32,22 44,16 58,20 C64,22 68,26 70,30" fill="none" stroke="#52e3a4" stroke-width="3.6" stroke-linecap="round"/><g fill="#78f5be"><ellipse cx="36" cy="25" rx="5.5" ry="2.8" transform="rotate(-35 36 25)"/><ellipse cx="47" cy="20" rx="5.5" ry="2.8" transform="rotate(-10 47 20)"/><ellipse cx="59" cy="22" rx="5.5" ry="2.8" transform="rotate(18 59 22)"/></g></svg>`;
       case 'GLAD':
-        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#2b1612" stroke="#ffb866" stroke-width="2.6"/><path d="M26,38 Q50,14 74,38 L78,76 L50,86 L22,76 Z" fill="#9ca7b8" stroke="#ffe484" stroke-width="2.2"/><path d="M36,22 Q50,4 64,22" fill="#d92b32"/><line x1="34" y1="54" x2="66" y2="54" stroke="#18120e" stroke-width="4"/><line x1="50" y1="42" x2="50" y2="78" stroke="#18120e" stroke-width="4"/></svg>`;
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#2c1410" stroke="#ffb866" stroke-width="2.8"/><path d="M26,28 C34,8 66,8 74,28 C64,20 36,20 26,28 Z" fill="#d92b32" stroke="#ff8285" stroke-width="1.5"/><path d="M26,40 Q50,16 74,40 L79,76 L62,84 L50,86 L38,84 L21,76 Z" fill="#9eaabd" stroke="#ffe484" stroke-width="2.2" stroke-linejoin="round"/><path d="M26,44 Q50,36 74,44" fill="none" stroke="url(#gGoldSun)" stroke-width="4.5"/><path d="M32,52 L68,52 L64,78 L50,82 L36,78 Z" fill="#242933" stroke="#ffe484" stroke-width="1.6"/><line x1="50" y1="48" x2="50" y2="82" stroke="#ffe484" stroke-width="3"/><line x1="34" y1="60" x2="66" y2="60" stroke="#9eaabd" stroke-width="2.2"/><line x1="36" y1="69" x2="64" y2="69" stroke="#9eaabd" stroke-width="2.2"/><circle cx="41" cy="56" r="2.2" fill="#ffcf54"/><circle cx="59" cy="56" r="2.2" fill="#ffcf54"/></svg>`;
       case 'EAGLE':
-        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#3b0c10" stroke="#ffe484" stroke-width="2.6"/><path d="M50,46 C30,24 10,22 8,38 C16,52 30,58 44,56 Z M50,46 C70,24 90,22 92,38 C84,52 70,58 56,56 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><rect x="46" y="42" width="8" height="44" fill="#ffe484"/><rect x="30" y="64" width="40" height="12" rx="3" fill="#8f181d" stroke="#ffe484" stroke-width="1.6"/><text x="50" y="74" text-anchor="middle" fill="#ffe794" font-size="10" font-weight="800">SPQR</text></svg>`;
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#3b0a0e" stroke="#ffe484" stroke-width="2.8"/><path d="M48,46 C34,26 16,20 10,32 C16,36 22,38 26,38 C16,42 12,48 16,54 C24,54 34,54 44,54 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.8" stroke-linejoin="round"/><path d="M52,46 C66,26 84,20 90,32 C84,36 78,38 74,38 C84,42 88,48 84,54 C76,54 66,54 56,54 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.8" stroke-linejoin="round"/><path d="M43,34 C43,24 52,20 58,24 L64,28 L57,33 L56,56 L44,56 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.8" stroke-linejoin="round"/><circle cx="53" cy="27" r="2" fill="#3b0a0e"/><rect x="46" y="54" width="8" height="32" fill="#ffe484" stroke="#5c3605" stroke-width="1.2"/><rect x="28" y="64" width="44" height="14" rx="3" fill="#8f161b" stroke="#ffe484" stroke-width="1.8"/><text x="50" y="75" text-anchor="middle" fill="#ffe794" font-family="Georgia,serif" font-size="10.5" font-weight="800">SPQR</text></svg>`;
       case 'LION':
-        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#47230a" stroke="#ffb84d" stroke-width="2.6"/><circle cx="50" cy="50" r="30" fill="#b85a14" stroke="#ffe082" stroke-width="2.4" stroke-dasharray="7 3"/><circle cx="50" cy="50" r="20" fill="url(#gGoldSun)"/><circle cx="43" cy="46" r="3" fill="#241205"/><circle cx="57" cy="46" r="3" fill="#241205"/><polygon points="50,52 55,58 45,58" fill="#5c2208"/></svg>`;
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#471e08" stroke="#ffb84d" stroke-width="2.8"/><polygon points="50,12 58,22 70,17 72,29 84,32 78,44 86,54 76,62 79,74 66,76 62,87 50,82 38,87 34,76 21,74 24,62 14,54 22,44 16,32 28,29 30,17 42,22" fill="#9c420e" stroke="#ffcf54" stroke-width="1.8" stroke-linejoin="round"/><circle cx="34" cy="34" r="6" fill="url(#gGoldSun)" stroke="#5c2804" stroke-width="1.6"/><circle cx="66" cy="34" r="6" fill="url(#gGoldSun)" stroke="#5c2804" stroke-width="1.6"/><path d="M30,44 C30,30 70,30 70,44 C70,60 62,72 50,74 C38,72 30,60 30,44 Z" fill="url(#gGoldSun)" stroke="#5c2804" stroke-width="1.8"/><polygon points="36,44 45,48 38,50" fill="#2b1204"/><polygon points="64,44 55,48 62,50" fill="#2b1204"/><polygon points="45,54 55,54 50,60" fill="#5c2208"/><path d="M40,63 Q50,73 60,63 L56,70 L44,70 Z" fill="#3a0a0c" stroke="#5c2208" stroke-width="1.2"/><polygon points="42,64 45,69 47,65" fill="#fff"/><polygon points="58,64 55,69 53,65" fill="#fff"/></svg>`;
       case 'SHIELD':
-        return `<svg viewBox="0 0 100 100"><rect x="22" y="14" width="56" height="72" rx="10" fill="url(#gPhxRed)" stroke="#ffe484" stroke-width="3"/><circle cx="50" cy="50" r="11" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><path d="M26,24 L74,76 M74,24 L26,76" stroke="#ffe484" stroke-width="2.4" opacity="0.8"/></svg>`;
+        return `<svg viewBox="0 0 100 100"><path d="M22,18 Q50,10 78,18 L78,82 Q50,90 22,82 Z" fill="url(#gPhxRed)" stroke="#ffe484" stroke-width="3.2" stroke-linejoin="round"/><path d="M28,24 Q50,18 72,24 L72,76 Q50,82 28,76 Z" fill="none" stroke="#ffcf54" stroke-width="1.4" opacity="0.8"/><path d="M30,28 L46,44 M70,28 L54,44 M30,72 L46,56 M70,72 L54,56" stroke="#ffe484" stroke-width="3.2" stroke-linecap="round"/><path d="M36,44 C30,38 30,62 36,56 M64,44 C70,38 70,62 64,56" fill="none" stroke="#ffcf54" stroke-width="2.4"/><circle cx="50" cy="50" r="12" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2.2"/><circle cx="47" cy="47" r="3.5" fill="#fff8cc" opacity="0.7"/></svg>`;
       case 'CHARIOT':
-        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#261712" stroke="#f0be5b" stroke-width="2.4"/><path d="M22,56 L72,56 L78,34 L46,34 L40,56" fill="url(#gGoldSun)" stroke="#693b08" stroke-width="2"/><circle cx="38" cy="68" r="14" fill="none" stroke="#ffe484" stroke-width="4"/><circle cx="66" cy="68" r="10" fill="none" stroke="#ffe484" stroke-width="3"/></svg>`;
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#24140e" stroke="#f0be5b" stroke-width="2.6"/><path d="M16,62 L84,62" stroke="#8a5a18" stroke-width="3"/><path d="M28,58 L64,58 L74,34 C60,30 46,32 36,42 L28,58 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2" stroke-linejoin="round"/><path d="M68,36 L86,28 L76,42 Z" fill="#d92b32" stroke="#ffe484" stroke-width="1.4"/><circle cx="44" cy="64" r="16" fill="#1a0e09" stroke="#ffe484" stroke-width="3.8"/><path d="M44,48 L44,80 M28,64 L60,64 M33,53 L55,75 M55,53 L33,75" stroke="#ffcf54" stroke-width="2"/><circle cx="44" cy="64" r="4.5" fill="url(#gGoldSun)"/><path d="M74,56 L88,52" stroke="#ffe484" stroke-width="3.2" stroke-linecap="round"/></svg>`;
       case 'WREATH':
-        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="34" fill="none" stroke="#ffe484" stroke-width="7" stroke-dasharray="10 5"/><circle cx="50" cy="50" r="16" fill="#7d161b" stroke="#ffe484" stroke-width="2"/><text x="50" y="55" text-anchor="middle" fill="#ffe794" font-family="Georgia,serif" font-weight="800" font-size="14">IMP</text></svg>`;
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#3b0d18" stroke="#f0be5b" stroke-width="2.4"/><path d="M38,80 C16,66 16,32 40,18 M62,80 C84,66 84,32 60,18" fill="none" stroke="#c98c24" stroke-width="3.5" stroke-linecap="round"/><g fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1"><ellipse cx="24" cy="56" rx="8" ry="4" transform="rotate(-48 24 56)"/><ellipse cx="22" cy="40" rx="8" ry="4" transform="rotate(-18 22 40)"/><ellipse cx="32" cy="25" rx="8" ry="4" transform="rotate(14 32 25)"/><ellipse cx="76" cy="56" rx="8" ry="4" transform="rotate(48 76 56)"/><ellipse cx="78" cy="40" rx="8" ry="4" transform="rotate(18 78 40)"/><ellipse cx="68" cy="25" rx="8" ry="4" transform="rotate(-14 68 25)"/></g><polygon points="50,74 40,86 48,84 50,89 52,84 60,86" fill="#d92b32" stroke="#ffe484" stroke-width="1.2"/><polygon points="50,36 60,50 50,64 40,50" fill="url(#gScRed)" stroke="#ffe484" stroke-width="2"/></svg>`;
       case 'SWORD':
-        return `<svg viewBox="0 0 100 100"><polygon points="50,12 58,24 56,66 44,66 42,24" fill="#d8e2f0" stroke="#6d788a" stroke-width="2"/><rect x="30" y="64" width="40" height="8" rx="3" fill="url(#gGoldSun)"/><rect x="46" y="72" width="8" height="14" fill="#8a1a1f"/><circle cx="50" cy="88" r="5" fill="#ffe484"/></svg>`;
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#221614" stroke="#d49b56" stroke-width="2.4"/><polygon points="50,12 60,26 57,64 43,64 40,26" fill="#dce6f2" stroke="#5a6678" stroke-width="2" stroke-linejoin="round"/><polygon points="50,12 60,26 57,64 50,64" fill="#a8b8cc"/><line x1="50" y1="18" x2="50" y2="62" stroke="#ffffff" stroke-width="1.8"/><rect x="30" y="62" width="40" height="8" rx="4" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.6"/><rect x="46" y="70" width="8" height="14" rx="2" fill="#8f181d" stroke="#ffe484" stroke-width="1.4"/><circle cx="50" cy="86" r="5.5" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.5"/></svg>`;
       case 'COIN_LOW':
-        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="36" fill="#5e3a1c" stroke="#d49b56" stroke-width="3"/><text x="50" y="61" text-anchor="middle" fill="#ffdca8" font-family="Georgia,serif" font-weight="800" font-size="30">X</text></svg>`;
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="#6e431e" stroke="#f0be5b" stroke-width="3.2"/><circle cx="50" cy="50" r="31" fill="#4f2d11" stroke="#ffd882" stroke-width="1.6" stroke-dasharray="4 3"/><text x="50" y="62" text-anchor="middle" fill="#ffe6ad" font-family="Georgia,serif" font-weight="800" font-size="34">X</text></svg>`;
       case 'W_R':
       case 'GW_R': {
         const isE = sym === 'GW_R';
         const mTxt = duelMult ? `DUEL ${duelMult}×` : (isE ? 'EMPEROR 2×' : 'DUEL WILD');
-        return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="${isE ? 'url(#gGoldenWild)' : 'url(#gScRed)'}" stroke="#ffe89e" stroke-width="3"/><path d="M26,24 L74,64 M74,24 L26,64" stroke="#fff6d6" stroke-width="6" stroke-linecap="round"/><rect x="8" y="68" width="84" height="22" rx="5" fill="#2b080a" stroke="#ffe484" stroke-width="2"/><text x="50" y="83" text-anchor="middle" fill="#ffe794" font-family="Georgia,serif" font-weight="800" font-size="12">${mTxt}</text></svg>`;
+        return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="${isE ? 'url(#gGoldenWild)' : 'url(#gScRed)'}" stroke="#ffe89e" stroke-width="3"/><polygon points="22,20 30,20 74,60 66,66 22,26" fill="#eef6ff" stroke="#5c3605" stroke-width="1.6"/><polygon points="78,20 70,20 26,60 34,66 78,26" fill="#eef6ff" stroke="#5c3605" stroke-width="1.6"/><circle cx="50" cy="42" r="14" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><polygon points="50,32 53,39 60,42 53,45 50,52 47,45 40,42 47,39" fill="#fffbe0"/><rect x="8" y="68" width="84" height="22" rx="5" fill="#2b080a" stroke="#ffe484" stroke-width="2"/><text x="50" y="83" text-anchor="middle" fill="#ffe794" font-family="Georgia,serif" font-weight="800" font-size="12">${mTxt}</text></svg>`;
       }
       case 'DENARIUS':
-        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="38" fill="none" stroke="#ffcf54" stroke-width="2.5" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="32" fill="url(#gOrbCore)" stroke="#fff0b0" stroke-width="2.8"/><text x="50" y="55" text-anchor="middle" fill="#5c2804" font-family="Georgia,serif" font-weight="800" font-size="22">Dn</text></svg>`;
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="39" fill="none" stroke="#ffcf54" stroke-width="2.6" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="33" fill="url(#gOrbCore)" stroke="#fff4b8" stroke-width="2.8"/><circle cx="50" cy="48" r="26" fill="none" stroke="#8a4b06" stroke-width="1.6" stroke-dasharray="3 3"/><text x="50" y="56" text-anchor="middle" fill="#5c2804" font-family="Georgia,serif" font-weight="800" font-size="24">Dn</text></svg>`;
       case 'ARENA':
-        return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="url(#gScRed)" stroke="#ffb0b2" stroke-width="2.8"/><path d="M20,62 L20,34 L80,34 L80,62 Z" fill="url(#gGoldSun)" stroke="#4f2d04" stroke-width="2"/><rect x="28" y="42" width="10" height="14" rx="4" fill="#3a0a0c"/><rect x="45" y="42" width="10" height="14" rx="4" fill="#3a0a0c"/><rect x="62" y="42" width="10" height="14" rx="4" fill="#3a0a0c"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#38080b" stroke="#ff9c9e" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="12">BATTLE</text></svg>`;
+        return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="url(#gScRed)" stroke="#ffb0b2" stroke-width="2.8"/><path d="M18,64 L18,32 Q50,22 82,32 L82,64 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><g fill="#3a0a0c"><rect x="24" y="34" width="9" height="11" rx="4.5"/><rect x="38" y="32" width="9" height="13" rx="4.5"/><rect x="53" y="32" width="9" height="13" rx="4.5"/><rect x="67" y="34" width="9" height="11" rx="4.5"/><rect x="24" y="50" width="9" height="12" rx="4.5"/><rect x="38" y="50" width="9" height="12" rx="4.5"/><rect x="53" y="50" width="9" height="12" rx="4.5"/><rect x="67" y="50" width="9" height="12" rx="4.5"/></g><rect x="10" y="70" width="80" height="20" rx="5" fill="#38080b" stroke="#ff9c9e" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="12">BATTLE</text></svg>`;
       case 'RACE':
-        return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="#5e330a" stroke="#ffe484" stroke-width="2.8"/><circle cx="38" cy="48" r="14" fill="none" stroke="#ffe89e" stroke-width="4"/><circle cx="64" cy="48" r="14" fill="none" stroke="#ffe89e" stroke-width="4"/><path d="M24,36 L76,36" stroke="#ff6e70" stroke-width="5" stroke-linecap="round"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#2c1404" stroke="#ffe484" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="12">CHARIOT</text></svg>`;
+        return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="#5e2d08" stroke="#ffe484" stroke-width="2.8"/><path d="M16,26 L68,26 M22,34 L78,34" stroke="#ffcf54" stroke-width="3" stroke-linecap="round"/><circle cx="35" cy="50" r="14" fill="#2c1404" stroke="#ffe89e" stroke-width="3.6"/><path d="M35,36 L35,64 M21,50 L49,50" stroke="#ffcf54" stroke-width="2"/><circle cx="65" cy="50" r="14" fill="#2c1404" stroke="#ffe89e" stroke-width="3.6"/><path d="M65,36 L65,64 M51,50 L79,50" stroke="#ffcf54" stroke-width="2"/><path d="M24,36 L76,36 L82,22 L48,22 Z" fill="#d92b32" stroke="#ffe484" stroke-width="1.6"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#2c1404" stroke="#ffe484" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="12">CHARIOT</text></svg>`;
       default:
-        return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="#4f164f" stroke="#ffe484" stroke-width="2.8"/><polygon points="50,16 62,42 84,42 66,56 72,76 50,64 28,76 34,56 16,42 38,42" fill="#ffe484"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#290a29" stroke="#ffe484" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="11">IMPERIUM</text></svg>`;
+        return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="#4f144f" stroke="#ffe484" stroke-width="2.8"/><path d="M20,64 L20,26 L80,26 L80,64 L62,64 L62,44 A12,12 0 0,0 38,44 L38,64 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><polygon points="50,15 54,23 62,23 56,28 58,36 50,31 42,36 44,28 38,23 46,23" fill="#fff4b8"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#290a29" stroke="#ffe484" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="11">IMPERIUM</text></svg>`;
     }
   }
 
@@ -1588,7 +1619,7 @@
     createEmptyRuneSpots, cloneRuneSpots, getNorseClusterPay, resolveNorseClusters,
     simPoseidonCollectorFast, simOlympusFsFast, simOracleWheelFast, simLabyrinthFast,
     simCaesarTriumphFast, simColosseumFsFast, simChariotRaceFast,
-    simValhallaHoardFast, simRagnarokFsFast, simNineRealmsWheelFast, runEraSample,
+    simValhallaHoardFast, simRagnarokFsFast, simNineRealmsWheelFast, rollBonusRingMult, runEraSample,
     getEraSymbolSVG, getWonderSVG,
   };
 
