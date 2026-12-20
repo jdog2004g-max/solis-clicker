@@ -103,8 +103,8 @@
     return {
       version: 5,
       activeEra: 'egypt',
-      unlockedEras: { egypt: true, greece: false, rome: false, norse: false },
-      wonders: { egypt: false, greece: false, rome: false, norse: false },
+      unlockedEras: { egypt: true, greece: false, rome: false, norse: false, camelot: false },
+      wonders: { egypt: false, greece: false, rome: false, norse: false, camelot: false },
       pantheon: { points: 0, totalPoints: 0, nodes: {} },
       trophies: {},
       autoStops: { onBonus: false, onBigWin: false, onPrestige: false },
@@ -121,6 +121,7 @@
         greece: defaultEraState('greece'),
         rome: defaultEraState('rome'),
         norse: defaultEraState('norse'),
+        camelot: defaultEraState('camelot'),
       },
       lastSavedAt: Date.now(),
     };
@@ -146,6 +147,7 @@
           greece: defaultEraState('greece'),
           rome: defaultEraState('rome'),
           norse: defaultEraState('norse'),
+          camelot: defaultEraState('camelot'),
         },
         lastSavedAt: p.lastSavedAt || Date.now(),
       };
@@ -157,18 +159,21 @@
       greece: hydrateEraState('greece', p.eras?.greece),
       rome: hydrateEraState('rome', p.eras?.rome),
       norse: hydrateEraState('norse', p.eras?.norse),
+      camelot: hydrateEraState('camelot', p.eras?.camelot),
     };
     const wonders = {
       egypt: Boolean(p.wonders?.egypt),
       greece: Boolean(p.wonders?.greece),
       rome: Boolean(p.wonders?.rome),
       norse: Boolean(p.wonders?.norse),
+      camelot: Boolean(p.wonders?.camelot),
     };
     const unlockedEras = {
       egypt: true,
       greece: Boolean(p.unlockedEras?.greece || wonders.egypt),
       rome: Boolean(p.unlockedEras?.rome || wonders.greece),
       norse: Boolean(p.unlockedEras?.norse || wonders.rome),
+      camelot: Boolean(p.unlockedEras?.camelot || wonders.norse),
     };
     const activeEra = (ERA_ORDER.includes(p.activeEra) && unlockedEras[p.activeEra]) ? p.activeEra : 'egypt';
     const pan = p.pantheon || {};
@@ -436,7 +441,7 @@
   let LIVE_BASE_STRIPS = [];
   let LIVE_FS_STRIPS = [];
   let LIVE_MATH = null;
-  const ERA_EV_CACHE = { egypt: 0.3835, greece: 0.56, rome: 0.65, norse: 0.54 };
+  const ERA_EV_CACHE = { egypt: 0.3835, greece: 0.56, rome: 0.65, norse: 0.54, camelot: 0.62 };
   let eraMathJobSeq = 0;
   let eraMathDebounceTimer = null;
 
@@ -656,6 +661,10 @@
     solarEclipse() { this.t(82.4, 0.65, 'triangle', 0.22, 0, 123.5); [246.9, 329.6, 493.9, 659.25].forEach((f, i) => this.t(f, 0.46, 'sine', 0.14, 0.08 + i * 0.08)); }
     sandstormRush() { this.t(140, 0.55, 'sawtooth', 0.14, 0, 420); this.t(330, 0.45, 'triangle', 0.12, 0.1, 220); }
     frostBurst() { this.t(1180, 0.14, 'sine', 0.15, 0, 1860); this.t(740, 0.18, 'triangle', 0.12, 0.03, 1480); }
+    dragonRoar() { this.t(76, 0.62, 'sawtooth', 0.22, 0, 44); this.t(196, 0.42, 'sawtooth', 0.14, 0.08, 128); this.t(520, 0.28, 'triangle', 0.12, 0.18, 280); }
+    excaliburRing() { [329.6, 493.9, 659.25, 987.77, 1318.5].forEach((f, i) => this.t(f, 0.42, 'triangle', 0.15, i * 0.05)); }
+    joustClash() { this.t(145, 0.26, 'sawtooth', 0.18, 0, 72); this.t(940, 0.16, 'triangle', 0.16, 0.04, 480); this.t(1420, 0.18, 'sine', 0.13, 0.07, 780); }
+    mysteryFlip() { this.t(587.3, 0.12, 'triangle', 0.14, 0, 880); this.t(880, 0.16, 'sine', 0.12, 0.04, 1174.7); }
     suspenseBeat(stage, prog, kind) {
       const bf = (kind === 'orb' ? 118 : 136) * (1 + (stage - 1) * 0.14 + prog * 0.34);
       this.t(bf, 0.13, 'triangle', 0.22, 0, bf * 0.62);
@@ -687,8 +696,8 @@
 
   const dom = {
     app: $('app'), sanctumHeaderSub: $('sanctumHeaderSub'),
-    eraBtns: { egypt: $('eraBtnEgypt'), greece: $('eraBtnGreece'), rome: $('eraBtnRome'), norse: $('eraBtnNorse') },
-    eraSubs: { egypt: $('eraSubEgypt'), greece: $('eraSubGreece'), rome: $('eraSubRome'), norse: $('eraSubNorse') },
+    eraBtns: { egypt: $('eraBtnEgypt'), greece: $('eraBtnGreece'), rome: $('eraBtnRome'), norse: $('eraBtnNorse'), camelot: $('eraBtnCamelot') },
+    eraSubs: { egypt: $('eraSubEgypt'), greece: $('eraSubGreece'), rome: $('eraSubRome'), norse: $('eraSubNorse'), camelot: $('eraSubCamelot') },
     btnFastBonus: $('btnFastBonus'), btnFxMode: $('btnFxMode'), btnNotation: $('btnNotation'), btnSound: $('btnSound'),
     currencyLabel: $('currencyLabel'), shardsLabel: $('shardsLabel'),
     creditsVal: $('creditsVal'), cpsVal: $('cpsVal'), stakeVal: $('stakeVal'), wildMultLbl: $('wildMultLbl'),
@@ -802,6 +811,15 @@
         ['EAGLE', 'CAESAR', 'SHIELD', 'COIN_LOW'],
         ['LION', 'W_R', 'GLAD', 'SWORD'],
         ['CHARIOT', 'CAESAR', 'EAGLE', 'WREATH'],
+      ];
+    }
+    if (id === 'camelot') {
+      return [
+        ['CASTLE', 'ARTHUR', 'LONGBOW', 'ROSE'],
+        ['DRAGON', 'W_C', 'MERLIN', 'CROWN'],
+        ['KNIGHT', 'MYSTERY', 'GRAIL', 'CASTLE'],
+        ['MERLIN', 'W_C', 'ARTHUR', 'LONGBOW'],
+        ['GRAIL', 'DRAGON', 'KNIGHT', 'CROWN'],
       ];
     }
     if (id === 'norse') {
@@ -1437,6 +1455,7 @@
     const jpTitle = eraId() === 'greece' ? 'OLYMPIAN JACKPOT WIN!'
       : eraId() === 'rome' ? 'IMPERIAL JACKPOT WIN!'
       : eraId() === 'norse' ? 'VALHALLA JACKPOT WIN!'
+      : eraId() === 'camelot' ? 'CAMELOT ROYAL JACKPOT!'
       : 'SOLAR JACKPOT WIN!';
     let hit = null;
     if (pct >= 35) {
@@ -1648,13 +1667,13 @@
       runeCls = runeSpot >= 8 ? ' rune-spot-cell rune-spot-high' : ' rune-spot-cell';
       badge += `<span class="rune-spot-badge">${runeSpot}×</span>`;
     }
-    const gwCls = (sym === 'GW' || sym === 'GW_G' || sym === 'GW_R' || sym === 'GW_N') ? ' golden-wild-cell' : '';
+    const gwCls = (sym === 'GW' || sym === 'GW_G' || sym === 'GW_R' || sym === 'GW_N' || sym === 'GW_C') ? ' golden-wild-cell' : '';
     const blkCls = sym === 'BLANK' ? ' blank-cell' : '';
     return `<div class="sym-cell ${extraCls}${gwCls}${blkCls}${runeCls}" data-sym="${sym}"><div class="sym-cell-inner">${getSymbolSVG(sym, wildMult, duelMult)}${badge}</div></div>`;
   }
 
   function renderStaticGrid(grid, orbPrizes, wildMult, stake, opts = {}) {
-    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null } = opts;
+    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null } = opts;
     const { cols, rows } = eraMeta();
     for (let c = 0; c < cols; c++) {
       const track = dom.reelTracks[c];
@@ -1669,6 +1688,8 @@
         if (rubySet && rubySet.has(key)) clsList.push('ruby-strike');
         if (surgeSet && surgeSet.has(key)) clsList.push('emerald-surge');
         if (stickyMap && stickyMap[key]) clsList.push('sticky-duel-cell');
+        if (mysteryFrameSet && mysteryFrameSet.has(key)) clsList.push('sticky-mystery-frame');
+        if (flipSet && flipSet.has(key)) clsList.push('mystery-shield-flip');
         const dm = duelMults ? duelMults[key] : (stickyMap && stickyMap[key] ? stickyMap[key].mult : null);
         const rev = Boolean(revealDuelSet && revealDuelSet.has(key));
         const rSpot = runeSpots && runeSpots[c] ? (runeSpots[c][r] || 0) : 0;
@@ -1686,9 +1707,9 @@
     let html = '';
     for (let i = 0; i < count; i++) {
       const left = ((i * 7.3 + (i % 3) * 4.1) % 94) + 3;
-      const top = id === 'rome' ? (68 + (i % 5) * 7) : id === 'norse' ? (6 + (i * 11) % 38) : id === 'greece' ? (12 + (i * 19) % 74) : (20 + (i * 23) % 72);
+      const top = (id === 'rome' || id === 'camelot') ? (68 + (i % 5) * 7) : id === 'norse' ? (6 + (i * 11) % 38) : id === 'greece' ? (12 + (i * 19) % 74) : (20 + (i * 23) % 72);
       const size = 3 + (i % 3) * 1.4;
-      const dur = (id === 'greece' ? 3.4 : id === 'rome' ? 4.4 : id === 'norse' ? 5.2 : 6.2) + (i % 5) * 0.75;
+      const dur = (id === 'greece' ? 3.4 : (id === 'rome' || id === 'camelot') ? 4.6 : id === 'norse' ? 5.2 : 6.2) + (i % 5) * 0.75;
       const delay = -((i * 0.85) % dur);
       const sway = (i % 2 === 0 ? 1 : -1) * (10 + (i % 4) * 6);
       html += `<span class="amb-mote amb-${id}" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;--dur:${dur.toFixed(2)}s;--delay:${delay.toFixed(2)}s;--sway:${sway}px;"></span>`;
@@ -1992,6 +2013,52 @@
     await runCabinetEventFx(`
       <div class="sandstorm-backdrop"></div>
       ${gusts}`, { baseMs: 1020, fastMs: 500, sfxFn: () => sfx.sandstormRush(), burstColor: '#f6c854' });
+  }
+
+  async function playDragonHoardTrigger() {
+    const coins = rootState.lowFx ? '' : Array.from({ length: 14 }, (_, i) => {
+      const left = 6 + ((i * 6.8) % 88);
+      const dly = ((i % 5) * 0.06).toFixed(2);
+      return `<span class="rain-coin" style="left:${left.toFixed(1)}%;--c-delay:${dly}s;"></span>`;
+    }).join('');
+    await runCabinetEventFx(`
+      <div class="dragon-fire-backdrop"></div>
+      <div class="dragon-flame-wave" style="top:12%;--df-d:0s;"></div>
+      <div class="dragon-flame-wave" style="top:44%;--df-d:0.1s;"></div>
+      ${coins}`, { baseMs: 1080, fastMs: 520, sfxFn: () => sfx.dragonRoar(), burstColor: '#ff8a2e' });
+  }
+
+  async function playCamelotSiegeTrigger() {
+    await runCabinetEventFx(`
+      <div class="excalibur-sky-backdrop"></div>
+      <svg class="excalibur-sky-sword" viewBox="0 0 140 260">
+        <polygon points="70,10 84,42 80,176 60,176 56,42" fill="#eef8ff" stroke="#ffe484" stroke-width="3"/>
+        <line x1="70" y1="22" x2="70" y2="172" stroke="#ffffff" stroke-width="4"/>
+        <rect x="24" y="168" width="92" height="16" rx="6" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2.4"/>
+        <rect x="61" y="184" width="18" height="46" rx="4" fill="#8f181d" stroke="#ffe484" stroke-width="2"/>
+        <circle cx="70" cy="238" r="14" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2.4"/>
+      </svg>
+      <div class="bifrost-ring" style="--ring-d:0.22s;border-color:#ffe484;"></div>
+      <div class="bifrost-ring" style="--ring-d:0.36s;border-color:#78f5be;"></div>`, { baseMs: 1100, fastMs: 540, sfxFn: () => sfx.excaliburRing(), burstColor: '#ffe484' });
+  }
+
+  async function playJoustTrigger() {
+    await runCabinetEventFx(`
+      <div class="chariot-backdrop"></div>
+      <div class="joust-lance joust-lance-l"></div>
+      <div class="joust-lance joust-lance-r"></div>
+      <div class="bifrost-ring" style="--ring-d:0.32s;border-color:#ffe89e;"></div>`, { baseMs: 1020, fastMs: 500, sfxFn: () => sfx.joustClash(), burstColor: '#ffcf54' });
+  }
+
+  async function playDragonLairTrigger() {
+    await runCabinetEventFx(`
+      <div class="dragon-fire-backdrop"></div>
+      <svg class="lair-eye-wrap" viewBox="0 0 220 90">
+        <polygon points="18,32 88,52 38,68" fill="#ffe866" stroke="#ff5e1c" stroke-width="3"/>
+        <polygon points="202,32 132,52 182,68" fill="#ffe866" stroke="#ff5e1c" stroke-width="3"/>
+        <ellipse cx="52" cy="49" rx="5" ry="13" fill="#180506"/>
+        <ellipse cx="168" cy="49" rx="5" ry="13" fill="#180506"/>
+      </svg>`, { baseMs: 1080, fastMs: 520, sfxFn: () => sfx.dragonRoar(), burstColor: '#ff642e' });
   }
 
   function easeOutGravityBounce(t) {
@@ -2356,6 +2423,83 @@
     clearFxOverlay();
   }
 
+  async function animateCamelotReveal(ev, orbPrizes, wildMult, stake, opts = {}) {
+    const { stickyFrames = null } = opts;
+    const speed = Math.min(2.4, Math.sqrt(getMotorMult()) * getActiveSpinSpeed());
+    const hasMystery = ev.mysteryCoords && ev.mysteryCoords.length > 0;
+    const expCols = Object.keys(ev.expandedReels || {}).map(Number);
+    const hasExpand = expCols.length > 0;
+
+    // Build per-cell multiplier badge map for Expanded Excalibur Reels
+    const excalMults = {};
+    const excalRevealKeys = new Set();
+    for (const c of expCols) {
+      const m = ev.expandedReels[c].mult;
+      for (let r = 0; r < 4; r++) {
+        if (ev.resolvedGrid[c][r] === 'W_C' || ev.resolvedGrid[c][r] === 'GW_C') {
+          excalMults[`${c},${r}`] = m;
+          excalRevealKeys.add(`${c},${r}`);
+        }
+      }
+    }
+
+    if (hasMystery) {
+      const flipSet = new Set(ev.mysteryCoords.map((pt) => `${pt.col},${pt.row}`));
+      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+        mysteryFrameSet: stickyFrames,
+        flipSet,
+        duelMults: excalMults,
+      });
+      sfx.mysteryFlip();
+      const vr = dom.reelsViewport.getBoundingClientRect();
+      for (const pt of ev.mysteryCoords) {
+        const { cx, cy } = getCellCenterInViewport(pt.col, pt.row);
+        spawnParticleBurst(vr.left + cx, vr.top + cy, '#ffe484', 7);
+      }
+      const revName = (E.CAMELOT_SYM_META[ev.mysteryRevealSym] || ev.mysteryRevealSym || '').toUpperCase();
+      spawnGridWinPopup(ev.mysteryCoords, `MYSTERY → ${revName}!`);
+      await sleep(Math.round(280 / speed));
+    }
+
+    if (hasExpand) {
+      if (dom.fxOverlaySvg && dom.reelsViewport) {
+        const vpW = dom.reelsViewport.clientWidth || 540;
+        const vpH = dom.reelsViewport.clientHeight || (getCellHeight() * 4);
+        const vr = dom.reelsViewport.getBoundingClientRect();
+        dom.fxOverlaySvg.setAttribute('viewBox', `0 0 ${vpW} ${vpH}`);
+        let svgHtml = '';
+        for (const c of expCols) {
+          const colEl = dom.reelCols[c];
+          const x = colEl ? colEl.offsetLeft : (c * (vpW / 5));
+          const w = colEl ? colEl.offsetWidth : (vpW / 5);
+          svgHtml += `<rect class="excalibur-reel-beam" x="${x.toFixed(1)}" y="0" width="${w.toFixed(1)}" height="${vpH}" rx="8"/>`;
+          spawnParticleBurst(vr.left + x + w * 0.5, vr.top + vpH * 0.5, '#ffe89e', 14);
+        }
+        dom.fxOverlaySvg.innerHTML = svgHtml;
+      }
+      sfx.excaliburRing();
+      triggerCabinetShake();
+      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+        winCellMask: ev.winCellMask,
+        anyWin: ev.wins.length > 0,
+        duelMults: excalMults,
+        revealDuelSet: excalRevealKeys,
+        mysteryFrameSet: stickyFrames,
+      });
+      const maxEx = Math.max(...expCols.map((c) => ev.expandedReels[c].mult));
+      spawnGridWinPopup(expCols.map((c) => ({ col: c, row: 1 })), `EXCALIBUR ${maxEx}× REEL!`);
+      await sleep(Math.round(320 / speed));
+      clearFxOverlay();
+    } else {
+      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+        winCellMask: ev.winCellMask,
+        anyWin: ev.wins.length > 0,
+        duelMults: excalMults,
+        mysteryFrameSet: stickyFrames,
+      });
+    }
+  }
+
   /* ----- Interactive Hover / Tap Symbol Paytable Popover ----- */
   let pinnedPopoverCell = null;
 
@@ -2367,10 +2511,15 @@
     if (sym === 'BLANK') {
       return { name, tag: 'VOLATILITY SPACER', note: 'Non-paying stone block added in High & Extreme Volatility to concentrate RTP into big hits and Bonuses.' };
     }
+    if (sym === 'MYSTERY') {
+      return { name, tag: 'MYSTERY SHIELD', note: 'All Knight Mystery Shields flip together into the SAME high-value symbol — or an Excalibur Expanding Wild! Sticks as Golden Frames in Siege FS.' };
+    }
     if (sym === cfg.gWildSym) {
       const note = id === 'rome'
         ? `Mastery Golden Gladiator Wild! Always clashes in a Duel for 4×–10× boosted multipliers and substitutes for all regular symbols.`
-        : `Mastery 4th-Tier Golden Wild! Substitutes for all regular symbols with ${(h.wildMult * 2).toFixed(0)}× boosted Wild Multiplier.`;
+        : id === 'camelot'
+          ? `Mastery Golden Excalibur! Expands to cover the ENTIRE reel with 2× boosted multipliers!`
+          : `Mastery 4th-Tier Golden Wild! Substitutes for all regular symbols with ${(h.wildMult * 2).toFixed(0)}× boosted Wild Multiplier.`;
       return { name, tag: 'GOLDEN WILD · MASTERY', note };
     }
     if (sym === cfg.wildSym) {
@@ -2380,11 +2529,13 @@
           ? `Substitutes for all regular symbols with ${h.wildMult}× Wild Multiplier and shatters during Lightning Cascades.`
           : id === 'norse'
             ? `Valkyrie Rune Wild: Bridges adjacent orthogonal clusters on the 6×5 Valhalla board with ${h.wildMult}× Wild power!`
-            : `Substitutes for all regular symbols on Reels 2–4 with ${h.wildMult}× Wild Multiplier.`;
+            : id === 'camelot'
+              ? `Excalibur Expanding Wild (Reels 2–4): Expands full-reel with a 2×–5×+ Multiplier Beam! Grows +1× each landing in Siege FS!`
+              : `Substitutes for all regular symbols on Reels 2–4 with ${h.wildMult}× Wild Multiplier.`;
       return { name, tag: 'WILD SYMBOL', note };
     }
     if (sym === cfg.orbSym) {
-      const bonusName = id === 'greece' ? 'Poseidon Pearl Collector' : id === 'rome' ? 'Caesar Triumph Hold & Win' : id === 'norse' ? 'Valhalla Hoard Hold & Spin' : 'Sun Vault Hold & Win';
+      const bonusName = id === 'greece' ? 'Poseidon Pearl Collector' : id === 'rome' ? 'Caesar Triumph Hold & Win' : id === 'norse' ? 'Valhalla Hoard Hold & Spin' : id === 'camelot' ? 'Dragon’s Hoard Hold & Spin' : 'Sun Vault Hold & Win';
       return { name, tag: 'HOLD & WIN ORB', note: `Carries instant cash prizes, Progressive Jackpots, or special Collector/Doubler/+1 Life Modifier Orbs. Land 6+ to trigger ${bonusName}!` };
     }
     if (cfg.isScatter(sym)) {
@@ -2403,6 +2554,9 @@
       if (sym === 'RACE') return { name, tag: 'RACE SCATTER', note: 'Triggers the Circus Maximus Chariot Jackpot Race — first chariot to 6 laps wins its Progressive Jackpot!' };
       if (sym === 'RAGNAROK') return { name, tag: 'FREE SPINS SCATTER', note: `3+ Ragnarok Horns (or random Pop) trigger ${h.baseFsSpins} Ragnarok Free Spins where glowing Rune Multiplier Spots (up to ${h.maxRuneSpot || 32}×) NEVER reset!` };
       if (sym === 'YGGDRASIL') return { name, tag: 'WHEEL SCATTER', note: 'Triggers the Yggdrasil Nine Realms Wheel for Jackpots, Runic Gold bursts, or Super Ragnarok Free Spins!' };
+      if (sym === 'SIEGE') return { name, tag: 'FREE SPINS SCATTER', note: `3+ Siege Banners (or random Pop) trigger ${h.baseFsSpins} Siege of Camelot Free Spins with Sticky Mystery Frames & growing Excalibur Wild Reels!` };
+      if (sym === 'JOUST') return { name, tag: 'TOURNAMENT SCATTER', note: 'Triggers the Grand Royal Jousting Tournament — charge through 3 Knight clashes with a 2×–5× Ring for Jackpots or Super Siege FS!' };
+      if (sym === 'LAIR') return { name, tag: 'BOSS BONUS SCATTER', note: 'Triggers the Dragon’s Lair Boss Encounter — strike the Red Dragon for Boss Multipliers + a guaranteed Minor/Major/Grand Jackpot Chest!' };
       return { name, tag: 'BONUS SCATTER', note: 'Triggers a signature Era Bonus round when 3+ land or on a lucky Vessel Pop.' };
     }
     const idx = cfg.regSyms.indexOf(sym);
@@ -2413,7 +2567,9 @@
         ? 'Pays left-to-right across 1,024 Ways. Boosted massively when paired with Gladiator Duel Wilds!'
         : id === 'norse'
           ? `6×5 Cluster-Pays! Connect 5+ matching symbols orthogonally to shatter & charge Rune Multiplier Spots (2× → ${h.maxRuneSpot || 32}×)!`
-          : 'Pays left-to-right across 243 Ways (scaled by your live Stake, Sanctum & Hot Streak).';
+          : id === 'camelot'
+            ? 'Pays left-to-right across 1,024 Ways! Pair with Excalibur Expanding Wild Reels & Knight Mystery Shields!'
+            : 'Pays left-to-right across 243 Ways (scaled by your live Stake, Sanctum & Hot Streak).';
     return { name, tag, note };
   }
 
@@ -4503,6 +4659,535 @@
   }
 
   /* =========================================================================
+     9E. MEDIEVAL ENGLAND BONUSES: DRAGON HOARD, CAMELOT SIEGE, JOUST, LAIR
+     ========================================================================= */
+  async function runDragonHoardBonus(initCoords, stake) {
+    const h = eraHelpers();
+    const jp = E.CAMELOT_JACKPOTS;
+    const totalCells = 20;
+
+    await playDragonHoardTrigger();
+
+    if (state.fastBonusOn) {
+      const res = E.simDragonHoardFast(initCoords.length, h, stake, state.progMults);
+      for (const tier of res.hitTiers) state.progMults[tier] = 0;
+      state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+      if (res.hitGrand) state.stats.grands++;
+      advanceBounty('vaults', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', res.hitGrand ? 'Dragon Hoard 20/20 GRAND' : 'Dragon’s Hoard', res.total);
+      awardCredits(res.total, { popup: true, popupText: `DRAGON HOARD +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Dragon’s Hoard won +${fmtNum(res.total)} Sv!`);
+      checkAutoSmartStop('onBonus', `Dragon’s Hoard completed (+${fmtNum(res.total)} Sv)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const locked = {};
+    const hitTiers = new Set();
+    for (const pt of initCoords) {
+      const p = E.drawEraOrbPrize('camelot', hasMastery());
+      if (p.tier) hitTiers.add(p.tier);
+      locked[`${pt.col},${pt.row}`] = { val: getOrbCreditValue(p, stake), tier: p.tier, isDragon: false, mod: null };
+    }
+
+    const livesState = { maxLives: h.holdStartLives };
+    let lives = livesState.maxLives;
+    const hitPermille = getEffectiveHoldHitPermille(h);
+    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+    const dragonPermille = 160 + (state.upg.vaultMastery || 0) * 30;
+    const sovSvg = E.getEraSymbolSVG('camelot', 'SOVEREIGN');
+    const dragSvg = E.getEraSymbolSVG('camelot', 'DRAGON');
+
+    sfx.vesselPop(); triggerCabinetShake();
+    await showCabinetOverlay({
+      kicker: '6+ GOLD SOVEREIGNS LANDED', title: 'DRAGON’S HOARD HOLD & SPIN',
+      amount: `${Object.keys(locked).length} / 20 LOCKED`,
+      sub: `${livesState.maxLives} Respins — Fire Dragons swoop across rows & columns to torch & 1.85× Sovereigns! Fill 20/20 for GRAND!`,
+      btnText: 'CLAIM HOARD', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    dom.modeBadge.textContent = 'DRAGON HOARD';
+    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Fire Dragons & Modifier Orbs active!`;
+    dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
+    dom.vaultOverlay.classList.add('active');
+
+    const renderBoard = (justLocked = null, boostedSet = null) => {
+      let html = '';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 5; c++) {
+          const k = `${c},${r}`, item = locked[k];
+          if (item) {
+            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
+            const bf = boostedSet && boostedSet.has(k) ? ' mod-boost-flash' : '';
+            const drCls = item.isDragon ? ' dragon-locked' : '';
+            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.isDragon ? dragSvg : sovSvg);
+            const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : (item.isDragon ? 'FIRE ' : '');
+            html += `<div class="vault-cell locked${drCls}${modCls}${jl}${bf}">${art}<span class="orb-label-badge${tc}">${prefix}${item.tier || fmtNum(item.val, 0)}</span></div>`;
+          } else {
+            html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
+          }
+        }
+      }
+      dom.vaultOverlay.innerHTML = html;
+    };
+
+    renderBoard();
+    await sleep(320);
+    const cellH = getCellHeight();
+
+    while (lives > 0 && Object.keys(locked).length < totalCells) {
+      const cntNow = Object.keys(locked).length;
+      const isSusp = lives === 1 || cntNow >= 18;
+      dom.modeInfo.textContent = isSusp
+        ? `FINAL TENSION! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to CAMELOT GRAND!`
+        : `Respins: ${lives}/${livesState.maxLives} · Gold Sovereigns, Fire Dragons & Modifier Orbs...`;
+
+      const cellTasks = [];
+      const newlyLocked = new Set();
+      const boostedSet = new Set();
+      let dragonMsg = null;
+      let modToast = null;
+
+      for (let c = 0; c < 5; c++) {
+        for (let r = 0; r < 4; r++) {
+          const k = `${c},${r}`;
+          if (locked[k]) continue;
+          const cellEl = dom.vaultOverlay.querySelector(`[data-vcell="${k}"]`);
+          if (!cellEl) continue;
+
+          const didHit = csprngInt(1000) < hitPermille;
+          let item = null;
+          if (didHit) {
+            const roll = csprngInt(1000);
+            if (roll < modPermille) {
+              const mo = drawModifierOrb(livesState.maxLives < 5);
+              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
+              item = { ...applied.item, isDragon: false };
+              for (const bk of applied.boostedKeys) boostedSet.add(bk);
+              modToast = [applied.toastTitle, applied.toastMsg];
+            } else if (roll < modPermille + dragonPermille) {
+              // Fire Dragon torches its entire row OR column (multiplying every locked coin on it by 1.85×)!
+              const burnRow = csprngInt(2) === 0;
+              let burned = 0;
+              for (const [ek, evItem] of Object.entries(locked)) {
+                const [ec, er] = ek.split(',').map(Number);
+                if ((burnRow && er === r) || (!burnRow && ec === c)) {
+                  evItem.val *= 1.85;
+                  boostedSet.add(ek);
+                  burned++;
+                }
+              }
+              if (burned === 0) {
+                const keysAll = Object.keys(locked);
+                for (let b = 0; b < Math.min(3, keysAll.length); b++) {
+                  const pickK = keysAll[csprngInt(keysAll.length)];
+                  locked[pickK].val *= 1.85;
+                  boostedSet.add(pickK);
+                  burned++;
+                }
+              }
+              dragonMsg = `FIRE DRAGON TORCHED ${burnRow ? `ROW ${r + 1}` : `REEL ${c + 1}`} (${burned} Coins ×1.85)!`;
+              item = { val: stake * h.orbCrownMult * 5, tier: null, isDragon: true, mod: null };
+            } else {
+              const p = E.drawEraOrbPrize('camelot', hasMastery());
+              if (p.tier) hitTiers.add(p.tier);
+              item = { val: getOrbCreditValue(p, stake), tier: p.tier, isDragon: false, mod: null };
+            }
+            locked[k] = item;
+            newlyLocked.add(k);
+          }
+
+          const fillerCnt = (isSusp ? 9 : 5) + c * 2;
+          let trackHtml = '';
+          if (didHit) {
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.isDragon ? dragSvg : sovSvg);
+            trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
+          } else {
+            trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
+          }
+          for (let f = 0; f < fillerCnt; f++) {
+            trackHtml += `<div class="vault-mini-item blur-orb">${f % 2 === 0 ? sovSvg : '<div class="vault-blank-glyph"></div>'}</div>`;
+          }
+          cellEl.classList.toggle('vault-suspense', isSusp);
+          cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
+          const trackEl = cellEl.firstElementChild;
+          const startY = -fillerCnt * cellH;
+          trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
+          const durMs = ((isSusp ? 740 : 450) + c * 95 + r * 30) / (getMotorMult() * getBonusSpeed());
+          cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
+        }
+      }
+
+      await animateVaultTasks(cellTasks, isSusp);
+
+      if (newlyLocked.size > 0) {
+        lives = livesState.maxLives;
+        if (dragonMsg) sfx.dragonRoar();
+        sfx.win(dragonMsg || modToast ? 1 : 0, newlyLocked.size + 1);
+        triggerCabinetShake();
+        if (modToast) dom.modeInfo.textContent = `${modToast[0]} — ${modToast[1]}`;
+        else if (dragonMsg) dom.modeInfo.textContent = dragonMsg;
+      } else {
+        lives--;
+        if (isSusp) sfx.nearMissSigh();
+        else sfx.reelStop(2, false);
+      }
+      renderBoard(newlyLocked, boostedSet);
+      dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
+      await sleep(Math.round(350 / (getMotorMult() * getBonusSpeed())));
+    }
+
+    let total = Object.values(locked).reduce((a, x) => a + x.val, 0);
+    const lockedCnt = Object.keys(locked).length;
+    const hitGrand = lockedCnt >= totalCells;
+    if (hitGrand) {
+      total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      hitTiers.add('GRAND');
+      showToast('20/20 CAMELOT GRAND JACKPOT!', `1.5× Full Board + GRAND! Won +${fmtNum(total)} Sv!`);
+    } else if (lockedCnt >= Math.ceil(totalCells * 0.75)) {
+      total *= 1.35;
+    }
+    for (const tier of hitTiers) state.progMults[tier] = 0;
+    state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+    if (hitGrand) state.stats.grands++;
+    advanceBounty('vaults', 1);
+
+    const hit = recordPrestigeTierWin(total, { skipHistory: true });
+    recordBigHit('bonus', hitGrand ? 'Dragon Hoard 20/20 GRAND' : 'Dragon’s Hoard', total);
+    awardCredits(total, { popup: true, popupText: `DRAGON HOARD +${fmtNum(total)}!`, popupCls: 'big' });
+    animateWinCountUp(total, 700);
+    sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : 38);
+
+    await showCabinetOverlay({
+      kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'DRAGON’S HOARD COMPLETE',
+      title: `${lockedCnt} GOLD SOVEREIGNS CLAIMED`,
+      amount: `+${fmtNum(total)} Sv`, sub: 'Royal Gold Sovereigns added to your Camelot treasury!',
+      btnText: 'COLLECT', autoMs: 2400, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+    });
+    dom.vaultOverlay.classList.remove('active');
+    checkAutoSmartStop('onBonus', `Dragon’s Hoard completed (+${fmtNum(total)} Sv)!`);
+    updateHud();
+    return total;
+  }
+
+  async function runCamelotSiegeFreeSpins(stake, bonusSpins = 0, startExpandBonus = 0, title = 'SIEGE OF CAMELOT FREE SPINS') {
+    const h = eraHelpers();
+    await playCamelotSiegeTrigger();
+    if (state.fastBonusOn) {
+      const res = E.simCamelotSiegeFsFast(LIVE_FS_STRIPS, h, stake, state.progMults, bonusSpins, startExpandBonus);
+      state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+      advanceBounty('freeSpins', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', 'Siege of Camelot FS', res.total);
+      awardCredits(res.total, { popup: true, popupText: `CAMELOT FS +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 600);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak); spawnCoinShower(38);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Siege of Camelot won +${fmtNum(res.total)} Sv!`);
+      checkAutoSmartStop('onBonus', `Siege of Camelot FS completed (+${fmtNum(res.total)} Sv)!`);
+      updateHud();
+      return res.total;
+    }
+
+    let spinsLeft = h.baseFsSpins + bonusSpins;
+    let spinsPlayed = 0, bonusTotal = 0;
+    const stickyFrames = new Set();
+    let expandBonus = startExpandBonus;
+    runtime.activeFeatureMask = BIT_B;
+    updateVesselsUI();
+
+    sfx.vesselPop(); triggerCabinetShake();
+    await showCabinetOverlay({
+      kicker: 'EXCALIBUR RISES!', title,
+      amount: `${spinsLeft} FREE SPINS`,
+      sub: 'Mystery Shields lock STICKY Golden Frames that flip together every spin — Excalibur Wild Reels grow +1× each landing!',
+      btnText: 'DEFEND CAMELOT', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    while (spinsLeft > 0 && spinsPlayed < 120) {
+      spinsLeft--; spinsPlayed++;
+      dom.modeBadge.textContent = 'CAMELOT SIEGE';
+      dom.modeInfo.textContent = `Sticky Mystery Frames: ${stickyFrames.size}/8 · Excalibur Bonus: +${expandBonus}×`;
+      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      if (expandBonus > 0) showCascadeMultPill(2 + expandBonus, 'EXCALIBUR');
+
+      const stops = sampleStops(LIVE_FS_STRIPS);
+      const grid = buildGrid(LIVE_FS_STRIPS, stops);
+      const ev = E.evaluateCamelotGrid(grid, h, h.bonusPayMult, stake, { stickyFrames, fsExpandBonus: expandBonus });
+      const orbPrizes = {};
+      for (const pt of ev.sovereignCoords) orbPrizes[`${pt.col},${pt.row}`] = E.drawEraOrbPrize('camelot', hasMastery());
+
+      for (const pt of ev.mysteryCoords) {
+        if (stickyFrames.size < 8) stickyFrames.add(`${pt.col},${pt.row}`);
+      }
+      const expCnt = Object.keys(ev.expandedReels).length;
+      if (expCnt > 0) expandBonus = Math.min(5, expandBonus + expCnt);
+
+      runtime.slamBoost = 1;
+      await animateReelsToTarget(LIVE_FS_STRIPS, stops, grid, orbPrizes, h.wildMult, stake);
+      await animateCamelotReveal(ev, orbPrizes, h.wildMult, stake, { stickyFrames });
+
+      if (ev.totalWin > 0) {
+        bonusTotal += ev.totalWin;
+        awardCredits(ev.totalWin, { popup: true, popupCls: getPrestigeWinPct(ev.totalWin) >= 5 ? 'big' : '' });
+        dom.winTickerMsg.textContent = formatWaysCallout(ev.wins, 1, `SIEGE · ${stickyFrames.size} FRAMES`);
+        await animateWinCountUp(ev.totalWin, 420);
+        sfx.win(getPrestigeWinPct(ev.totalWin) >= 5 ? 1 : 0, spinsPlayed);
+      }
+      if (ev.siegeCoords.length >= 3) {
+        spinsLeft += 4;
+        showToast('CAMELOT RETRIGGER!', '+4 Siege of Camelot Free Spins!');
+      }
+      if (hasP1() && ev.sovereignCoords.length >= 6) {
+        bonusTotal += await runDragonHoardBonus(ev.sovereignCoords, stake);
+      }
+      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      updateHud();
+      await sleep(Math.round(310 / (getMotorMult() * getBonusSpeed())));
+    }
+    hideCascadeMultPill();
+
+    state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+    advanceBounty('freeSpins', 1);
+    runtime.activeFeatureMask = 0;
+    updateVesselsUI();
+
+    const hit = recordPrestigeTierWin(bonusTotal, { skipHistory: true });
+    recordBigHit('bonus', 'Siege of Camelot FS', bonusTotal);
+    sfx.win(2, runtime.hotStreak); spawnCoinShower(46);
+    await showCabinetOverlay({
+      kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : `${spinsPlayed} SIEGE SPINS COMPLETE`,
+      title: 'VICTORY FOR CAMELOT!',
+      amount: `+${fmtNum(bonusTotal)} Sv`, sub: `${stickyFrames.size} Sticky Mystery Shields & +${expandBonus}× Excalibur Power!`,
+      btnText: 'RETURN TO COURT', autoMs: 2500, tierCls: hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+    });
+    checkAutoSmartStop('onBonus', `Siege of Camelot FS completed (+${fmtNum(bonusTotal)} Sv)!`);
+    resetBaseModeHeader();
+    return bonusTotal;
+  }
+
+  async function runJoustTournamentBonus(stake) {
+    const h = eraHelpers();
+    const jp = E.CAMELOT_JACKPOTS;
+    const ps = h.payShare || 1;
+    await playJoustTrigger();
+
+    if (state.fastBonusOn) {
+      const res = E.simJoustTournamentFast(LIVE_FS_STRIPS, h, stake, state.progMults);
+      if (res.tier !== 'SUPER_FS' && jp[res.tier]) state.progMults[res.tier] = 0;
+      state.runFeats.jousts = (state.runFeats.jousts || 0) + 1;
+      advanceBounty('joustWins', 1);
+      awardCredits(res.total, { popup: true, popupText: `JOUST ${res.ringMult}× +${fmtNum(res.total)}!`, popupCls: 'big' });
+      recordBigHit('bonus', `Royal Joust (${res.ringMult}× ${res.tier})`, res.total);
+      animateWinCountUp(res.total, 600);
+      sfx.win(2, 4);
+      checkAutoSmartStop('onBonus', `Royal Joust completed (+${fmtNum(res.total)} Sv)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const ringMult = E.rollBonusRingMult();
+    const rounds = [
+      { name: 'ROUND I · QUARTERFINAL', opp: 'Black Baron', mult: 18, winOdds: 78 },
+      { name: 'ROUND II · SEMIFINAL',   opp: 'Iron Warden', mult: 40, winOdds: 66 },
+      { name: 'ROUND III · ROYAL FINAL',opp: 'Crimson Duke',mult: 85, winOdds: 52 },
+    ];
+
+    ensureMobilePlayForBonus();
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-mega';
+    dom.ovKicker.textContent = 'GRAND ROYAL TOURNAMENT · PRESTIGE III';
+    dom.ovTitle.textContent = 'ROYAL JOUST + 2×–5× RING';
+    dom.ovAmount.style.display = 'none';
+    dom.ovSub.textContent = '3 Animated Knight Jousts! Every clash awards Lance Sovereigns & climbs toward MAJOR / GRAND or Super Siege FS!';
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    dom.ovCustomArea.innerHTML = `
+      <div class="joust-arena-card">
+        <div class="joust-versus-row">
+          <span style="color:#ffe484;">SIR ARTHUR</span>
+          <span id="joustRoundLbl" style="color:#82f0bf;font-size:10.5px;">READY TO CHARGE</span>
+          <span id="joustOppLbl" style="color:#ff9494;">BLACK BARON</span>
+        </div>
+        <div class="joust-track"><div id="joustBarL" class="joust-bar-l"></div><div id="joustBarR" class="joust-bar-r"></div></div>
+        <div class="joust-rounds-strip">
+          <div id="joustRd0" class="joust-rd-pill">RD I · +18×</div>
+          <div id="joustRd1" class="joust-rd-pill">RD II · +40×</div>
+          <div id="joustRd2" class="joust-rd-pill">RD III · +85×</div>
+        </div>
+      </div>
+      <div id="joustRingBanner" class="ring-mult-pill">ROYAL BANNER RING: READY (2×–5×)</div>`;
+
+    let wins = 0, lanceMult = 0;
+    const barL = $('joustBarL'), barR = $('joustBarR'), rdLbl = $('joustRoundLbl'), oppLbl = $('joustOppLbl'), ringEl = $('joustRingBanner');
+    for (let i = 0; i < 3; i++) {
+      const r = rounds[i];
+      if (rdLbl) rdLbl.textContent = r.name;
+      if (oppLbl) oppLbl.textContent = r.opp.toUpperCase();
+      if (barL) barL.style.width = '0%';
+      if (barR) barR.style.width = '0%';
+      await sleep(scaleBonusMs(260, 100));
+      if (barL) barL.style.width = '52%';
+      if (barR) barR.style.width = '52%';
+      if (ringEl) ringEl.textContent = `ROYAL BANNER RING: ${[2, 3, 4, 5][i % 4]}×`;
+      await sleep(scaleBonusMs(480, 160));
+      sfx.joustClash(); triggerCabinetShake();
+      lanceMult += r.mult;
+      const didWin = csprngInt(100) < r.winOdds;
+      const pill = $('joustRd' + i);
+      if (didWin) {
+        wins++;
+        if (barL) barL.style.width = '82%';
+        if (barR) barR.style.width = '18%';
+        if (pill) { pill.classList.add('won'); pill.textContent = `WIN! +${r.mult}×`; }
+      } else {
+        if (barL) barL.style.width = '24%';
+        if (barR) barR.style.width = '76%';
+        if (pill) { pill.classList.add('lost'); pill.textContent = `CLASH +${r.mult}×`; }
+      }
+      await sleep(scaleBonusMs(520, 180));
+    }
+
+    const lanceCash = lanceMult * h.bonusPayMult * ps * ringMult * stake;
+    const isSuperFs = wins === 3 && csprngInt(100) < 35;
+    const tier = isSuperFs ? 'SUPER_FS' : wins === 3 ? (csprngInt(100) < 12 ? 'GRAND' : 'MAJOR') : wins === 2 ? 'MAJOR' : wins === 1 ? 'MINOR' : 'MINI';
+
+    if (ringEl) { ringEl.textContent = `ROYAL BANNER LOCKED: ${ringMult}× CHAMPION MULTIPLIER!`; ringEl.classList.add('locked'); }
+    sfx.win(2, 5); triggerCabinetShake(); spawnCoinShower(54);
+
+    let total = lanceCash;
+    if (!isSuperFs) {
+      const jpWin = (jp[tier].seed + (state.progMults[tier] || 0)) * h.jackpotMult * ringMult * stake;
+      state.progMults[tier] = 0;
+      total += jpWin;
+    }
+
+    dom.ovAmount.style.display = 'block';
+    dom.ovAmount.textContent = isSuperFs ? `SUPER SIEGE FS (+${ringMult} FS)!` : `+${fmtNum(total)} Sv`;
+    dom.ovSub.textContent = isSuperFs
+      ? `${wins}/3 JOUST SWEEP! Lance Loot (+${fmtNum(lanceCash)} Sv) + SUPER SIEGE FREE SPINS!`
+      : `${wins}/3 Joust Victories — ${ringMult}× ${tier} JACKPOT + Lance Bounty!`;
+    await sleep(scaleBonusMs(1600, 440));
+
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+
+    state.runFeats.jousts = (state.runFeats.jousts || 0) + 1;
+    advanceBounty('joustWins', 1);
+
+    if (isSuperFs) {
+      awardCredits(lanceCash, { popup: true, popupText: `JOUST +${fmtNum(lanceCash)}!`, popupCls: 'big' });
+      const fsWon = await runCamelotSiegeFreeSpins(stake, ringMult, 2, `CHAMPION SUPER SIEGE (+${ringMult} FS)`);
+      return lanceCash + fsWon;
+    }
+
+    awardCredits(total, { popup: true, popupText: `JOUST ${ringMult}× ${tier} +${fmtNum(total)}!`, popupCls: 'big' });
+    recordBigHit('bonus', `Royal Joust (${ringMult}× ${tier})`, total);
+    animateWinCountUp(total, 650);
+    await maybeCelebrateTieredWin(total);
+    checkAutoSmartStop('onBonus', `Royal Joust completed (+${fmtNum(total)} Sv)!`);
+    updateHud();
+    return total;
+  }
+
+  async function runDragonLairBonus(stake) {
+    const h = eraHelpers();
+    const jp = E.CAMELOT_JACKPOTS;
+    const ps = h.payShare || 1;
+    await playDragonLairTrigger();
+
+    if (state.fastBonusOn) {
+      const res = E.simDragonLairFast(h, stake, state.progMults);
+      state.progMults[res.chestTier] = 0;
+      state.runFeats.lairs = (state.runFeats.lairs || 0) + 1;
+      awardCredits(res.total, { popup: true, popupText: `DRAGON ${res.chestTier} +${fmtNum(res.total)}!`, popupCls: 'big' });
+      recordBigHit('bonus', `Dragon’s Lair + ${res.chestTier} Chest`, res.total);
+      animateWinCountUp(res.total, 620);
+      sfx.win(2, 5);
+      checkAutoSmartStop('onBonus', `Dragon’s Lair completed (+${fmtNum(res.total)} Sv)!`);
+      updateHud();
+      return res.total;
+    }
+
+    let strikes = 0, dmgMult = 0;
+    let wonChestTier = 'MINOR';
+    ensureMobilePlayForBonus();
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-reveal';
+    dom.ovKicker.textContent = 'DRAGON’S LAIR BOSS · PRESTIGE IV';
+    dom.ovTitle.textContent = 'SLAY THE RED DRAGON';
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    const total = await new Promise((resolve) => {
+      const renderStrike = () => {
+        const curLoot = dmgMult * h.bonusPayMult * ps * stake;
+        dom.ovAmount.style.display = 'block';
+        dom.ovAmount.textContent = strikes === 0 ? '3 STRIKES TO BOSS CHEST' : `BOSS LOOT: ${fmtNum(curLoot)} Sv`;
+        dom.ovSub.textContent = `Strike ${strikes + 1}/3 — Choose your attack to shatter the Dragon’s scales and unlock the Guaranteed Jackpot Boss Chest!`;
+        dom.ovCustomArea.innerHTML = `
+          <div class="pick-seal-grid">
+            <button class="seal-btn" data-atk="excal" type="button"><span class="seal-title">EXCALIBUR</span><span class="seal-desc">Solar Cleave</span></button>
+            <button class="seal-btn" data-atk="merlin" type="button"><span class="seal-title">MERLIN</span><span class="seal-desc">Arcane Bolt</span></button>
+            <button class="seal-btn" data-atk="bow" type="button"><span class="seal-title">LONGBOW</span><span class="seal-desc">Dragon Volley</span></button>
+          </div>`;
+        const btns = Array.from(dom.ovCustomArea.querySelectorAll('[data-atk]'));
+        btns.forEach((btn) => {
+          btn.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            btns.forEach((b) => { b.disabled = true; });
+            const hitM = 35 + csprngInt(75);
+            dmgMult += hitM;
+            strikes++;
+            sfx.joustClash(); triggerCabinetShake();
+            btn.classList.add('chosen');
+            btn.querySelector('.seal-title').textContent = `+${hitM}× HIT!`;
+            btn.querySelector('.seal-desc').textContent = 'SCALES CRACKED!';
+            await sleep(scaleBonusMs(760, 240));
+            if (strikes >= 3) {
+              const rChest = csprngInt(100);
+              wonChestTier = rChest < 42 ? 'MINOR' : rChest < 84 ? 'MAJOR' : 'GRAND';
+              const chestWin = (jp[wonChestTier].seed + (state.progMults[wonChestTier] || 0)) * h.jackpotMult * stake;
+              state.progMults[wonChestTier] = 0;
+              const finalLoot = dmgMult * h.bonusPayMult * ps * stake + chestWin;
+              sfx.win(2, 6); triggerCabinetShake(); spawnCoinShower(60);
+              dom.ovTitle.textContent = `BOSS CHEST: ${wonChestTier} JACKPOT!`;
+              dom.ovAmount.textContent = `+${fmtNum(finalLoot)} Sv`;
+              dom.ovSub.textContent = `The Red Dragon falls! ${dmgMult}× Boss Loot + ${wonChestTier} Jackpot Chest claimed!`;
+              dom.ovCustomArea.innerHTML = '';
+              await sleep(scaleBonusMs(1550, 420));
+              resolve(finalLoot);
+            } else {
+              renderStrike();
+            }
+          });
+        });
+      };
+      renderStrike();
+    });
+
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+
+    state.runFeats.lairs = (state.runFeats.lairs || 0) + 1;
+    awardCredits(total, { popup: true, popupText: `DRAGON ${wonChestTier} +${fmtNum(total)}!`, popupCls: 'big' });
+    recordBigHit('bonus', `Dragon’s Lair + ${wonChestTier} Chest`, total);
+    animateWinCountUp(total, 650);
+    await maybeCelebrateTieredWin(total);
+    checkAutoSmartStop('onBonus', `Dragon’s Lair completed (+${fmtNum(total)} Sv)!`);
+    updateHud();
+    return total;
+  }
+
+  /* =========================================================================
      10. UNIFIED 3-ERA SPIN ENGINE, GOLDEN RELIC EVENT & PASSIVE TRIBUTE TICK
      ========================================================================= */
   function resetBaseModeHeader() {
@@ -4531,6 +5216,11 @@
         ? `6×5 Cluster-Pays · Blank Stones + Frost Cascades & Rune Spots (2×–${h.maxRuneSpot || 32}×)!`
         : `6×5 Cluster-Pays · Connect 5+ matching symbols to shatter & charge Rune Spots (2×–${h.maxRuneSpot || 32}×)!`;
       dom.modeRight.textContent = `${h.wildMult}× WILD · CLUSTER PAYS`;
+    } else if (id === 'camelot') {
+      dom.modeInfo.textContent = vol === 'high'
+        ? `5×4 Camelot · Blank Stones + Excalibur Expanding Wild Reels & Knight Mystery Shields!`
+        : `5×4 Camelot · Excalibur Expanding Wild Reels & Knight Mystery Shields (1,024 Ways)!`;
+      dom.modeRight.textContent = `EXCALIBUR · 1,024 WAYS`;
     } else {
       dom.modeInfo.textContent = vol === 'high'
         ? 'Blank Stones replace low J/10 · +45% 4/5-of-a-kind pays & +25% Wilds/Bonuses!'
@@ -4609,8 +5299,10 @@
         await resolveGreeceSpin(activeBaseStrips, stops, orbPrizes, h, vol, stake);
       } else if (id === 'rome') {
         await resolveRomeSpin(grid, preRomeEv, orbPrizes, h, vol, stake);
-      } else {
+      } else if (id === 'norse') {
         await resolveNorseSpin(activeBaseStrips, stops, orbPrizes, h, vol, stake);
+      } else {
+        await resolveCamelotSpin(grid, orbPrizes, h, vol, stake);
       }
 
       sampleSessionPoint(true);
@@ -4930,6 +5622,76 @@
     }
   }
 
+  async function resolveCamelotSpin(grid, orbPrizes, h, vol, stake) {
+    const ev = E.evaluateCamelotGrid(grid, h, 1, stake);
+    let streakMult = 1;
+    if (ev.totalWin > 0) {
+      runtime.hotStreak++;
+      if (runtime.hotStreak > state.stats.bestStreak) state.stats.bestStreak = runtime.hotStreak;
+      streakMult = getHotStreakMult(runtime.hotStreak);
+    } else {
+      runtime.hotStreak = 0;
+    }
+
+    await animateCamelotReveal(ev, orbPrizes, h.wildMult, stake);
+    runtime.currentGrid = ev.resolvedGrid.map((col) => [...col]);
+    setAmbienceIntensity(runtime.hotStreak >= 2);
+
+    if (ev.mysteryCoords.length > 0 && ev.totalWin > 0) {
+      state.runFeats.mysteryHits = (state.runFeats.mysteryHits || 0) + 1;
+      advanceBounty('mysteryHits', 1);
+    }
+    if (ev.wins.some((w) => w.sym === 'ARTHUR')) advanceBounty('topSymWays', 1);
+    if (hasP1() && ev.sovereignCoords.length > 0) advanceBounty('orbsLanded', ev.sovereignCoords.length);
+
+    const finalWin = ev.totalWin * streakMult;
+    if (finalWin > 0) {
+      const isBig = getPrestigeWinPct(finalWin) >= 5;
+      awardCredits(finalWin, { popup: true, popupCls: isBig ? 'big' : '' });
+      dom.winTickerMsg.textContent = formatWaysCallout(ev.wins, streakMult);
+      if (!isBig) sfx.win(Object.keys(ev.expandedReels).length > 0 ? 1 : 0, runtime.hotStreak);
+      await animateWinCountUp(finalWin, isBig ? 760 : 450);
+      await maybeCelebrateTieredWin(finalWin);
+    } else {
+      dom.winTickerMsg.textContent = vol === 'extreme'
+        ? 'EXTREME CAMELOT HUNT — Sovereigns, Siege Banners, Jousting Lances & Dragon Lair Keys only (2.2× Pays!)'
+        : 'No ways hit — watch for Knight Mystery Shields & Excalibur Expanding Wild Reels!';
+    }
+
+    const pPop = getEffectivePopPermille(h);
+    const siegePop = hasP2() && ev.siegeCoords.length > 0 && (ev.siegeCoords.length >= 3 || csprngInt(1000) < pPop * ev.siegeCoords.length);
+    const joustPop = hasP3() && ev.joustCoords.length > 0 && (ev.joustCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * ev.joustCoords.length);
+    const lairPop = hasP4() && ev.lairCoords.length > 0 && (ev.lairCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * ev.lairCoords.length);
+
+    const camelotScatters = [];
+    if (hasP2()) for (const pt of ev.siegeCoords) camelotScatters.push({ col: pt.col, row: pt.row, key: 'B' });
+    if (hasP3()) for (const pt of ev.joustCoords) camelotScatters.push({ col: pt.col, row: pt.row, key: 'G' });
+    if (hasP4()) for (const pt of ev.lairCoords) camelotScatters.push({ col: pt.col, row: pt.row, key: 'R' });
+    const camelotPopMask = (siegePop ? BIT_B : 0) | (joustPop ? BIT_G : 0) | (lairPop ? BIT_R : 0);
+    if (camelotScatters.length) await animateRelicOrbsToVessels(camelotScatters, camelotPopMask);
+
+    if (hasP1() && ev.sovereignCoords.length >= 6) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runDragonHoardBonus(ev.sovereignCoords, stake);
+    }
+    if (siegePop) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runCamelotSiegeFreeSpins(stake, 0, 0);
+    }
+    if (joustPop) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runJoustTournamentBonus(stake);
+    }
+    if (lairPop) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runDragonLairBonus(stake);
+    }
+  }
+
   function spawnGoldenScarab() {
     if (runtime.activeScarabEl) return;
     const fromLeft = csprngInt(2) === 0;
@@ -4941,6 +5703,7 @@
     const titleName = id === 'greece' ? 'Golden Owl of Athena'
       : id === 'rome' ? 'Imperial Golden Eagle'
       : id === 'norse' ? 'Valkyrie Golden Raven'
+      : id === 'camelot' ? 'Crimson Royal Dragon'
       : 'Golden Scarab';
     el.title = `Click the drifting ${titleName} for a Blessing!`;
     el.innerHTML = id === 'greece'
@@ -4949,7 +5712,9 @@
         ? E.getEraSymbolSVG('rome', 'EAGLE')
         : id === 'norse'
           ? E.getEraSymbolSVG('norse', 'RAVEN')
-          : `<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+          : id === 'camelot'
+            ? E.getEraSymbolSVG('camelot', 'DRAGON')
+            : `<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
       <path d="M32,26 C20,12 6,12 3,24 C8,34 18,38 28,36 Z" fill="#fff2a6" stroke="#7a4405" stroke-width="2"/>
       <path d="M32,26 C44,12 58,12 61,24 C56,34 46,38 36,36 Z" fill="#fff2a6" stroke="#7a4405" stroke-width="2"/>
       <ellipse cx="32" cy="34" rx="12" ry="15" fill="#d97706" stroke="#fff8cc" stroke-width="2.2"/>
@@ -5163,7 +5928,7 @@
     const cfg = eraCfg();
     const { cols, rows } = meta;
 
-    dom.app.classList.remove('era-egypt', 'era-greece', 'era-rome', 'era-norse', 'sanctum-0', 'sanctum-1', 'sanctum-2', 'sanctum-3', 'sanctum-4');
+    dom.app.classList.remove('era-egypt', 'era-greece', 'era-rome', 'era-norse', 'era-camelot', 'sanctum-0', 'sanctum-1', 'sanctum-2', 'sanctum-3', 'sanctum-4');
     if (id !== 'egypt') dom.app.classList.add(`era-${id}`);
     if (state.activeSanctum > 0) dom.app.classList.add(`sanctum-${state.activeSanctum}`);
 
@@ -5174,10 +5939,10 @@
 
     dom.currencyLabel.textContent = meta.currencyName;
     dom.shardsLabel.textContent = meta.shardName;
-    dom.mTopColHdr.textContent = id === 'greece' ? 'ZEUS' : id === 'rome' ? 'CAES' : id === 'norse' ? 'ODIN' : 'SUN';
-    dom.mOrbColHdr.textContent = id === 'greece' ? 'PRL' : id === 'rome' ? 'DEN' : id === 'norse' ? 'BIF' : 'ORB';
-    dom.mHrOddsLbl.textContent = id === 'greece' ? 'Poseidon Odds' : id === 'rome' ? 'Triumph Odds' : id === 'norse' ? 'Valhalla Odds' : 'Sun Vault Odds';
-    dom.mFsOddsLbl.textContent = id === 'greece' ? 'Olympus FS' : id === 'rome' ? 'Colosseum FS' : id === 'norse' ? 'Ragnarok FS' : 'Free Spins Odds';
+    dom.mTopColHdr.textContent = id === 'greece' ? 'ZEUS' : id === 'rome' ? 'CAES' : id === 'norse' ? 'ODIN' : id === 'camelot' ? 'ARTH' : 'SUN';
+    dom.mOrbColHdr.textContent = id === 'greece' ? 'PRL' : id === 'rome' ? 'DEN' : id === 'norse' ? 'BIF' : id === 'camelot' ? 'SOV' : 'ORB';
+    dom.mHrOddsLbl.textContent = id === 'greece' ? 'Poseidon Odds' : id === 'rome' ? 'Triumph Odds' : id === 'norse' ? 'Valhalla Odds' : id === 'camelot' ? 'Dragon Hoard' : 'Sun Vault Odds';
+    dom.mFsOddsLbl.textContent = id === 'greece' ? 'Olympus FS' : id === 'rome' ? 'Colosseum FS' : id === 'norse' ? 'Ragnarok FS' : id === 'camelot' ? 'Camelot Siege' : 'Free Spins Odds';
 
     const s = cfg.sanctums[state.activeSanctum] || cfg.sanctums[0];
     dom.sanctumHeaderSub.textContent = `${meta.title} · ${s.name} (${s.mult}×) · ${meta.cols}×${meta.rows} ${meta.waysLabel}`;
@@ -5195,7 +5960,9 @@
         ? 'Reach Egypt Prestige IV and build the Great Pyramid of Solis in the Pantheon tab!'
         : targetId === 'rome'
           ? 'Reach Greece Prestige IV and build The Parthenon of Athena in the Pantheon tab!'
-          : 'Reach Rome Prestige IV and build The Colosseum of Imperium in the Pantheon tab!';
+          : targetId === 'norse'
+            ? 'Reach Rome Prestige IV and build The Colosseum of Imperium in the Pantheon tab!'
+            : 'Reach Norse Prestige IV and build Yggdrasil, The World Tree in the Pantheon tab!';
       showToast(`${ERA_META[targetId].name} Locked`, req);
       return;
     }
@@ -5308,6 +6075,7 @@
       jpSuperName.textContent = eraId() === 'greece' ? 'OLYMPUS SUPER'
         : eraId() === 'rome' ? 'CAESAR SUPER'
         : eraId() === 'norse' ? 'VALHALLA SUPER'
+        : eraId() === 'camelot' ? 'CAMELOT SUPER'
         : 'SOLIS SUPER';
     }
 
@@ -5443,7 +6211,7 @@
       dom.vSubs.G.textContent = '4-Chariot Progressive Race';
       dom.vSubs.R.textContent = 'Unlock The Colosseum Wonder!';
       for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
-    } else {
+    } else if (id === 'norse') {
       dom.vTitles.B.textContent = `RAGNAROK FS`;
       dom.vTitles.G.textContent = `NINE REALMS`;
       dom.vTitles.R.textContent = `ASGARD APEX`;
@@ -5453,6 +6221,17 @@
       dom.vSubs.B.textContent = 'Persistent Rune Multiplier Spots';
       dom.vSubs.G.textContent = 'Yggdrasil Nine Realms Wheel';
       dom.vSubs.R.textContent = 'Construct Yggdrasil World Tree!';
+      for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
+    } else {
+      dom.vTitles.B.textContent = `SIEGE FS`;
+      dom.vTitles.G.textContent = `ROYAL JOUST`;
+      dom.vTitles.R.textContent = `DRAGON LAIR`;
+      dom.vBadges.B.textContent = `${popPct}% POP`;
+      dom.vBadges.G.textContent = `${(Number(popPct) * 0.85).toFixed(1)}% POP`;
+      dom.vBadges.R.textContent = `${(Number(popPct) * 0.75).toFixed(1)}% POP`;
+      dom.vSubs.B.textContent = 'Sticky Mystery Shields & Excalibur';
+      dom.vSubs.G.textContent = '3-Round Joust + 2×–5× Ring';
+      dom.vSubs.R.textContent = 'Boss Strike + Jackpot Chest';
       for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
     }
   }
@@ -5724,7 +6503,7 @@
 
     if (id === 'addWilds' || id === 'addOrbs' || id === 'addRelics') {
       const label = id === 'addWilds' ? 'Wild'
-        : id === 'addOrbs' ? (eraId() === 'greece' ? 'Pearl' : eraId() === 'rome' ? 'Denarius' : eraId() === 'norse' ? 'Bifrost Orb' : 'Sun Orb')
+        : id === 'addOrbs' ? (eraId() === 'greece' ? 'Pearl' : eraId() === 'rome' ? 'Denarius' : eraId() === 'norse' ? 'Bifrost Orb' : eraId() === 'camelot' ? 'Sovereign' : 'Sun Orb')
         : 'Bonus Scatter';
       showToast(`+${bulk.count} Craft Token${bulk.count > 1 ? 's' : ''} Ready!`, `Open the Craft tab to place your new ${label} on any reel!`);
     }
@@ -5870,8 +6649,8 @@
     dom.volExtremeBadge.textContent = extremeUnlocked ? 'BONUS ONLY' : 'PRESTIGE I 🔒';
 
     const tok = getUnspentCraftTokens();
-    const orbTitle = eraId() === 'greece' ? 'Poseidon Pearls' : eraId() === 'rome' ? 'Imperial Denarii' : eraId() === 'norse' ? 'Bifrost Orbs' : 'Golden Sun Orbs';
-    const scTitle = eraId() === 'greece' ? 'Olympus / Oracle Scatters' : eraId() === 'rome' ? 'Arena / Chariot Scatters' : eraId() === 'norse' ? 'Ragnarok / Yggdrasil Scatters' : 'Bonus Relics';
+    const orbTitle = eraId() === 'greece' ? 'Poseidon Pearls' : eraId() === 'rome' ? 'Imperial Denarii' : eraId() === 'norse' ? 'Bifrost Orbs' : eraId() === 'camelot' ? 'Gold Sovereigns' : 'Golden Sun Orbs';
+    const scTitle = eraId() === 'greece' ? 'Olympus / Oracle Scatters' : eraId() === 'rome' ? 'Arena / Chariot Scatters' : eraId() === 'norse' ? 'Ragnarok / Yggdrasil Scatters' : eraId() === 'camelot' ? 'Siege / Joust / Lair Scatters' : 'Bonus Relics';
 
     const groups = [
       { key: 'wilds',  title: 'Crafted Wilds',        cap: state.upg.addWilds || 0,  left: tok.wildLeft,  reels: cfg.wildReels, unlocked: true },
@@ -6044,6 +6823,7 @@
       { id: 'olympus',  label: 'OLYMPUS (GREECE)' },
       { id: 'imperial', label: 'IMPERIAL (ROME)' },
       { id: 'valhalla', label: 'VALHALLA (NORSE)' },
+      { id: 'camelot',  label: 'CAMELOT (ENGLAND)' },
     ];
     dom.pantheonTree.innerHTML = branches.map((b) => {
       const nodes = PANTHEON_NODES.filter((n) => n.branch === b.id);

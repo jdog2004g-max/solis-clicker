@@ -405,11 +405,137 @@
   const ORIG_NORSE_STRIPS = generateNorseBaseStrips();
 
   /* =========================================================================
+     ERA V: MEDIEVAL ENGLAND — CAMELOT OF EXCALIBUR (5×4 EXPANDING + MYSTERY)
+     ========================================================================= */
+  const CAMELOT_REG = ['ARTHUR', 'DRAGON', 'MERLIN', 'KNIGHT', 'GRAIL', 'CASTLE', 'LONGBOW', 'CROWN', 'ROSE'];
+  const CAMELOT_REG_SET = new Set(CAMELOT_REG);
+  const CAMELOT_SCATTERS = new Set(['SIEGE', 'JOUST', 'LAIR']);
+  const isCamelotScatter = (s) => CAMELOT_SCATTERS.has(s);
+  const isCamelotWild = (s) => s === 'W_C' || s === 'GW_C';
+
+  const CAMELOT_SYM_META = {
+    ARTHUR: 'King Arthur', DRAGON: 'Red Dragon', MERLIN: 'Archmage Merlin', KNIGHT: 'Round Table Knight',
+    GRAIL: 'Holy Grail', CASTLE: 'Camelot Keep', LONGBOW: 'Yew Longbow', CROWN: 'Tudor Crown', ROSE: 'Tudor Rose',
+    MYSTERY: 'Knight Mystery Shield', W_C: 'Excalibur Wild', GW_C: 'Golden Excalibur', BLANK: 'Castle Cobble',
+    SOVEREIGN: 'Gold Sovereign', SIEGE: 'Siege Banner', JOUST: 'Jousting Lance', LAIR: 'Dragon Lair Key',
+  };
+
+  // 5×4 (1,024-Ways) Paytable calibrated for ~0.58–0.68 P0 base RTP with Expanding Excalibur Wilds & Mystery Shields
+  const CAMELOT_PAYTABLE = {
+    ARTHUR:  { 3: 5.8, 4: 17,  5: 58 },
+    DRAGON:  { 3: 4.5, 4: 13,  5: 42 },
+    MERLIN:  { 3: 3.4, 4: 10,  5: 32 },
+    KNIGHT:  { 3: 2.6, 4: 7.8, 5: 24 },
+    GRAIL:   { 3: 2.0, 4: 5.4, 5: 16 },
+    CASTLE:  { 3: 1.6, 4: 4.2, 5: 13 },
+    LONGBOW: { 3: 1.3, 4: 3.4, 5: 10 },
+    CROWN:   { 3: 1.0, 4: 2.6, 5: 8.0 },
+    ROSE:    { 3: 0.85,4: 2.2, 5: 6.4 },
+  };
+
+  const CAMELOT_JACKPOTS = {
+    MINI:  { seed: 25,    contrib: 0.0030 },
+    MINOR: { seed: 100,   contrib: 0.0040 },
+    MAJOR: { seed: 450,   contrib: 0.0050 },
+    GRAND: { seed: 4500,  contrib: 0.0080 },
+    SUPER: { seed: 14000, contrib: 0.0100, masteryOnly: true },
+  };
+
+  const CAMELOT_SOV_TABLE = [
+    { label: '1×',    mult: 1.0,   weight: 205, tier: null },
+    { label: '2×',    mult: 2.0,   weight: 255, tier: null },
+    { label: '3.5×',  mult: 3.5,   weight: 165, tier: null },
+    { label: '5×',    mult: 5.0,   weight: 135, tier: null },
+    { label: '8×',    mult: 8.0,   weight: 90,  tier: null },
+    { label: '12×',   mult: 12.0,  weight: 55,  tier: null },
+    { label: '20×',   mult: 20.0,  weight: 33,  tier: null },
+    { label: '32×',   mult: 32.0,  weight: 20,  tier: null },
+    { label: 'MINI',  mult: 25.0,  weight: 28,  tier: 'MINI' },
+    { label: 'MINOR', mult: 100.0, weight: 9,   tier: 'MINOR' },
+    { label: 'MAJOR', mult: 450.0, weight: 5,   tier: 'MAJOR' },
+  ];
+  const CAMELOT_SOV_LUT = [];
+  for (const e of CAMELOT_SOV_TABLE) for (let i = 0; i < e.weight; i++) CAMELOT_SOV_LUT.push(e);
+
+  const CAMELOT_SANCTUMS = [
+    { id: 0, name: 'I. Village Tavern',      mult: 1.0,  cost: 0,         desc: 'Humble hearth of the English realm.' },
+    { id: 1, name: 'II. Sherwood Keep',      mult: 1.6,  cost: 7600,      desc: '1.6× ALL Sovereign payouts & jackpots this run.' },
+    { id: 2, name: 'III. Round Table Hall',  mult: 2.8,  cost: 290000,    desc: '2.8× ALL Sovereign payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Windsor Stronghold', mult: 5.0,  cost: 12500000,  desc: '5.0× ALL Sovereign payouts & jackpots this run.' },
+    { id: 4, name: 'V. Camelot High Citadel',mult: 10.0, cost: 480000000, desc: '10× ALL Sovereign payouts & jackpots this run.' },
+  ];
+
+  const CAMELOT_LADDER = [
+    { tier: 1, roman: 'I',   title: 'Dragon’s Hoard Hold & Extreme',         short: 'Gold Sovereigns, Fire-Dragon Row/Col Burn & Extreme Vol', desc: 'Unveils Dragon’s Hoard Hold & Spin! Fire Dragons swoop across rows & columns to torch and double every locked Sovereign!' },
+    { tier: 2, roman: 'II',  title: 'Siege of Camelot Free Spins',           short: 'Sticky Mystery Shield Frames & Growing Excalibur Wild Reels', desc: 'Unveils Siege of Camelot Free Spins! Mystery Shields lock permanent Golden Frames that flip in unison every spin while Excalibur Wilds grow +1×!' },
+    { tier: 3, roman: 'III', title: 'Grand Royal Jousting Tournament',       short: 'Jousting Lances & 3-Round Knight Jousting + 2×–5× Ring', desc: 'Unveils the Grand Royal Jousting Tournament! Charge through 3 animated Knight clashes for Lance Multipliers, Jackpots, or Super Siege FS!' },
+    { tier: 4, roman: 'IV',  title: 'Dragon’s Lair Boss & Camelot Citadel',  short: 'Dragon’s Lair Boss Chest, 2× Mastery & Camelot Citadel Wonder!', desc: 'Completes Medieval England! Unlocks the Dragon’s Lair Boss Chest bonus and lets you construct CAMELOT CITADEL!' },
+    { tier: 5, roman: 'V',   title: 'Once & Future King: Chivalry Mastery',  short: 'Golden Excalibur 2× Reels, CAMELOT SUPER Jackpot & Endless Trials', desc: 'Reign over the eternal kingdom with Golden Excalibur 2× Wild Reels and the CAMELOT SUPER Jackpot!' },
+  ];
+
+  const CAMELOT_UPGRADES = [
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'Royal Sovereign Mint',       max: 35, baseCost: 62,    growth: 2.40, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Royal Heraldry Decree',      max: 30, baseCost: 100,   growth: 2.55, effectText: (l) => `Camelot ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Squire Auto-Spinner',        max: 5,  baseCost: 130,   growth: 3.30, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
+    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Chivalry Streak & Shields',  max: 8,  baseCost: 165,   growth: 2.85, effectText: (l) => `Excalibur base +${Math.floor(l / 2)}× & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
+    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Drawbridge Winch Motor',     max: 4,  baseCost: 210,   growth: 3.45, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
+    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Excalibur Tempering',        max: 4,  baseCost: 460,   growth: 7.20, effectText: (l) => `Excalibur Reel Mult +${l}× → +${l + 1}× on every Expanding Wild` },
+    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Lake of Avalon (+Craft Wild)',max: 6, baseCost: 620,   growth: 4.30, effectText: (l) => `+${l} → +${l + 1} crafted Excalibur Expanding Wilds (Craft tab)` },
+    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Purge Tudor Roses (→ Arthur)',max: 8, baseCost: 840,   growth: 3.90, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Roses upgraded on strips` },
+    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Dragon Vault (+Craft Coin)', max: 6,  baseCost: 2500,  growth: 4.80, effectText: (l) => `+${l} → +${l + 1} crafted Gold Sovereigns (Craft tab)` },
+    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Dragonfire Hoard Mastery',   max: 6,  baseCost: 3800,  growth: 4.60, effectText: (l) => `${16 + l * 3}% Fire Dragon burn · ${(1 + l * 0.45).toFixed(2)}× Sovereign value` },
+    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Crown Jewels Treasury',      max: 10, baseCost: 2900,  growth: 3.80, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Sovereigns & Jackpots` },
+    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Round Table (+Craft Scatter)',max: 6, baseCost: 7200,  growth: 4.90, effectText: (l) => `+${l} → +${l + 1} crafted Siege/Joust/Lair Scatters` },
+    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Merlin’s Arcane Resonance',  max: 8,  baseCost: 6400,  growth: 4.20, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
+    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Camelot Siege Mastery',      max: 6,  baseCost: 10500, growth: 4.60, effectText: (l) => `Siege/Joust/Lair pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base Siege FS` },
+    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',       max: 1,  baseCost: 70000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
+  ];
+
+  const CAMELOT_BOUNTIES = [
+    { id: 'cSpins12',   minP: 0, type: 'spins',       goal: 12, text: 'Spin the 5×4 Camelot Citadel 12 times',         multEv: 5 },
+    { id: 'cMyst3',     minP: 0, type: 'mysteryHits', goal: 3,  text: 'Reveal 3 Knight Mystery Shield wins',           multEv: 7 },
+    { id: 'cArthur3',   minP: 0, type: 'topSymWays',  goal: 3,  text: 'Land 3 King Arthur ways wins',                  multEv: 6 },
+    { id: 'cBigWin1',   minP: 0, type: 'bigWins',     goal: 1,  text: 'Land a Big Win (5%+ of Prestige Goal)',         multEv: 7 },
+    { id: 'cVault1',    minP: 1, type: 'vaults',      goal: 1,  text: 'Complete a Dragon’s Hoard Hold & Spin',         multEv: 7 },
+    { id: 'cOrbs18',    minP: 1, type: 'orbsLanded',  goal: 18, text: 'Land 18 Gold Sovereigns on the reels',          multEv: 6 },
+    { id: 'cFs1',       minP: 2, type: 'freeSpins',   goal: 1,  text: 'Trigger Siege of Camelot Free Spins',           multEv: 7 },
+    { id: 'cJoust1',    minP: 3, type: 'joustWins',   goal: 1,  text: 'Complete a Grand Royal Jousting Tournament',    multEv: 8 },
+  ];
+
+  function generateCamelotBaseStrips() {
+    const weights = [
+      ['ARTHUR', 4], ['DRAGON', 5], ['MERLIN', 6], ['KNIGHT', 6],
+      ['GRAIL', 7], ['CASTLE', 8], ['LONGBOW', 8], ['CROWN', 9], ['ROSE', 9],
+      ['MYSTERY', 2],
+    ];
+    const strips = [];
+    for (let r = 0; r < 5; r++) {
+      const arr = [];
+      let seed = 9191 + r * 173;
+      const next = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
+      for (const [sym, cnt] of weights) for (let i = 0; i < cnt; i++) arr.push(sym);
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = next() % (i + 1);
+        const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+      }
+      if (r >= 1 && r <= 3) { arr.splice(14, 0, 'W_C'); arr.splice(44, 0, 'W_C'); }
+      arr.splice(8, 0, 'SOVEREIGN', 'SOVEREIGN');
+      arr.splice(36, 0, 'SOVEREIGN', 'SOVEREIGN');
+      arr.splice(4, 0, 'SIEGE');
+      arr.splice(27, 0, 'JOUST');
+      arr.splice(51, 0, 'LAIR');
+      strips.push(arr);
+    }
+    return strips;
+  }
+  const ORIG_CAMELOT_STRIPS = generateCamelotBaseStrips();
+
+  /* =========================================================================
      ERA THRESHOLDS & MILESTONES
      ========================================================================= */
   function getEraPrestigeThreshold(eraId, asc) {
     if (eraId === 'egypt') return M.getPrestigeThreshold(asc);
-    const scale = eraId === 'norse' ? 1.55 : eraId === 'rome' ? 1.35 : 1.15;
+    const scale = eraId === 'camelot' ? 1.80 : eraId === 'norse' ? 1.55 : eraId === 'rome' ? 1.35 : 1.15;
     if (asc === 0) return Math.round(9000 * scale);
     if (asc === 1) return Math.round(11500000 * scale);
     if (asc === 2) return Math.round(38000000000 * scale);
@@ -437,6 +563,15 @@
       if (asc === 4) return { label: 'Trigger 3 Colosseum Battles this run', cur: f.freeSpins || 0, req: 3 };
       const reqV = 2 + Math.min(6, asc - 4);
       return { label: `Imperial Mastery: Complete ${reqV} Caesar’s Triumphs`, cur: f.vaults || 0, req: reqV };
+    }
+    if (eraId === 'camelot') {
+      if (asc === 0) return { label: 'Reveal 3 Knight Mystery Shield wins this run', cur: f.mysteryHits || 0, req: 3 };
+      if (asc === 1) return { label: 'Complete 3 Dragon’s Hoards this run', cur: f.vaults || 0, req: 3 };
+      if (asc === 2) return { label: 'Trigger 2 Siege of Camelot FS this run', cur: f.freeSpins || 0, req: 2 };
+      if (asc === 3) return { label: 'Complete 2 Royal Jousting Tournaments', cur: f.jousts || 0, req: 2 };
+      if (asc === 4) return { label: 'Defeat 1 Dragon’s Lair Boss Chest this run', cur: f.lairs || 0, req: 1 };
+      const reqV = 2 + Math.min(6, asc - 4);
+      return { label: `Chivalry Mastery: Complete ${reqV} Dragon’s Hoards`, cur: f.vaults || 0, req: reqV };
     }
     // Norse Valhalla
     if (asc === 0) return { label: 'Hit 3 Large Clusters (8+ symbols) this run', cur: f.clusters8 || 0, req: 3 };
@@ -503,19 +638,20 @@
     const h = getEraHelpers(eraId, eraState, meta);
     const isGreece = eraId === 'greece';
     const isNorse = eraId === 'norse';
-    const orig = isGreece ? ORIG_GREECE_STRIPS : isNorse ? ORIG_NORSE_STRIPS : ORIG_ROME_STRIPS;
+    const isCamelot = eraId === 'camelot';
+    const orig = isGreece ? ORIG_GREECE_STRIPS : isNorse ? ORIG_NORSE_STRIPS : isCamelot ? ORIG_CAMELOT_STRIPS : ORIG_ROME_STRIPS;
     const cols = (isGreece || isNorse) ? 6 : 5;
-    const orbSym = isGreece ? 'PEARL' : isNorse ? 'BIFROST' : 'DENARIUS';
-    const wildSym = isGreece ? 'W_G' : isNorse ? 'W_N' : 'W_R';
-    const gWildSym = isGreece ? 'GW_G' : isNorse ? 'GW_N' : 'GW_R';
-    const low1 = isGreece ? 'OMEGA' : isNorse ? 'RUNE' : 'COIN_LOW';
-    const low2 = isGreece ? 'LAUREL' : isNorse ? 'AXE' : 'SWORD';
-    const top1 = isGreece ? 'ZEUS' : isNorse ? 'ODIN' : 'CAESAR';
-    const top2 = isGreece ? 'ATHENA' : isNorse ? 'THOR' : 'GLAD';
-    const sc1 = isGreece ? 'BOLT' : isNorse ? 'RAGNAROK' : 'ARENA';
-    const sc2 = isGreece ? 'ORACLE' : isNorse ? 'YGGDRASIL' : 'RACE';
-    const sc3 = isGreece ? 'LABYRINTH' : isNorse ? null : 'TRIUMPH';
-    const regPool = isGreece ? GREECE_REG : isNorse ? NORSE_REG : ROME_REG;
+    const orbSym = isGreece ? 'PEARL' : isNorse ? 'BIFROST' : isCamelot ? 'SOVEREIGN' : 'DENARIUS';
+    const wildSym = isGreece ? 'W_G' : isNorse ? 'W_N' : isCamelot ? 'W_C' : 'W_R';
+    const gWildSym = isGreece ? 'GW_G' : isNorse ? 'GW_N' : isCamelot ? 'GW_C' : 'GW_R';
+    const low1 = isGreece ? 'OMEGA' : isNorse ? 'RUNE' : isCamelot ? 'ROSE' : 'COIN_LOW';
+    const low2 = isGreece ? 'LAUREL' : isNorse ? 'AXE' : isCamelot ? 'CROWN' : 'SWORD';
+    const top1 = isGreece ? 'ZEUS' : isNorse ? 'ODIN' : isCamelot ? 'ARTHUR' : 'CAESAR';
+    const top2 = isGreece ? 'ATHENA' : isNorse ? 'THOR' : isCamelot ? 'DRAGON' : 'GLAD';
+    const sc1 = isGreece ? 'BOLT' : isNorse ? 'RAGNAROK' : isCamelot ? 'SIEGE' : 'ARENA';
+    const sc2 = isGreece ? 'ORACLE' : isNorse ? 'YGGDRASIL' : isCamelot ? 'JOUST' : 'RACE';
+    const sc3 = isGreece ? 'LABYRINTH' : isNorse ? null : isCamelot ? 'LAIR' : 'TRIUMPH';
+    const regPool = isGreece ? GREECE_REG : isNorse ? NORSE_REG : isCamelot ? CAMELOT_REG : ROME_REG;
 
     const filterFn = (strips) => strips.map((st, r) => st.map((sym, idx) => {
       if (sym === orbSym && !h.hasP1) return regPool[(r * 5 + idx * 3) % regPool.length];
@@ -598,7 +734,7 @@
     }
 
     // 5. Volatility Base-Strip Transformation
-    const isSc = isGreece ? isGreeceScatter : isNorse ? isNorseScatter : isRomeScatter;
+    const isSc = isGreece ? isGreeceScatter : isNorse ? isNorseScatter : isCamelot ? isCamelotScatter : isRomeScatter;
     if (h.volatility === 'high') {
       for (let r = 0; r < cols; r++) {
         base[r] = base[r].map((sym, idx) => ((sym === low1 || sym === low2) && (idx % 5 !== 0)) ? 'BLANK' : sym);
@@ -622,6 +758,10 @@
     if (eraId === 'norse') {
       if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 12000, tier: 'SUPER' };
       return NORSE_ORB_LUT[csprngInt(NORSE_ORB_LUT.length)];
+    }
+    if (eraId === 'camelot') {
+      if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 14000, tier: 'SUPER' };
+      return CAMELOT_SOV_LUT[csprngInt(CAMELOT_SOV_LUT.length)];
     }
     if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 10000, tier: 'SUPER' };
     return ROME_DENARIUS_LUT[csprngInt(ROME_DENARIUS_LUT.length)];
@@ -804,6 +944,130 @@
     return {
       wins, waysTotal, totalWin: waysTotal, winCellMask, duelMults, maxDuelMult,
       denariusCoords, arenaCoords, raceCoords, triumphCoords,
+    };
+  }
+
+  /* =========================================================================
+     CAMELOT 5×4 EXPANDING EXCALIBUR WILDS + MYSTERY SHIELDS EVALUATOR
+     ========================================================================= */
+  function rollCamelotMysterySymbol() {
+    const r = csprngInt(100);
+    if (r < 6) return 'W_C';
+    if (r < 24) return 'ARTHUR';
+    if (r < 42) return 'DRAGON';
+    if (r < 58) return 'MERLIN';
+    if (r < 74) return 'KNIGHT';
+    if (r < 88) return 'GRAIL';
+    return 'CASTLE';
+  }
+
+  function rollExcaliburReelMult(isGolden, bonusAdd = 0) {
+    const r = csprngInt(100);
+    let m = r < 52 ? 2 : r < 82 ? 3 : r < 95 ? 4 : 5;
+    m += Math.min(4, bonusAdd);
+    if (isGolden) m *= 2;
+    return Math.min(12, m);
+  }
+
+  function evaluateCamelotGrid(rawGrid, h, globalMult = 1, stake = 1, opts = {}) {
+    const { stickyFrames = null, fsExpandBonus = 0 } = opts;
+    const grid = rawGrid.map((col) => [...col]);
+
+    // 1. Natural Excalibur Wilds on Reels 2–4 expand full-reel!
+    const expandedReels = {};
+    for (let c = 1; c <= 3; c++) {
+      let hasW = false, isGold = false;
+      for (let r = 0; r < 4; r++) {
+        if (grid[c][r] === 'W_C') hasW = true;
+        else if (grid[c][r] === 'GW_C') { hasW = true; isGold = true; }
+      }
+      if (hasW) {
+        const mult = rollExcaliburReelMult(isGold, h.duelBonusAdd + fsExpandBonus);
+        expandedReels[c] = { mult, isGolden: isGold };
+        for (let r = 0; r < 4; r++) {
+          if (!isCamelotScatter(grid[c][r]) && grid[c][r] !== 'SOVEREIGN') {
+            grid[c][r] = isGold ? 'GW_C' : 'W_C';
+          }
+        }
+      }
+    }
+
+    // 2. Knight Mystery Shields + Sticky Siege Frames flip together into the SAME symbol (or single-cell Wilds)
+    const mysteryCoords = [];
+    for (let c = 0; c < 5; c++) {
+      for (let r = 0; r < 4; r++) {
+        const key = `${c},${r}`;
+        if (!expandedReels[c] && (rawGrid[c][r] === 'MYSTERY' || (stickyFrames && stickyFrames.has(key)))) {
+          mysteryCoords.push({ col: c, row: r });
+        }
+      }
+    }
+    const mysteryRevealSym = mysteryCoords.length ? rollCamelotMysterySymbol() : null;
+    if (mysteryRevealSym) {
+      for (const pt of mysteryCoords) {
+        if (!isCamelotScatter(grid[pt.col][pt.row]) && grid[pt.col][pt.row] !== 'SOVEREIGN') {
+          grid[pt.col][pt.row] = mysteryRevealSym;
+        }
+      }
+    }
+
+    const wins = [];
+    let waysTotal = 0;
+    const winCellMask = Array.from({ length: 5 }, () => [false, false, false, false]);
+
+    for (const sym of CAMELOT_REG) {
+      let count = 0;
+      let effWays = 1;
+      let expandAddSum = 0;
+      const matched = [];
+      for (let c = 0; c < 5; c++) {
+        let mSym = 0, mW = 0;
+        const rowsHit = [];
+        for (let r = 0; r < 4; r++) {
+          const s = grid[c][r];
+          if (s === sym) { mSym++; rowsHit.push(r); }
+          else if (isCamelotWild(s)) { mW++; rowsHit.push(r); }
+        }
+        if (mSym + mW === 0) break;
+        count++;
+        // An expanded Excalibur reel counts as 2 Wild ways + adds its Excalibur Multiplier cleanly (no exponential explosion)
+        if (expandedReels[c] && mW > 0) {
+          effWays *= 2;
+          expandAddSum += (expandedReels[c].mult - 1);
+        } else {
+          effWays *= (mSym + mW);
+        }
+        matched.push(rowsHit);
+      }
+      const pays = CAMELOT_PAYTABLE[sym];
+      if (count >= 3 && pays && pays[count]) {
+        let boost = 1;
+        if (count === 3) boost = h.lowKindBoost;
+        else if (count === 4) boost = h.fourKindBoost;
+        else if (count >= 5) boost = h.fiveKindBoost;
+        const expandMultTotal = expandAddSum > 0 ? (1 + expandAddSum * 0.55) : 1;
+        const payout = (pays[count] / BASE_COST) * effWays * expandMultTotal * globalMult * h.payMult * boost * stake;
+        waysTotal += payout;
+        wins.push({ sym, count, effWays, duelMultTotal: expandMultTotal, payout });
+        for (let c = 0; c < count; c++) for (const r of matched[c]) winCellMask[c][r] = true;
+      }
+    }
+
+    const sovereignCoords = [], siegeCoords = [], joustCoords = [], lairCoords = [];
+    for (let c = 0; c < 5; c++) {
+      for (let r = 0; r < 4; r++) {
+        const s = rawGrid[c][r];
+        if (s === 'SOVEREIGN') sovereignCoords.push({ col: c, row: r });
+        else if (s === 'SIEGE') siegeCoords.push({ col: c, row: r });
+        else if (s === 'JOUST') joustCoords.push({ col: c, row: r });
+        else if (s === 'LAIR') lairCoords.push({ col: c, row: r });
+      }
+    }
+
+    return {
+      resolvedGrid: grid, wins, waysTotal, totalWin: waysTotal, winCellMask,
+      mysteryCoords, mysteryRevealSym, expandedReels,
+      sovereignCoords, siegeCoords, joustCoords, lairCoords,
     };
   }
 
@@ -1310,11 +1574,137 @@
     return { total: (jp.MAJOR.seed + (progMults?.MAJOR || 0)) * h.jackpotMult * ringMult * stake, label: `MAJOR JACKPOT (${ringMult}×)`, tier: 'MAJOR', ringMult };
   }
 
+  function simDragonHoardFast(initCount, h, stake = 1, progMults = null) {
+    const jp = CAMELOT_JACKPOTS;
+    const totalCells = 20;
+    const locked = [];
+    const hitTiers = new Set();
+    const valOf = (p) => p.tier
+      ? (jp[p.tier].seed + (progMults ? (progMults[p.tier] || 0) : 0)) * h.jackpotMult * stake
+      : p.mult * h.orbCrownMult * stake;
+
+    for (let i = 0; i < initCount; i++) {
+      const p = drawEraOrbPrize('camelot', h.hasMastery);
+      if (p.tier) hitTiers.add(p.tier);
+      locked.push({ val: valOf(p), isDragon: false, mod: null });
+    }
+    let maxLives = h.holdStartLives;
+    let lives = maxLives;
+    const dragonPermille = 160 + (h.upg.vaultMastery || 0) * 30;
+    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+
+    while (lives > 0 && locked.length < totalCells) {
+      const emp = totalCells - locked.length;
+      let got = 0;
+      for (let i = 0; i < emp; i++) {
+        if (csprngInt(1000) < h.holdHitPermille) {
+          got++;
+          const r = csprngInt(1000);
+          if (r < modPermille) {
+            const mo = drawModifierOrb(maxLives < 5);
+            const std = locked.filter((x) => !x.mod && !x.isDragon);
+            if (mo.mod === 'COLLECT') {
+              const sum = std.reduce((a, x) => a + x.val, 0) * 0.75;
+              locked.push({ val: Math.max(stake * h.orbCrownMult * 4, sum), isDragon: false, mod: 'COLLECT' });
+            } else if (mo.mod === 'DOUBLE') {
+              const picks = Math.min(std.length, 3);
+              for (let k = 0; k < picks; k++) std[csprngInt(std.length)].val *= 2;
+              locked.push({ val: stake * h.orbCrownMult * 3.5, isDragon: false, mod: 'DOUBLE' });
+            } else {
+              maxLives = Math.min(5, maxLives + 1);
+              locked.push({ val: stake * h.orbCrownMult * 4, isDragon: false, mod: 'LIFE' });
+            }
+          } else if (r < modPermille + dragonPermille) {
+            const std = locked.filter((x) => !x.mod);
+            const burnCnt = Math.min(std.length, 3 + csprngInt(3));
+            for (let k = 0; k < burnCnt; k++) std[csprngInt(std.length)].val *= 1.85;
+            locked.push({ val: stake * h.orbCrownMult * 5, isDragon: true, mod: null });
+          } else {
+            const p = drawEraOrbPrize('camelot', h.hasMastery);
+            if (p.tier) hitTiers.add(p.tier);
+            locked.push({ val: valOf(p), isDragon: false, mod: null });
+          }
+        }
+      }
+      if (got > 0) lives = maxLives;
+      else lives--;
+    }
+
+    let total = locked.reduce((a, x) => a + x.val, 0);
+    const hitGrand = locked.length >= totalCells;
+    if (hitGrand) {
+      total = total * 1.5 + (jp.GRAND.seed + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * stake;
+      hitTiers.add('GRAND');
+    } else if (locked.length >= Math.ceil(totalCells * 0.75)) {
+      total *= 1.35;
+    }
+    return { total, lockedCount: locked.length, hitGrand, hitTiers };
+  }
+
+  function simCamelotSiegeFsFast(stripsFs, h, stake = 1, progMults = null, bonusSpins = 0, startExpandBonus = 0) {
+    let spinsLeft = h.baseFsSpins + bonusSpins;
+    const stickyFrames = new Set();
+    let expandBonus = startExpandBonus;
+    let total = 0, guard = 0;
+    while (spinsLeft > 0 && guard < 120) {
+      spinsLeft--; guard++;
+      const grid = stripsFs.map((st) => {
+        const L = st.length, s = csprngInt(L);
+        return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
+      });
+      const ev = evaluateCamelotGrid(grid, h, h.bonusPayMult, stake, { stickyFrames, fsExpandBonus: expandBonus });
+      for (const pt of ev.mysteryCoords) {
+        if (stickyFrames.size < 8) stickyFrames.add(`${pt.col},${pt.row}`);
+      }
+      const expCnt = Object.keys(ev.expandedReels).length;
+      if (expCnt > 0) expandBonus = Math.min(5, expandBonus + expCnt);
+      total += ev.totalWin;
+      if (ev.siegeCoords.length >= 3) spinsLeft += 4;
+      if (h.hasP1 && ev.sovereignCoords.length >= 6) {
+        total += simDragonHoardFast(ev.sovereignCoords.length, h, stake, progMults).total;
+      }
+    }
+    return { total, frames: stickyFrames.size, expandBonus, spinsPlayed: guard };
+  }
+
+  function simJoustTournamentFast(stripsFs, h, stake = 1, progMults = null) {
+    const jp = CAMELOT_JACKPOTS;
+    const ringMult = rollBonusRingMult();
+    const ps = h.payShare || 1;
+    let lanceMult = 0;
+    let wins = 0;
+    const roundMults = [18, 40, 85];
+    for (let rd = 0; rd < 3; rd++) {
+      lanceMult += roundMults[rd];
+      if (csprngInt(100) < (rd === 0 ? 78 : rd === 1 ? 66 : 52)) wins++;
+    }
+    const lanceCash = lanceMult * h.bonusPayMult * ps * ringMult * stake;
+    if (wins === 3 && csprngInt(100) < 35) {
+      const fs = simCamelotSiegeFsFast(stripsFs, h, stake, progMults, ringMult, 2);
+      return { total: lanceCash + fs.total, tier: 'SUPER_FS', wins, ringMult };
+    }
+    const tier = wins === 3 ? (csprngInt(100) < 12 ? 'GRAND' : 'MAJOR') : wins === 2 ? 'MAJOR' : wins === 1 ? 'MINOR' : 'MINI';
+    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * ringMult * stake;
+    return { total: lanceCash + jpWin, tier, wins, ringMult };
+  }
+
+  function simDragonLairFast(h, stake = 1, progMults = null) {
+    const jp = CAMELOT_JACKPOTS;
+    const ps = h.payShare || 1;
+    let dmgMult = 0;
+    for (let i = 0; i < 3; i++) dmgMult += 35 + csprngInt(75);
+    const rChest = csprngInt(100);
+    const chestTier = rChest < 42 ? 'MINOR' : rChest < 84 ? 'MAJOR' : 'GRAND';
+    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * stake;
+    return { total: dmgMult * h.bonusPayMult * ps * stake + chestWin, chestTier, dmgMult };
+  }
+
   function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount = 2400) {
     const h = getEraHelpers(eraId, eraState, meta);
     const isGreece = eraId === 'greece';
     const isNorse = eraId === 'norse';
-    const jp = isGreece ? GREECE_JACKPOTS : isNorse ? NORSE_JACKPOTS : ROME_JACKPOTS;
+    const isCamelot = eraId === 'camelot';
+    const jp = isGreece ? GREECE_JACKPOTS : isNorse ? NORSE_JACKPOTS : isCamelot ? CAMELOT_JACKPOTS : ROME_JACKPOTS;
     const progPerSpin = h.hasP1
       ? Object.values(jp).filter((j) => !j.masteryOnly || h.hasMastery).reduce((a, j) => a + j.contrib, 0) * h.jackpotMult
       : 0;
@@ -1374,6 +1764,36 @@
             ret += simNineRealmsWheelFast(stripsFs, h, 1, null).total;
           }
         }
+      } else if (isCamelot) {
+        const grid = stripsBase.map((st, c) => {
+          const L = st.length, s = stops[c];
+          return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
+        });
+        const ev = evaluateCamelotGrid(grid, h, 1, 1);
+        baseWaysSum += ev.totalWin;
+        ret += ev.totalWin;
+        if (h.hasP1 && ev.sovereignCoords.length >= 6) {
+          hrHits++;
+          ret += simDragonHoardFast(ev.sovereignCoords.length, h, 1, null).total;
+        }
+        if (h.hasP2 && ev.siegeCoords.length > 0) {
+          if (ev.siegeCoords.length >= 3 || csprngInt(1000) < h.basePopPermille * ev.siegeCoords.length) {
+            fsHits++;
+            ret += simCamelotSiegeFsFast(stripsFs, h, 1, null).total;
+          }
+        }
+        if (h.hasP3 && ev.joustCoords.length > 0) {
+          if (ev.joustCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.85) * ev.joustCoords.length) {
+            spHits++;
+            ret += simJoustTournamentFast(stripsFs, h, 1, null).total;
+          }
+        }
+        if (h.hasP4 && ev.lairCoords.length > 0) {
+          if (ev.lairCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.75) * ev.lairCoords.length) {
+            spHits++;
+            ret += simDragonLairFast(h, 1, null).total;
+          }
+        }
       } else {
         const grid = stripsBase.map((st, c) => {
           const L = st.length, s = stops[c];
@@ -1412,7 +1832,10 @@
         const st = stripsFs.map((s) => csprngInt(s.length));
         if (isGreece) refSum += resolveGreeceCascades(stripsFs, st, h, 1, 1, false).totalWin;
         else if (isNorse) refSum += resolveNorseClusters(stripsFs, st, h, null, 1, false, 1).totalWin;
-        else {
+        else if (isCamelot) {
+          const g = stripsFs.map((s, c) => [s[st[c]], s[(st[c] + 1) % s.length], s[(st[c] + 2) % s.length], s[(st[c] + 3) % s.length]]);
+          refSum += evaluateCamelotGrid(g, h, 1, 1).totalWin;
+        } else {
           const g = stripsFs.map((s, c) => [s[st[c]], s[(st[c] + 1) % s.length], s[(st[c] + 2) % s.length], s[(st[c] + 3) % s.length]]);
           refSum += evaluateRomeGrid(g, h, 1, 1, null).totalWin;
         }
@@ -1441,9 +1864,48 @@
      ========================================================================= */
   function getEraSymbolSVG(eraId, sym, wildMult = 1, duelMult = null) {
     if (sym === 'BLANK') {
-      const stroke = eraId === 'greece' ? '#395575' : eraId === 'norse' ? '#3a6678' : '#63413a';
-      const fill = eraId === 'greece' ? '#0e1622' : eraId === 'norse' ? '#0b1822' : '#1a1110';
+      const stroke = eraId === 'greece' ? '#395575' : eraId === 'norse' ? '#3a6678' : eraId === 'camelot' ? '#5e4b3c' : '#63413a';
+      const fill = eraId === 'greece' ? '#0e1622' : eraId === 'norse' ? '#0b1822' : eraId === 'camelot' ? '#191412' : '#1a1110';
       return `<svg viewBox="0 0 100 100"><polygon points="22,14 78,14 86,22 86,78 78,86 22,86 14,78 14,22" fill="${fill}" stroke="${stroke}" stroke-width="2"/><polygon points="50,34 62,50 50,66 38,50" fill="none" stroke="${stroke}" stroke-width="1.8" opacity="0.65"/></svg>`;
+    }
+
+    if (eraId === 'camelot') {
+      switch (sym) {
+        case 'ARTHUR':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#420e16" stroke="#ffe484" stroke-width="3"/><path d="M22,84 C26,68 38,63 50,63 C62,63 74,68 78,84 Z" fill="#18593c" stroke="#ffe484" stroke-width="2"/><path d="M36,64 L50,76 L64,64" fill="#9e1824" stroke="#ffe484" stroke-width="1.8"/><path d="M36,42 L64,42 L62,60 L50,70 L38,60 Z" fill="#e6c49e" stroke="#6e4422" stroke-width="1.6"/><path d="M35,54 C36,66 43,72 50,74 C57,72 64,66 65,54 C59,59 54,60 50,59 C46,60 41,59 35,54 Z" fill="#8a5624" stroke="#4f2d0c" stroke-width="1.4"/><circle cx="43" cy="48" r="2.2" fill="#1f140c"/><circle cx="57" cy="48" r="2.2" fill="#1f140c"/><polygon points="26,42 30,22 41,34 50,18 59,34 70,22 74,42" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.8" stroke-linejoin="round"/><rect x="26" y="39" width="48" height="7" rx="2.5" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.4"/><circle cx="50" cy="42.5" r="2.8" fill="#d92b32"/><circle cx="37" cy="42.5" r="2.2" fill="#52e3a4"/><circle cx="63" cy="42.5" r="2.2" fill="#52e3a4"/></svg>`;
+        case 'DRAGON':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#2e0b0d" stroke="#ff944d" stroke-width="2.8"/><path d="M22,22 L38,34 L46,24 L54,32 L64,20 L62,40 L78,34 L72,48 L86,54 L66,62 L72,74 L50,82 L30,74 L36,60 L16,52 L30,44 Z" fill="#b81f24" stroke="#ffcf54" stroke-width="1.8" stroke-linejoin="round"/><path d="M34,42 L50,36 L66,42 L62,62 L50,72 L38,62 Z" fill="#d92b32" stroke="#ffe082" stroke-width="1.5"/><polygon points="36,46 46,50 38,53" fill="#ffe866"/><polygon points="64,46 54,50 62,53" fill="#ffe866"/><path d="M39,62 Q50,74 61,62 L57,72 L50,78 L43,72 Z" fill="#3a0709"/><polygon points="41,63 45,70 47,65" fill="#fff"/><polygon points="59,63 55,70 53,65" fill="#fff"/><path d="M46,74 Q50,88 54,74" fill="#ff9d24"/></svg>`;
+        case 'MERLIN':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#0d2624" stroke="#78f5be" stroke-width="2.8"/><polygon points="50,12 28,44 72,44" fill="#184a6e" stroke="#ffe484" stroke-width="2" stroke-linejoin="round"/><ellipse cx="50" cy="44" rx="28" ry="6" fill="#133a59" stroke="#ffe484" stroke-width="1.8"/><circle cx="48" cy="28" r="2.2" fill="#ffe89e"/><circle cx="56" cy="34" r="1.8" fill="#82f0ff"/><path d="M36,48 L64,48 L62,62 L50,84 L38,62 Z" fill="#d9c2a6"/><path d="M32,56 C30,70 38,82 50,86 C62,82 70,70 68,56 C61,62 55,63 50,61 C45,63 39,62 32,56 Z" fill="#eef6ff" stroke="#8ab4d6" stroke-width="1.6"/><circle cx="43" cy="53" r="2.5" fill="#6ef5c8"/><circle cx="57" cy="53" r="2.5" fill="#6ef5c8"/><line x1="78" y1="30" x2="74" y2="82" stroke="#c98924" stroke-width="3.2" stroke-linecap="round"/><circle cx="78" cy="28" r="5.5" fill="#78f5be" stroke="#ffffff" stroke-width="1.5"/></svg>`;
+        case 'KNIGHT':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#18222e" stroke="#d4e2f0" stroke-width="2.8"/><path d="M34,20 C44,8 62,10 68,26 C58,20 44,20 34,20 Z" fill="#c9222c" stroke="#ffe484" stroke-width="1.5"/><path d="M28,36 Q50,16 72,36 L74,72 L50,86 L26,72 Z" fill="#a8b8c9" stroke="#eef6ff" stroke-width="2.2" stroke-linejoin="round"/><path d="M32,48 L68,48 L64,74 L50,82 L36,74 Z" fill="#7a8b9e" stroke="#ffe484" stroke-width="1.8"/><rect x="33" y="47" width="34" height="6" rx="2" fill="#101822"/><line x1="50" y1="32" x2="50" y2="82" stroke="#ffe484" stroke-width="3"/><g fill="#18222e"><circle cx="40" cy="61" r="2"/><circle cx="44" cy="68" r="2"/><circle cx="60" cy="61" r="2"/><circle cx="56" cy="68" r="2"/></g></svg>`;
+        case 'GRAIL':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#2e1b0a" stroke="#ffe484" stroke-width="2.6"/><path d="M26,22 L74,22 C72,44 62,56 50,58 C38,56 28,44 26,22 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2.2"/><ellipse cx="50" cy="22" rx="24" ry="5" fill="#fff2b2" stroke="#8a560d" stroke-width="1.6"/><rect x="45" y="56" width="10" height="18" rx="3" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.8"/><path d="M32,78 Q50,70 68,78 L70,84 L30,84 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.8"/><polygon points="50,31 56,40 50,49 44,40" fill="#d92b32" stroke="#fff4c4" stroke-width="1.4"/></svg>`;
+        case 'CASTLE':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#162824" stroke="#c8b89a" stroke-width="2.6"/><path d="M22,78 L22,36 L30,36 L30,42 L36,42 L36,36 L44,36 L44,24 L56,24 L56,36 L64,36 L64,42 L70,42 L70,36 L78,36 L78,78 Z" fill="#9c9388" stroke="#ffe484" stroke-width="2" stroke-linejoin="round"/><polygon points="44,24 50,12 56,24" fill="#b82328" stroke="#ffe484" stroke-width="1.4"/><path d="M40,78 L40,58 A10,10 0 0,1 60,58 L60,78 Z" fill="#2b1910" stroke="#ffe484" stroke-width="1.8"/><rect x="28" y="49" width="6" height="9" rx="3" fill="#ffcf54"/><rect x="66" y="49" width="6" height="9" rx="3" fill="#ffcf54"/></svg>`;
+        case 'LONGBOW':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#132e1e" stroke="#8cf5be" stroke-width="2.4"/><path d="M36,16 C18,36 18,64 36,84" fill="none" stroke="#c98436" stroke-width="6" stroke-linecap="round"/><line x1="36" y1="18" x2="36" y2="82" stroke="#f0ead6" stroke-width="1.8"/><line x1="26" y1="50" x2="80" y2="50" stroke="url(#gGoldSun)" stroke-width="4" stroke-linecap="round"/><polygon points="84,50 70,42 73,50 70,58" fill="#ffe89e" stroke="#5c3605" stroke-width="1.2"/><polygon points="22,44 34,50 22,56 26,50" fill="#d92b32"/></svg>`;
+        case 'CROWN':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#3b0c14" stroke="#ffe484" stroke-width="2.6"/><polygon points="18,66 24,32 39,48 50,24 61,48 76,32 82,66" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2.2" stroke-linejoin="round"/><rect x="18" y="64" width="64" height="12" rx="4" fill="#8f161d" stroke="#ffe484" stroke-width="2"/><circle cx="50" cy="70" r="4" fill="#ffe484"/><circle cx="32" cy="70" r="3" fill="#52e3a4"/><circle cx="68" cy="70" r="3" fill="#52e3a4"/></svg>`;
+        case 'ROSE':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="#182e20" stroke="#f2a2a8" stroke-width="2.6"/><g fill="#c9222c" stroke="#ffe484" stroke-width="1.5"><circle cx="50" cy="30" r="14"/><circle cx="69" cy="44" r="14"/><circle cx="62" cy="66" r="14"/><circle cx="38" cy="66" r="14"/><circle cx="31" cy="44" r="14"/></g><g fill="#f7f2e8" stroke="#d9a036" stroke-width="1.2"><circle cx="50" cy="39" r="9"/><circle cx="60" cy="47" r="9"/><circle cx="56" cy="59" r="9"/><circle cx="44" cy="59" r="9"/><circle cx="40" cy="47" r="9"/></g><circle cx="50" cy="50" r="8" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.6"/></svg>`;
+        case 'MYSTERY':
+          return `<svg viewBox="0 0 100 100"><path d="M18,14 L82,14 L82,50 C82,70 66,82 50,88 C34,82 18,70 18,50 Z" fill="#143b2a" stroke="#ffe484" stroke-width="3.2" stroke-linejoin="round"/><path d="M50,16 L50,86 M20,46 L80,46" stroke="#c9222c" stroke-width="9"/><path d="M50,16 L50,86 M20,46 L80,46" stroke="#ffe484" stroke-width="2"/><text x="50" y="61" text-anchor="middle" fill="#fff6c4" font-family="Georgia,serif" font-weight="900" font-size="38">?</text></svg>`;
+        case 'W_C':
+        case 'GW_C': {
+          const isG = sym === 'GW_C';
+          const lbl = duelMult ? `EXCAL ${duelMult}×` : (isG ? `KING ${Math.round(wildMult * 2)}×` : 'EXCALIBUR');
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="${isG ? 'url(#gGoldenWild)' : 'url(#gScGreen)'}" stroke="#ffe89e" stroke-width="3"/><polygon points="50,10 58,24 55,62 45,62 42,24" fill="#eef8ff" stroke="#365c78" stroke-width="1.8"/><line x1="50" y1="15" x2="50" y2="60" stroke="#fffbe0" stroke-width="2.2"/><rect x="28" y="56" width="44" height="8" rx="4" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.6"/><rect x="8" y="68" width="84" height="22" rx="5" fill="#11241c" stroke="#ffe484" stroke-width="1.8"/><text x="50" y="83" text-anchor="middle" fill="#ffe794" font-family="Georgia,serif" font-weight="800" font-size="11">${lbl}</text></svg>`;
+        }
+        case 'SOVEREIGN':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="39" fill="none" stroke="#ffcf54" stroke-width="2.6" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="33" fill="url(#gOrbCore)" stroke="#fff4b8" stroke-width="2.8"/><polygon points="34,56 38,34 45,44 50,30 55,44 62,34 66,56" fill="#5c2804" opacity="0.82"/><text x="50" y="69" text-anchor="middle" fill="#5c2804" font-family="Georgia,serif" font-weight="800" font-size="13">Sv</text></svg>`;
+        case 'SIEGE':
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="url(#gScRed)" stroke="#ffe484" stroke-width="2.8"/><path d="M24,64 L24,30 L34,30 L34,38 L42,38 L42,24 L58,24 L58,38 L66,38 L66,30 L76,30 L76,64 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.8"/><path d="M44,64 L44,48 A6,6 0 0,1 56,48 L56,64 Z" fill="#3b0a0e"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#38080b" stroke="#ffe484" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="12">SIEGE</text></svg>`;
+        case 'JOUST':
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="url(#gScGreen)" stroke="#ffe484" stroke-width="2.8"/><path d="M18,58 L78,24 M82,58 L22,24" stroke="#ffe89e" stroke-width="5.5" stroke-linecap="round"/><polygon points="20,44 36,36 30,52" fill="#d92b32" stroke="#ffe484" stroke-width="1.2"/><polygon points="80,44 64,36 70,52" fill="#3a8ee6" stroke="#ffe484" stroke-width="1.2"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#0d2e20" stroke="#8cf5be" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="12">JOUST</text></svg>`;
+        default:
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="#3b1024" stroke="#ff9c54" stroke-width="2.8"/><path d="M22,52 C32,26 68,26 78,52 C68,62 32,62 22,52 Z" fill="#7a141c" stroke="#ffe484" stroke-width="2"/><polygon points="36,42 46,47 38,51" fill="#ffe866"/><polygon points="64,42 54,47 62,51" fill="#ffe866"/><rect x="10" y="70" width="80" height="20" rx="5" fill="#240710" stroke="#ff9c54" stroke-width="1.6"/><text x="50" y="84" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="11">LAIR</text></svg>`;
+      }
     }
 
     if (eraId === 'norse') {
@@ -1562,6 +2024,9 @@
     if (eraId === 'greece') {
       return `<svg viewBox="0 0 80 56" width="64" height="44" aria-hidden="true"><polygon points="8,20 40,6 72,20" fill="#c8e4ff" stroke="#ffe484" stroke-width="2"/><rect x="12" y="20" width="56" height="5" fill="#ffe484"/><g fill="#e6f2ff"><rect x="16" y="25" width="6" height="20"/><rect x="29" y="25" width="6" height="20"/><rect x="45" y="25" width="6" height="20"/><rect x="58" y="25" width="6" height="20"/></g><rect x="8" y="45" width="64" height="6" fill="#9bc4f0"/></svg>`;
     }
+    if (eraId === 'camelot') {
+      return `<svg viewBox="0 0 80 56" width="64" height="44" aria-hidden="true"><path d="M12,50 L12,24 L20,24 L20,28 L26,28 L26,18 L34,18 L34,12 L46,12 L46,18 L54,18 L54,28 L60,28 L60,24 L68,24 L68,50 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><polygon points="34,12 40,3 46,12" fill="#c9222c"/><polygon points="12,24 16,16 20,24" fill="#1d7854"/><polygon points="60,24 64,16 68,24" fill="#1d7854"/><path d="M33,50 L33,36 A7,7 0 0,1 47,36 L47,50 Z" fill="#2b0c12" stroke="#ffe484" stroke-width="1.5"/></svg>`;
+    }
     if (eraId === 'norse') {
       return `<svg viewBox="0 0 80 56" width="64" height="44" aria-hidden="true"><circle cx="40" cy="22" r="18" fill="#18544a" stroke="#78f5be" stroke-width="2"/><circle cx="28" cy="24" r="11" fill="#227564" opacity="0.9"/><circle cx="52" cy="24" r="11" fill="#227564" opacity="0.9"/><path d="M40,50 L40,22 M40,34 L28,22 M40,34 L52,22 M40,48 L24,52 M40,48 L56,52" stroke="#ffe484" stroke-width="3.5" stroke-linecap="round"/></svg>`;
     }
@@ -1599,6 +2064,16 @@
         wildReels: [1, 2, 3, 4], cols: 6, rows: 5,
       };
     }
+    if (eraId === 'camelot') {
+      return {
+        regSyms: CAMELOT_REG, regSet: CAMELOT_REG_SET, symMeta: CAMELOT_SYM_META, paytable: CAMELOT_PAYTABLE,
+        jackpots: CAMELOT_JACKPOTS, sanctums: CAMELOT_SANCTUMS, ladder: CAMELOT_LADDER,
+        upgrades: CAMELOT_UPGRADES, bounties: CAMELOT_BOUNTIES,
+        isScatter: isCamelotScatter, isWild: isCamelotWild,
+        orbSym: 'SOVEREIGN', wildSym: 'W_C', gWildSym: 'GW_C', topSym: 'ARTHUR',
+        wildReels: [1, 2, 3], cols: 5, rows: 4,
+      };
+    }
     return {
       regSyms: M.REGULAR_SYMS, regSet: M.REG_SET, symMeta: M.SYM_META, paytable: M.PAYTABLE,
       jackpots: M.JACKPOTS, sanctums: M.SANCTUMS, ladder: M.PRESTIGE_LADDER,
@@ -1613,13 +2088,16 @@
     GREECE_REG, GREECE_SYM_META, GREECE_PAYTABLE, GREECE_JACKPOTS, GREECE_SANCTUMS, GREECE_LADDER, GREECE_UPGRADES, GREECE_BOUNTIES,
     ROME_REG, ROME_SYM_META, ROME_PAYTABLE, ROME_JACKPOTS, ROME_SANCTUMS, ROME_LADDER, ROME_UPGRADES, ROME_BOUNTIES,
     NORSE_REG, NORSE_SYM_META, NORSE_PAYTABLE, NORSE_JACKPOTS, NORSE_SANCTUMS, NORSE_LADDER, NORSE_UPGRADES, NORSE_BOUNTIES,
-    isGreeceScatter, isGreeceWild, isRomeScatter, isRomeWild, isNorseScatter, isNorseWild,
+    CAMELOT_REG, CAMELOT_SYM_META, CAMELOT_PAYTABLE, CAMELOT_JACKPOTS, CAMELOT_SANCTUMS, CAMELOT_LADDER, CAMELOT_UPGRADES, CAMELOT_BOUNTIES,
+    isGreeceScatter, isGreeceWild, isRomeScatter, isRomeWild, isNorseScatter, isNorseWild, isCamelotScatter, isCamelotWild,
     getEraConfig, getEraPrestigeThreshold, getEraPrestigeMilestone, getEraHelpers, buildEraStrips,
-    drawEraOrbPrize, rollGladiatorDuelMult, resolveGreeceCascades, evaluateRomeGrid,
+    drawEraOrbPrize, rollGladiatorDuelMult, resolveGreeceCascades, evaluateRomeGrid, evaluateCamelotGrid,
     createEmptyRuneSpots, cloneRuneSpots, getNorseClusterPay, resolveNorseClusters,
     simPoseidonCollectorFast, simOlympusFsFast, simOracleWheelFast, simLabyrinthFast,
     simCaesarTriumphFast, simColosseumFsFast, simChariotRaceFast,
-    simValhallaHoardFast, simRagnarokFsFast, simNineRealmsWheelFast, rollBonusRingMult, runEraSample,
+    simValhallaHoardFast, simRagnarokFsFast, simNineRealmsWheelFast,
+    simDragonHoardFast, simCamelotSiegeFsFast, simJoustTournamentFast, simDragonLairFast,
+    rollBonusRingMult, runEraSample,
     getEraSymbolSVG, getWonderSVG,
   };
 

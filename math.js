@@ -27,7 +27,7 @@
     SC_B: 'Sapphire Relic', SC_G: 'Emerald Relic', SC_R: 'Ruby Relic', ORB: 'Golden Sun Orb',
   };
 
-  const ERA_ORDER = ['egypt', 'greece', 'rome', 'norse'];
+  const ERA_ORDER = ['egypt', 'greece', 'rome', 'norse', 'camelot'];
 
   const ERA_META = {
     egypt: {
@@ -56,6 +56,13 @@
       currencyName: 'Norse Hacksilver', currencyShort: 'Hs',
       shardName: 'Valkyrie Runes', cols: 6, rows: 5, waysLabel: '6×5 CLUSTER PAYS',
       unlockDesc: 'Complete Rome Prestige IV & build The Colosseum',
+      nextEra: 'camelot',
+    },
+    camelot: {
+      id: 'camelot', roman: 'V', name: 'Medieval England', title: 'Camelot of Excalibur',
+      currencyName: 'Gold Sovereigns', currencyShort: 'Sv',
+      shardName: 'Grail Shards', cols: 5, rows: 4, waysLabel: '1,024 EXCALIBUR WAYS',
+      unlockDesc: 'Complete Norse Prestige IV & build Yggdrasil',
       nextEra: null,
     },
   };
@@ -78,8 +85,13 @@
     },
     norse: {
       id: 'norse', name: 'Yggdrasil, The World Tree', era: 'norse', reqAsc: 4,
-      buffText: '+120% All-Era Payouts & +25% Rune, Cascade & Duel Multipliers everywhere!',
+      buffText: '+120% All-Era Payouts, +25% Rune/Cascade/Duel Mults & unlocks Era V: Medieval England!',
       allPayMult: 2.20,
+    },
+    camelot: {
+      id: 'camelot', name: 'Camelot Citadel', era: 'camelot', reqAsc: 4,
+      buffText: '+150% All-Era Payouts, +15% Bonus & Excalibur Power & Eternal Chivalry Crown!',
+      allPayMult: 2.50,
     },
   };
 
@@ -108,6 +120,12 @@
     { id: 'pBifrostOrb',   branch: 'valhalla', tier: 2, cost: 4, req: 'pNorseCluster',name: 'Bifrost Modifier',    desc: '+4% Modifier Orb (Collect / 2× / +1 Life) chance inside Hold & Spin.' },
     { id: 'pValkyrieCd',   branch: 'valhalla', tier: 3, cost: 5, req: 'pBifrostOrb',  name: 'Valkyrie Haste',      desc: '-20% Patron God active ability cooldown across all Eras.' },
     { id: 'pWorldTree',    branch: 'valhalla', tier: 4, cost: 7, req: 'pValkyrieCd',  name: 'Roots of Yggdrasil',  desc: '+15% All-Era Payouts & +25% Passive Era Tribute!' },
+
+    // Camelot Branch (Medieval England)
+    { id: 'pExcaliburEdge',branch: 'camelot',  tier: 1, cost: 3, req: null,           name: 'Blade of Excalibur',  desc: '+12% All-Era Ways, Cascade, Cluster & Mystery Shield payouts.' },
+    { id: 'pDragonFire',   branch: 'camelot',  tier: 2, cost: 4, req: 'pExcaliburEdge',name: 'Dragonfire Forge',   desc: '+15% Hold & Spin Orb values & Jackpot seeds across all Eras.' },
+    { id: 'pRoundTable',   branch: 'camelot',  tier: 3, cost: 5, req: 'pDragonFire',  name: 'Chivalry of the Table',desc: '+15% Random Bonus Pop & Wheel/Joust/Maze payouts across all Eras.' },
+    { id: 'pHolyGrail',    branch: 'camelot',  tier: 4, cost: 8, req: 'pRoundTable',  name: 'Eternal Holy Grail',  desc: '+20% All-Era Payouts, +1 Extra Free Spin & +30% Passive Era Tribute!' },
   ];
 
   // Swappable Patron Gods (3 per Era — Passive Playstyle + Active Cooldown Blessing)
@@ -216,6 +234,32 @@
         active: { kind: 'holdBoost', lockAdd: 20, orbMult: 1.3 },
       },
     ],
+    camelot: [
+      {
+        id: 'arthur', name: 'King Arthur', role: 'Ways / Excalibur', color: '#ffe484',
+        passiveDesc: '+15% Ways & +0.5× Expanding Wild Mult',
+        activeName: 'Excalibur Surge', activeDesc: '2.2× All Ways & Expanding Wild Payouts for 20s',
+        cooldownSec: 75, durationSec: 20,
+        passive: { speedMult: 1.12, streakScale: 1.20 },
+        active: { kind: 'waysBoost', mult: 2.2 },
+      },
+      {
+        id: 'merlin', name: 'Merlin', role: 'Bonus Hunter', color: '#78f5be',
+        passiveDesc: '+20% Siege, Joust & Dragon Lair Pop odds',
+        activeName: 'Arcane Spell Surge', activeDesc: '2.5× Bonus Pop chance for 22s',
+        cooldownSec: 80, durationSec: 22,
+        passive: { popScale: 1.20 },
+        active: { kind: 'popBoost', mult: 2.5 },
+      },
+      {
+        id: 'ladyLake', name: 'Lady of the Lake', role: 'Jackpot Chaser', color: '#82d8ff',
+        passiveDesc: '+18% Sovereign Orb & Jackpot payouts',
+        activeName: 'Avalon Blessing', activeDesc: '+22% Hold lock odds & 1.3× Sovereign values (25s)',
+        cooldownSec: 85, durationSec: 25,
+        passive: { orbMult: 1.18 },
+        active: { kind: 'holdBoost', lockAdd: 22, orbMult: 1.3 },
+      },
+    ],
   };
 
   function getPantheonBonuses(pantheonNodes = {}, wonders = {}) {
@@ -223,19 +267,21 @@
     const w = wonders || {};
     return {
       waysMult: (n.pSunWays ? 1.08 : 1.0) * (n.pNorseCluster ? 1.10 : 1.0) * (n.pWorldTree ? 1.15 : 1.0)
-        * (w.egypt ? 1.40 : 1.0) * (w.rome ? 2.0 : 1.0) * (w.norse ? 2.20 : 1.0),
-      bonusMult: (n.pOracleEye ? 1.10 : 1.0) * (n.pPaxImperia ? 1.08 : 1.0) * (w.greece ? 1.60 : 1.0),
+        * (n.pExcaliburEdge ? 1.12 : 1.0) * (n.pHolyGrail ? 1.20 : 1.0)
+        * (w.egypt ? 1.40 : 1.0) * (w.rome ? 2.0 : 1.0) * (w.norse ? 2.20 : 1.0) * (w.camelot ? 2.50 : 1.0),
+      bonusMult: (n.pOracleEye ? 1.10 : 1.0) * (n.pPaxImperia ? 1.08 : 1.0) * (n.pRoundTable ? 1.15 : 1.0)
+        * (w.greece ? 1.60 : 1.0) * (w.camelot ? 1.15 : 1.0),
       holdLockBonusPermille: n.pVaultKey ? 6 : 0,
-      popScale: n.pPopAura ? 1.10 : 1.0,
+      popScale: (n.pPopAura ? 1.10 : 1.0) * (n.pRoundTable ? 1.15 : 1.0),
       eternalQol: Boolean(n.pEternalQol),
-      streakCascadeScale: (n.pZeusFlow ? 1.10 : 1.0) * (w.norse ? 1.25 : 1.0),
+      streakCascadeScale: (n.pZeusFlow ? 1.10 : 1.0) * (w.norse ? 1.25 : 1.0) * (w.camelot ? 1.15 : 1.0),
       extraWildSym: n.pHephaestus ? 1 : 0,
       extraStripSym: 0,
-      tributeScale: (n.pAmbrosia ? 1.35 : 1.0) * (n.pWorldTree ? 1.25 : 1.0),
-      wildAdd: n.pGladEdge ? 0.25 : 0,
+      tributeScale: (n.pAmbrosia ? 1.35 : 1.0) * (n.pWorldTree ? 1.25 : 1.0) * (n.pHolyGrail ? 1.30 : 1.0),
+      wildAdd: (n.pGladEdge ? 0.25 : 0) + (w.camelot ? 0.25 : 0),
       stakeMult: n.pLegionGold ? 1.15 : 1.0,
-      jpSeedMult: n.pSenateJp ? 1.20 : 1.0,
-      extraFsSpins: (n.pPaxImperia ? 1 : 0) + (w.rome ? 1 : 0),
+      jpSeedMult: (n.pSenateJp ? 1.20 : 1.0) * (n.pDragonFire ? 1.15 : 1.0),
+      extraFsSpins: (n.pPaxImperia ? 1 : 0) + (w.rome ? 1 : 0) + (n.pHolyGrail ? 1 : 0),
       extraHoldLives: w.rome ? 1 : 0,
       modOrbBonusPct: n.pBifrostOrb ? 4 : 0,
       patronCdScale: n.pValkyrieCd ? 0.80 : 1.0,
