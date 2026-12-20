@@ -2875,8 +2875,10 @@
         case 'WRENCH':
           return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="#1e2228" stroke="#a8b4c2" stroke-width="2.6"/><path d="M30,24 C20,30 20,44 30,50 L62,82 C66,86 74,86 78,82 C82,78 82,70 78,66 L46,34 C46,24 38,18 30,24 Z" fill="#9aa8b8" stroke="#eef6ff" stroke-width="2.2" stroke-linejoin="round"/><polygon points="22,28 34,26 36,36 26,42" fill="#1e2228"/><circle cx="70" cy="74" r="4" fill="#1e2228" stroke="#ffe484" stroke-width="1.4"/></svg>`;
         case 'GEAR_MULT': {
-          const gLbl = duelMult ? `${duelMult}×` : 'GEAR';
-          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="43" fill="#2b1408" stroke="#ffe484" stroke-width="2.6"/><g fill="url(#gGoldSun)" stroke="#5c3004" stroke-width="1.8"><rect x="44" y="8" width="12" height="84" rx="3"/><rect x="8" y="44" width="84" height="12" rx="3"/><rect x="44" y="8" width="12" height="84" rx="3" transform="rotate(45 50 50)"/><rect x="8" y="44" width="84" height="12" rx="3" transform="rotate(45 50 50)"/></g><circle cx="50" cy="50" r="30" fill="url(#gGoldSun)" stroke="#fff4b8" stroke-width="2.4"/><circle cx="50" cy="50" r="22" fill="#3b160a" stroke="#ffe484" stroke-width="2"/><text x="50" y="57" text-anchor="middle" fill="#ffe878" font-family="Georgia,serif" font-weight="900" font-size="${duelMult && duelMult >= 10 ? 20 : 22}">${gLbl}</text></svg>`;
+          const isMystery = duelMult === '?';
+          const gLbl = isMystery ? '?×' : (duelMult ? `${duelMult}×` : 'GEAR');
+          const fSize = isMystery ? 22 : (duelMult && duelMult >= 10 ? 20 : 22);
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="43" fill="#2b1408" stroke="#ffe484" stroke-width="2.6"/><g class="gear-teeth-ring" fill="url(#gGoldSun)" stroke="#5c3004" stroke-width="1.8"><rect x="44" y="8" width="12" height="84" rx="3"/><rect x="8" y="44" width="84" height="12" rx="3"/><rect x="44" y="8" width="12" height="84" rx="3" transform="rotate(45 50 50)"/><rect x="8" y="44" width="84" height="12" rx="3" transform="rotate(45 50 50)"/></g><circle cx="50" cy="50" r="30" fill="url(#gGoldSun)" stroke="#fff4b8" stroke-width="2.4"/><circle cx="50" cy="50" r="22" fill="#3b160a" stroke="#ffe484" stroke-width="2"/><text class="gear-mult-text" x="50" y="57" text-anchor="middle" fill="#ffe878" font-family="Georgia,serif" font-weight="900" font-size="${fSize}">${gLbl}</text></svg>`;
         }
         case 'W_I':
         case 'GW_I': {

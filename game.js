@@ -869,6 +869,7 @@
     rngSpinSpeed: $('rngSpinSpeed'), rngBonusSpeed: $('rngBonusSpeed'),
     spinSpeedVal: $('spinSpeedVal'), bonusSpeedVal: $('bonusSpeedVal'),
     btnWakeLock: $('btnWakeLock'), btnMobileSwipes: $('btnMobileSwipes'), btnReloadApp: $('btnReloadApp'),
+    swipeEdgePill: $('swipeEdgePill'),
     mobileBonusBanner: $('mobileBonusBanner'), mobileBonusText: $('mobileBonusText'), mobileBonusCta: $('mobileBonusCta'),
     btnMobileControlsToggle: $('btnMobileControlsToggle'), mctSummary: $('mctSummary'), mctChevron: $('mctChevron'),
     workspaceGrid: document.querySelector('.workspace-grid'),
@@ -1449,14 +1450,41 @@
     setText(dom.btnMobileSwipes, on ? 'Swipes: On' : 'Swipes: Off');
   }
 
-  function playMobileSwipeAnim(dir) {
+  let swipeAnimTimer = 0;
+  function clearWorkspaceSwipeStyles() {
     const el = dom.workspaceGrid;
-    if (!el || rootState.lowFx) return;
-    const cls = dir === 'right' ? 'swipe-from-right' : 'swipe-from-left';
-    el.classList.remove('swipe-from-right', 'swipe-from-left');
+    if (!el) return;
+    el.classList.remove('swipe-out-left', 'swipe-out-right', 'swipe-from-right', 'swipe-from-left');
+    el.style.transform = '';
+    el.style.opacity = '';
+    el.style.transition = '';
+  }
+
+  function runMobileSwipeTransition(dir, onMidpoint) {
+    const el = dom.workspaceGrid;
+    if (!el || rootState.lowFx) {
+      onMidpoint();
+      return;
+    }
+    if (swipeAnimTimer) { clearTimeout(swipeAnimTimer); swipeAnimTimer = 0; }
+    el.classList.remove('swipe-out-left', 'swipe-out-right', 'swipe-from-right', 'swipe-from-left');
+    el.style.transition = '';
+    const outCls = dir === 'right' ? 'swipe-out-left' : 'swipe-out-right';
+    const inCls = dir === 'right' ? 'swipe-from-right' : 'swipe-from-left';
     void el.offsetWidth;
-    el.classList.add(cls);
-    setTimeout(() => el.classList.remove('swipe-from-right', 'swipe-from-left'), 240);
+    el.style.transform = '';
+    el.style.opacity = '';
+    el.classList.add(outCls);
+    swipeAnimTimer = setTimeout(() => {
+      el.classList.remove(outCls);
+      onMidpoint();
+      void el.offsetWidth;
+      el.classList.add(inCls);
+      swipeAnimTimer = setTimeout(() => {
+        clearWorkspaceSwipeStyles();
+        swipeAnimTimer = 0;
+      }, 270);
+    }, 105);
   }
 
   function showCabinetOverlay({ kicker, title, amount, sub, btnText = 'CONTINUE', autoMs = 2300, tierCls = '', forceShow = false }) {
@@ -1877,7 +1905,7 @@
   }
 
   function renderStaticGrid(grid, orbPrizes, wildMult, stake, opts = {}) {
-    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null, gearValGrid = null, gearLitSet = null, radarLocks = null, newRadarSet = null, paraDropSet = null } = opts;
+    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null, gearValGrid = null, gearLitSet = null, gearSpinSet = null, gearRevealSet = null, radarLocks = null, newRadarSet = null, paraDropSet = null } = opts;
     const { cols, rows } = eraMeta();
     for (let c = 0; c < cols; c++) {
       const track = dom.reelTracks[c];
@@ -1895,9 +1923,14 @@
         if (mysteryFrameSet && mysteryFrameSet.has(key)) clsList.push('sticky-mystery-frame');
         if (flipSet && flipSet.has(key)) clsList.push('mystery-shield-flip');
         if (gearLitSet && gearLitSet.has(key)) clsList.push('gear-mult-lit');
+        if (gearSpinSet && gearSpinSet.has(key)) clsList.push('gear-spinning');
+        if (gearRevealSet && gearRevealSet.has(key)) clsList.push('gear-reveal-pop');
         if (paraDropSet && paraDropSet.has(key)) clsList.push('para-drop-anim');
         let dm = duelMults ? duelMults[key] : (stickyMap && stickyMap[key] ? stickyMap[key].mult : null);
-        if (!dm && sym === 'GEAR_MULT' && gearValGrid && gearValGrid[c]?.[r]) dm = gearValGrid[c][r];
+        if (!dm && sym === 'GEAR_MULT') {
+          if (gearSpinSet && gearSpinSet.has(key)) dm = '?';
+          else if (gearValGrid && gearValGrid[c]?.[r]) dm = gearValGrid[c][r];
+        }
         const rev = Boolean(revealDuelSet && revealDuelSet.has(key));
         const rSpot = runeSpots && runeSpots[c] ? (runeSpots[c][r] || 0) : 0;
         const rLock = radarLocks && radarLocks[key] ? radarLocks[key] : 0;
@@ -5972,10 +6005,11 @@
         for (let c = 0; c < 6; c++) for (let r = 0; r < 5; r++) if (initGrid[c][r] === 'BULLION') liveOrbs[`${c},${r}`] = E.drawEraOrbPrize('industrial', hasMastery());
       }
       await animateReelsToTarget(LIVE_FS_STRIPS, stops, initGrid, liveOrbs, h.wildMult, stake);
-      renderStaticGrid(initGrid, liveOrbs, h.wildMult, stake, { gearValGrid: initGears });
+      const revealedGears = new Set();
+      await animateIndustrialGearReveal(initGrid, initGears, revealedGears, liveOrbs, h.wildMult, stake);
 
       for (let si = 0; si < res.steps.length; si++) {
-        await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, factoryMult, si);
+        await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, factoryMult, si, revealedGears);
       }
 
       if (res.rawSpinWin > 0 && res.spinGearSum > 0) {
@@ -6905,6 +6939,16 @@
       clearMobileBonusBanner();
       if (dom.cabinetOuter) dom.cabinetOuter.classList.remove('vault-active');
       setAmbienceIntensity(runtime.hotStreak >= 2);
+      if (runtime.pendingVolatility) {
+        const queuedVol = runtime.pendingVolatility;
+        runtime.pendingVolatility = null;
+        if (queuedVol !== state.volatility && (queuedVol !== 'extreme' || hasP1())) {
+          applyVolatilityNow(queuedVol, { previewReels: !state.autoPlayOn, queued: true });
+        } else {
+          renderCraftTab();
+          updateSpinDeckUI();
+        }
+      }
       resetBaseModeHeader();
       updateSpinDeckUI();
     }
@@ -7269,7 +7313,54 @@
     }
   }
 
-  async function animateIndustrialTumbleStep(step, orbMap, wildMult, stake, factoryMult = 1, stepIdx = 0) {
+  async function animateIndustrialGearReveal(grid, gearValGrid, revealedGears, orbMap, wildMult, stake) {
+    const newGears = [];
+    for (let c = 0; c < 6; c++) {
+      for (let r = 0; r < 5; r++) {
+        const key = `${c},${r}`;
+        if (grid[c][r] === 'GEAR_MULT' && gearValGrid?.[c]?.[r] && !revealedGears.has(key)) {
+          newGears.push({ c, r, key, val: gearValGrid[c][r] });
+        }
+      }
+    }
+    if (!newGears.length) {
+      renderStaticGrid(grid, orbMap, wildMult, stake, { gearValGrid });
+      return;
+    }
+
+    const spinSet = new Set(newGears.map((g) => g.key));
+    renderStaticGrid(grid, orbMap, wildMult, stake, { gearValGrid, gearSpinSet: spinSet });
+
+    if (!document.hidden) {
+      const rollPool = [2, 3, 5, 8, 10, 15, 25, 50];
+      const tickMs = Math.max(42, Math.round(76 / getActiveSpinSpeed()));
+      for (let t = 0; t < 4; t++) {
+        for (let gi = 0; gi < newGears.length; gi++) {
+          const g = newGears[gi];
+          const txtEl = dom.reelTracks[g.c]?.children[g.r]?.querySelector('.gear-mult-text');
+          if (txtEl) {
+            const sample = rollPool[(t * 2 + gi * 3 + csprngInt(rollPool.length)) % rollPool.length];
+            txtEl.textContent = `${sample}×`;
+          }
+        }
+        sfx.safeDialClick();
+        await sleep(tickMs);
+      }
+    }
+
+    let peakVal = 0;
+    for (const g of newGears) {
+      revealedGears.add(g.key);
+      if (g.val > peakVal) peakVal = g.val;
+    }
+    renderStaticGrid(grid, orbMap, wildMult, stake, { gearValGrid, gearRevealSet: spinSet });
+    sfx.win(0, peakVal >= 15 ? 3 : 1);
+    if (!document.hidden) {
+      await sleep(Math.max(85, Math.round(170 / getActiveSpinSpeed())));
+    }
+  }
+
+  async function animateIndustrialTumbleStep(step, orbMap, wildMult, stake, factoryMult = 1, stepIdx = 0, revealedGears = null) {
     renderStaticGrid(step.grid, orbMap, wildMult, stake, { winCellMask: step.winCellMask, anyWin: true, gearValGrid: step.gearValGrid });
     const winPts = [];
     for (let c = 0; c < 6; c++) for (let r = 0; r < 5; r++) if (step.shatterMask[c][r]) winPts.push({ col: c, row: r });
@@ -7284,19 +7375,32 @@
     await sleep(Math.round(240 / getActiveSpinSpeed()));
 
     const nextOrbs = {};
+    const nextRevealed = new Set();
+    const pendingNewGearSet = new Set();
     for (let c = 0; c < 6; c++) {
       for (let r = 0; r < 5; r++) {
+        const srcRow = r - step.dropRows[c][r];
+        const prevKey = `${c},${srcRow}`;
         if (step.nextGrid[c][r] === 'BULLION') {
-          const srcRow = r - step.dropRows[c][r];
-          const prevKey = `${c},${srcRow}`;
           nextOrbs[`${c},${r}`] = (srcRow >= 0 && orbMap[prevKey]) ? orbMap[prevKey] : E.drawEraOrbPrize('industrial', hasMastery());
+        }
+        if (step.nextGrid[c][r] === 'GEAR_MULT') {
+          if (revealedGears && srcRow >= 0 && revealedGears.has(prevKey)) {
+            nextRevealed.add(`${c},${r}`);
+          } else {
+            pendingNewGearSet.add(`${c},${r}`);
+          }
         }
       }
     }
     Object.keys(orbMap).forEach((k) => delete orbMap[k]);
     Object.assign(orbMap, nextOrbs);
+    if (revealedGears) {
+      revealedGears.clear();
+      nextRevealed.forEach((k) => revealedGears.add(k));
+    }
 
-    renderStaticGrid(step.nextGrid, orbMap, wildMult, stake, { gearValGrid: step.nextGearValGrid });
+    renderStaticGrid(step.nextGrid, orbMap, wildMult, stake, { gearValGrid: step.nextGearValGrid, gearSpinSet: pendingNewGearSet.size ? pendingNewGearSet : null });
     const cellH = getCellHeight();
     const fallMs = Math.round(290 / getActiveSpinSpeed());
     for (let c = 0; c < 6; c++) {
@@ -7330,6 +7434,9 @@
         if (track.children[r]) { track.children[r].style.transition = ''; track.children[r].style.transform = ''; }
       }
     }
+    if (pendingNewGearSet.size && revealedGears) {
+      await animateIndustrialGearReveal(step.nextGrid, step.nextGearValGrid, revealedGears, orbMap, wildMult, stake);
+    }
   }
 
   async function resolveIndustrialSpin(strips, stops, orbPrizes, h, vol, stake) {
@@ -7346,10 +7453,11 @@
     const liveOrbs = { ...orbPrizes };
     const initGears = res.steps.length ? res.steps[0].gearValGrid : res.finalGearValGrid;
     const initGrid = res.steps.length ? res.steps[0].grid : res.finalGrid;
-    renderStaticGrid(initGrid, liveOrbs, h.wildMult, stake, { gearValGrid: initGears });
+    const revealedGears = new Set();
+    await animateIndustrialGearReveal(initGrid, initGears, revealedGears, liveOrbs, h.wildMult, stake);
 
     for (let si = 0; si < res.steps.length; si++) {
-      await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, 1, si);
+      await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, 1, si, revealedGears);
     }
 
     if (res.rawSpinWin > 0 && res.spinGearSum > 0) {
@@ -7901,6 +8009,7 @@
     runtime.resonanceBuffUntil = 0;
     runtime.activeFeatureMask = 0;
     runtime.activeRuneSpots = null;
+    runtime.pendingVolatility = null;
     runtime.currentGrid = makeInitialGridForEra(targetId);
 
     rebuildLiveStripsAndMath({ eraSwitch: true, immediate: true });
@@ -8031,8 +8140,12 @@
 
     const vm = eraVolModes();
     const curVm = vm[vol] || vm.medium;
+    const qVol = runtime.pendingVolatility;
+    const qVm = qVol ? vm[qVol] : null;
     dom.volStatusTitle.className = 'vol-status-title' + (vol === 'extreme' ? ' vol-extreme-txt' : vol === 'high' ? ' vol-high-txt' : '');
-    dom.volStatusTitle.textContent = `VOLATILITY · ${curVm.name.toUpperCase()} (${curVm.tag})`;
+    dom.volStatusTitle.textContent = qVm
+      ? `VOLATILITY · ${curVm.name.toUpperCase()} → ${qVm.name.toUpperCase()} NEXT`
+      : `VOLATILITY · ${curVm.name.toUpperCase()} (${curVm.tag})`;
     dom.totalMultReadout.textContent = `Total Mult: ${fmtNum(getLiveActiveMult(), 2)}×`;
 
     const sm = getHotStreakMult(runtime.hotStreak);
@@ -8068,10 +8181,12 @@
       }
     }
 
-    dom.btnVolMedium.className = 'vol-btn' + (vol === 'medium' ? ' active' : '');
-    dom.btnVolHigh.className = 'vol-btn' + (vol === 'high' ? ' high-active' : '');
-    dom.btnVolExtreme.className = 'vol-btn' + (vol === 'extreme' ? ' extreme-active' : '') + (!extremeUnlocked ? ' locked-vol' : '');
-    dom.btnVolExtreme.textContent = extremeUnlocked ? 'Extreme' : 'Extreme 🔒';
+    dom.btnVolMedium.className = 'vol-btn' + (vol === 'medium' ? ' active' : '') + (qVol === 'medium' ? ' vol-queued' : '');
+    dom.btnVolHigh.className = 'vol-btn' + (vol === 'high' ? ' high-active' : '') + (qVol === 'high' ? ' vol-queued' : '');
+    dom.btnVolExtreme.className = 'vol-btn' + (vol === 'extreme' ? ' extreme-active' : '') + (qVol === 'extreme' ? ' vol-queued' : '') + (!extremeUnlocked ? ' locked-vol' : '');
+    dom.btnVolMedium.textContent = qVol === 'medium' ? 'Med (Next)' : 'Medium';
+    dom.btnVolHigh.textContent = qVol === 'high' ? 'High (Next)' : 'High';
+    dom.btnVolExtreme.textContent = !extremeUnlocked ? 'Extreme 🔒' : (qVol === 'extreme' ? 'Ext (Next)' : 'Extreme');
     dom.btnVolMedium.title = `${vm.medium.tag}: ${vm.medium.short}`;
     dom.btnVolHigh.title = `${vm.high.tag}: ${vm.high.short}`;
     dom.btnVolExtreme.title = extremeUnlocked
@@ -8593,34 +8708,26 @@
     showToast(`Bought ${totalBought} Upgrade Level${totalBought > 1 ? 's' : ''}!`, `Purchased cheapest affordable upgrades across ${touchedIds.size} tier${touchedIds.size > 1 ? 's' : ''}.${extra}`);
   }
 
-  function setVolatility(mode) {
-    if (runtime.phase !== 'IDLE') {
-      showToast('Wait for Spin to Finish', 'Switch Volatility Tier between spins.');
-      return;
-    }
-    if (mode === 'extreme' && !hasP1()) {
-      showToast('Extreme Volatility Locked', 'Ascend to Prestige I in this Era to unlock Extreme (Bonus Symbols Only) mode!');
-      return;
-    }
-    if (state.volatility === mode) return;
-    sfx.unlock(); sfx.upgrade();
+  function applyVolatilityNow(mode, { previewReels = true, queued = false } = {}) {
     state.volatility = mode;
     rebuildLiveStripsAndMath();
 
-    const cfg = eraCfg();
-    const { cols, rows } = eraMeta();
-    const previewStops = sampleStops(LIVE_BASE_STRIPS);
-    const previewGrid = buildGrid(LIVE_BASE_STRIPS, previewStops);
-    const previewOrbs = {};
-    if (hasP1()) {
-      for (let c = 0; c < cols; c++) {
-        for (let r = 0; r < rows; r++) {
-          if (previewGrid[c][r] === cfg.orbSym) previewOrbs[`${c},${r}`] = drawActiveOrbPrize();
+    if (previewReels) {
+      const cfg = eraCfg();
+      const { cols, rows } = eraMeta();
+      const previewStops = sampleStops(LIVE_BASE_STRIPS);
+      const previewGrid = buildGrid(LIVE_BASE_STRIPS, previewStops);
+      const previewOrbs = {};
+      if (hasP1()) {
+        for (let c = 0; c < cols; c++) {
+          for (let r = 0; r < rows; r++) {
+            if (previewGrid[c][r] === cfg.orbSym) previewOrbs[`${c},${r}`] = drawActiveOrbPrize();
+          }
         }
       }
+      runtime.currentGrid = previewGrid.map((col) => [...col]);
+      renderStaticGrid(previewGrid, previewOrbs, eraHelpers().wildMult, getEffectiveStake());
     }
-    runtime.currentGrid = previewGrid.map((col) => [...col]);
-    renderStaticGrid(previewGrid, previewOrbs, eraHelpers().wildMult, getEffectiveStake());
 
     renderCraftTab();
     renderLiveMathTab();
@@ -8631,11 +8738,49 @@
     saveState();
 
     const vMeta = eraVolModes()[mode] || VOLATILITY_MODES[mode];
-    showToast(`${vMeta.name} · ${vMeta.tag}`, vMeta.short);
+    showToast(`${vMeta.name} · ${vMeta.tag}`, queued ? `Activated for next spin — ${vMeta.short}` : vMeta.short);
+  }
+
+  function setVolatility(mode) {
+    if (mode === 'extreme' && !hasP1()) {
+      showToast('Extreme Volatility Locked', 'Ascend to Prestige I in this Era to unlock Extreme (Bonus Symbols Only) mode!');
+      return;
+    }
+    if (runtime.phase !== 'IDLE') {
+      if (mode === state.volatility) {
+        if (runtime.pendingVolatility) {
+          runtime.pendingVolatility = null;
+          renderCraftTab();
+          updateSpinDeckUI();
+          showToast('Queued Switch Cancelled', `Staying on ${eraVolModes()[mode]?.name || 'current'} Volatility.`);
+        }
+        return;
+      }
+      if (runtime.pendingVolatility === mode) return;
+      sfx.unlock(); sfx.upgrade();
+      runtime.pendingVolatility = mode;
+      renderCraftTab();
+      updateSpinDeckUI();
+      const vMeta = eraVolModes()[mode] || VOLATILITY_MODES[mode];
+      showToast(`Queued: ${vMeta.name} · ${vMeta.tag}`, 'Will switch automatically on the next spin!');
+      return;
+    }
+    if (state.volatility === mode) {
+      if (runtime.pendingVolatility) {
+        runtime.pendingVolatility = null;
+        renderCraftTab();
+        updateSpinDeckUI();
+      }
+      return;
+    }
+    sfx.unlock(); sfx.upgrade();
+    runtime.pendingVolatility = null;
+    applyVolatilityNow(mode, { previewReels: true, queued: false });
   }
 
   function renderCraftTab() {
     const vol = activeVolatility();
+    const qVol = runtime.pendingVolatility;
     const extremeUnlocked = hasP1();
     const cfg = eraCfg();
     const cols = eraMeta().cols;
@@ -8645,18 +8790,21 @@
     dom.volCardMedium.classList.toggle('active', vol === 'medium');
     dom.volCardHigh.classList.toggle('active', vol === 'high');
     dom.volCardExtreme.classList.toggle('active', vol === 'extreme');
+    dom.volCardMedium.classList.toggle('vol-queued', qVol === 'medium');
+    dom.volCardHigh.classList.toggle('vol-queued', qVol === 'high');
+    dom.volCardExtreme.classList.toggle('vol-queued', qVol === 'extreme');
     dom.volCardExtreme.classList.toggle('locked-vol', !extremeUnlocked);
 
-    const syncVolCard = (card, meta, locked) => {
+    const syncVolCard = (card, meta, locked, isQueued) => {
       if (!card || !meta) return;
       const tagEl = card.querySelector('.vol-card-tag');
       const descEl = card.querySelector('.vol-card-desc');
-      if (tagEl) tagEl.textContent = locked ? 'PRESTIGE I 🔒' : meta.tag;
+      if (tagEl) tagEl.textContent = locked ? 'PRESTIGE I 🔒' : (isQueued ? `NEXT SPIN · ${meta.tag}` : meta.tag);
       if (descEl) descEl.innerHTML = meta.desc;
     };
-    syncVolCard(dom.volCardMedium, vm.medium, false);
-    syncVolCard(dom.volCardHigh, vm.high, false);
-    syncVolCard(dom.volCardExtreme, vm.extreme, !extremeUnlocked);
+    syncVolCard(dom.volCardMedium, vm.medium, false, qVol === 'medium');
+    syncVolCard(dom.volCardHigh, vm.high, false, qVol === 'high');
+    syncVolCard(dom.volCardExtreme, vm.extreme, !extremeUnlocked, qVol === 'extreme');
 
     const tok = getUnspentCraftTokens();
     if (dom.btnAutoPlaceAllCraft) {
@@ -9879,9 +10027,52 @@
     showSymbolPopover(cell.dataset.sym, cell);
   });
 
-  // Mobile Zone Swipes: Top 42% -> Switch Unlocked Eras (all pages); Bottom 58% -> Switch Page Tabs
+  // Mobile Zone Swipes with Live Rubber-Band Drag + Edge Destination Pill + 2-Stage Slide Transition
+  // Top 42% -> Switch Unlocked Eras (all pages); Bottom 58% -> Switch Page Tabs
   const MOBILE_SWIPE_TABS = ['play', 'paneUpgrades', 'paneCraft', 'panePrestige', 'panePantheon', 'paneStats'];
-  let swipeStartX = 0, swipeStartY = 0, swipeStartT = 0, swipeBlocked = false;
+  const MOBILE_TAB_NAMES = { play: 'PLAY', paneUpgrades: 'SHOP', paneCraft: 'CRAFT', panePrestige: 'PRESTIGE', panePantheon: 'PANTHEON', paneStats: 'STATS' };
+  let swipeStartX = 0, swipeStartY = 0, swipeStartT = 0, swipeBlocked = false, swipeDragging = false, swipeZoneTop = false;
+
+  function hideSwipeEdgePill() {
+    if (!dom.swipeEdgePill) return;
+    dom.swipeEdgePill.classList.remove('visible', 'edge-left', 'edge-right', 'zone-top', 'ready');
+  }
+
+  function resolveSwipeTarget(isTopZone, dx) {
+    if (isTopZone) {
+      if (runtime.phase !== 'IDLE') return null;
+      const unlockedList = ERA_ORDER.filter((id) => rootState.unlockedEras[id]);
+      if (unlockedList.length <= 1) return null;
+      const ci = unlockedList.indexOf(eraId());
+      const ni = dx < 0 ? Math.min(unlockedList.length - 1, ci + 1) : Math.max(0, ci - 1);
+      if (ni === ci) return null;
+      const targetId = unlockedList[ni];
+      const m = ERA_META[targetId];
+      return { kind: 'era', id: targetId, label: dx < 0 ? `${m.roman}. ${m.name} →` : `← ${m.roman}. ${m.name}` };
+    }
+    const view = dom.app.getAttribute('data-mobile-view') || 'play';
+    const curKey = view === 'play' ? 'play' : (runtime.activeTab === 'paneMath' ? 'paneStats' : runtime.activeTab);
+    const curIdx = Math.max(0, MOBILE_SWIPE_TABS.indexOf(curKey));
+    const nextIdx = dx < 0 ? Math.min(MOBILE_SWIPE_TABS.length - 1, curIdx + 1) : Math.max(0, curIdx - 1);
+    if (nextIdx === curIdx) return null;
+    const targetTab = MOBILE_SWIPE_TABS[nextIdx];
+    const lbl = MOBILE_TAB_NAMES[targetTab] || 'NEXT';
+    return { kind: 'tab', tab: targetTab, label: dx < 0 ? `${lbl} →` : `← ${lbl}` };
+  }
+
+  function snapBackSwipeDrag() {
+    hideSwipeEdgePill();
+    const el = dom.workspaceGrid;
+    if (!el || !swipeDragging) return;
+    swipeDragging = false;
+    el.style.transition = 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease-out';
+    el.style.transform = 'translateX(0px)';
+    el.style.opacity = '1';
+    setTimeout(() => {
+      if (!swipeDragging) clearWorkspaceSwipeStyles();
+    }, 190);
+  }
+
   if (dom.app) {
     dom.app.addEventListener('touchstart', (ev) => {
       if (window.innerWidth > 820 || rootState.mobileSwipesOn === false || ev.touches.length !== 1) { swipeBlocked = true; return; }
@@ -9897,46 +10088,81 @@
         return;
       }
       swipeBlocked = false;
+      swipeDragging = false;
       swipeStartX = ev.touches[0].clientX;
       swipeStartY = ev.touches[0].clientY;
+      swipeZoneTop = swipeStartY <= window.innerHeight * 0.42;
       swipeStartT = performance.now();
     }, { passive: true });
+
+    dom.app.addEventListener('touchmove', (ev) => {
+      if (swipeBlocked || window.innerWidth > 820 || rootState.mobileSwipesOn === false || ev.touches.length !== 1) return;
+      const dx = ev.touches[0].clientX - swipeStartX;
+      const dy = ev.touches[0].clientY - swipeStartY;
+      if (!swipeDragging) {
+        if (Math.abs(dy) > 28 && Math.abs(dy) > Math.abs(dx)) {
+          swipeBlocked = true;
+          return;
+        }
+        if (Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+        swipeDragging = true;
+      }
+      const target = resolveSwipeTarget(swipeZoneTop, dx);
+      const damp = target ? 0.42 : 0.14;
+      const maxShift = target ? 56 : 18;
+      const shift = Math.max(-maxShift, Math.min(maxShift, dx * damp));
+      if (dom.workspaceGrid && !rootState.lowFx) {
+        dom.workspaceGrid.style.transition = 'none';
+        dom.workspaceGrid.style.transform = `translateX(${shift.toFixed(1)}px)`;
+        dom.workspaceGrid.style.opacity = target ? (1 - Math.abs(shift) / 230).toFixed(3) : '1';
+      }
+      if (dom.swipeEdgePill) {
+        if (target) {
+          dom.swipeEdgePill.textContent = target.label;
+          dom.swipeEdgePill.classList.add('visible');
+          dom.swipeEdgePill.classList.toggle('edge-right', dx < 0);
+          dom.swipeEdgePill.classList.toggle('edge-left', dx > 0);
+          dom.swipeEdgePill.classList.toggle('zone-top', swipeZoneTop);
+          dom.swipeEdgePill.classList.toggle('ready', Math.abs(dx) >= 74);
+        } else {
+          hideSwipeEdgePill();
+        }
+      }
+    }, { passive: true });
+
+    dom.app.addEventListener('touchcancel', () => {
+      snapBackSwipeDrag();
+      swipeBlocked = true;
+    }, { passive: true });
+
     dom.app.addEventListener('touchend', (ev) => {
-      if (swipeBlocked || window.innerWidth > 820 || rootState.mobileSwipesOn === false || !ev.changedTouches.length) return;
+      hideSwipeEdgePill();
+      if (swipeBlocked || window.innerWidth > 820 || rootState.mobileSwipesOn === false || !ev.changedTouches.length) {
+        snapBackSwipeDrag();
+        return;
+      }
       const dx = ev.changedTouches[0].clientX - swipeStartX;
       const dy = ev.changedTouches[0].clientY - swipeStartY;
       const dt = performance.now() - swipeStartT;
-      if (dt > 420 || Math.abs(dx) < 82 || Math.abs(dy) > 55 || Math.abs(dx) < Math.abs(dy) * 2.2) return;
-      const dir = dx < 0 ? 'right' : 'left';
-      const isTopZone = swipeStartY <= window.innerHeight * 0.42;
-      if (isTopZone) {
-        if (runtime.phase !== 'IDLE') return;
-        const unlockedList = ERA_ORDER.filter((id) => rootState.unlockedEras[id]);
-        if (unlockedList.length > 1) {
-          const ci = unlockedList.indexOf(eraId());
-          const ni = dx < 0 ? Math.min(unlockedList.length - 1, ci + 1) : Math.max(0, ci - 1);
-          if (ni !== ci) {
-            closeMobileSettings();
-            hideSymbolPopover();
-            triggerHaptic(18);
-            switchEra(unlockedList[ni]);
-            playMobileSwipeAnim(dir);
-          }
-        }
+      const qualifies = dt <= 460 && Math.abs(dx) >= 74 && Math.abs(dy) <= 60 && Math.abs(dx) >= Math.abs(dy) * 1.9;
+      const target = qualifies ? resolveSwipeTarget(swipeZoneTop, dx) : null;
+      if (!target) {
+        snapBackSwipeDrag();
         return;
       }
-      const view = dom.app.getAttribute('data-mobile-view') || 'play';
-      const curKey = view === 'play' ? 'play' : (runtime.activeTab === 'paneMath' ? 'paneStats' : runtime.activeTab);
-      const curIdx = Math.max(0, MOBILE_SWIPE_TABS.indexOf(curKey));
-      const nextIdx = dx < 0 ? Math.min(MOBILE_SWIPE_TABS.length - 1, curIdx + 1) : Math.max(0, curIdx - 1);
-      if (nextIdx !== curIdx) {
-        closeMobileSettings();
-        hideSymbolPopover();
-        triggerHaptic(12);
-        setMobileView(MOBILE_SWIPE_TABS[nextIdx]);
-        playMobileSwipeAnim(dir);
-        window.scrollTo({ top: 0, behavior: 'instant' });
-      }
+      swipeDragging = false;
+      const dir = dx < 0 ? 'right' : 'left';
+      closeMobileSettings();
+      hideSymbolPopover();
+      triggerHaptic(target.kind === 'era' ? 18 : 12);
+      runMobileSwipeTransition(dir, () => {
+        if (target.kind === 'era') {
+          switchEra(target.id);
+        } else {
+          setMobileView(target.tab);
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        }
+      });
     }, { passive: true });
   }
   document.addEventListener('click', (ev) => {
