@@ -5,7 +5,7 @@
   const E = window.SolisEras;
   const {
     REGULAR_SYMS, REG_SET, isScatterSym, isWildSym, VOLATILITY_MODES, getEraVolatilityModes,
-    ERA_ORDER, ERA_META, ERA_WONDERS, PANTHEON_NODES, PATRON_GODS, getPantheonBonuses, drawModifierOrb,
+    ERA_ORDER, ERA_META, ERA_WONDERS, PANTHEON_NODES, PATRON_GODS, getPantheonBonuses, drawModifierOrb, drawMysteryJackpotTier,
     BIT_B, BIT_G, BIT_R, FEATURE_INFO, SYM_META,
     BASE_STAKE, AUTO_INTERVALS_MS, MOTOR_STEPS,
     SCATTER_FS_INIT, SCATTER_FS_RETRIG, POP_INIT_FS, MID_POP_EXTRA_SPINS,
@@ -775,6 +775,9 @@
     telemetryBeep() { this.t(2525, 0.09, 'sine', 0.14, 0, 2525); this.t(2475, 0.07, 'sine', 0.1, 0.12, 2475); }
     laserZap() { this.t(1680, 0.18, 'sawtooth', 0.14, 0, 420); this.t(980, 0.22, 'sine', 0.13, 0.02, 2240); }
     rocketRumble() { this.t(68, 0.65, 'sawtooth', 0.24, 0, 42); this.t(110, 0.55, 'triangle', 0.2, 0.06, 74); this.t(2525, 0.11, 'sine', 0.11, 0.02, 2525); }
+    wheelTick(pitch = 1) { this.t(880 * pitch, 0.032, 'triangle', 0.14, 0, 420 * pitch); this.t(1560 * pitch, 0.022, 'sine', 0.07, 0.008, 980 * pitch); }
+    enigmaClack() { this.t(520, 0.045, 'square', 0.12, 0, 260); this.t(1340, 0.06, 'triangle', 0.11, 0.025, 1680); }
+    thrusterBurst() { this.t(92, 0.28, 'sawtooth', 0.22, 0, 54); this.t(185, 0.22, 'triangle', 0.16, 0.03, 120); }
     vesselPop() { this.t(115, 0.36, 'triangle', 0.26, 0, 52); [523, 659, 784, 1046, 1318].forEach((f, i) => this.t(f, 0.32, 'sine', 0.18, 0.03 + i * 0.045)); }
     upgrade() { this.t(523.25, 0.11, 'triangle', 0.16, 0); this.t(783.99, 0.16, 'sine', 0.16, 0.06); }
     scarab() { [659, 880, 1174, 1568].forEach((f, i) => this.t(f, 0.22, 'sine', 0.18, i * 0.045)); }
@@ -1607,6 +1610,118 @@
     });
   }
 
+  // Punchy ~1s Era-themed transition curtain into non-FS bonuses (respects Bonus Speed & Fast-Bonus)
+  async function showBonusCurtain(kicker, title, eraKey = eraId()) {
+    if (state.fastBonusOn || document.hidden || !dom.cabinetOuter) return;
+    ensureMobilePlayForBonus();
+    const cur = document.createElement('div');
+    cur.className = `bonus-curtain curtain-${eraKey}`;
+    cur.innerHTML = `<div class="bonus-curtain-bar"></div><div class="bonus-curtain-inner"><div class="bonus-curtain-kicker">${kicker}</div><div class="bonus-curtain-title">${title}</div></div>`;
+    dom.cabinetOuter.appendChild(cur);
+    sfx.vesselPop();
+    const dur = scaleBonusMs(920, 300);
+    try {
+      await sleep(dur);
+    } finally {
+      cur.classList.add('out');
+      setTimeout(() => cur.remove(), 220);
+    }
+  }
+
+  // Celebratory rolling 'TOTAL BONUS WIN' coin-fountain tally card (tap anywhere to fast-forward/skip)
+  function showBonusTallyCard({ kicker, title, amountVal, currency = eraMeta().currencyShort, sub = '', tierCls = 'tier-mega', btnText = 'COLLECT', autoMs = 2800 }) {
+    if (state.fastBonusOn) return Promise.resolve();
+    ensureMobilePlayForBonus();
+    if (tierCls === 'tier-mega' || tierCls === 'tier-jackpot') triggerHaptic([28, 45, 38]);
+    spawnCoinShower(tierCls === 'tier-jackpot' ? 44 : 28);
+    runtime.overlayAllowBackdrop = true;
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+    dom.overlayCard.className = 'overlay-card bonus-tally-card' + (tierCls ? ' ' + tierCls : '');
+    dom.ovKicker.textContent = kicker;
+    dom.ovTitle.textContent = title;
+    dom.ovAmount.style.display = 'block';
+    dom.ovAmount.textContent = `+0 ${currency}`;
+    dom.ovSub.textContent = sub;
+    dom.ovBtn.textContent = btnText;
+    dom.cabinetOverlay.classList.remove('no-backdrop-dismiss');
+    dom.cabinetOverlay.classList.add('active');
+
+    const rollMs = scaleBonusMs(850, 220);
+    const startT = performance.now();
+    let rafId = 0;
+    let rolledDone = false;
+    const finishRoll = () => {
+      rolledDone = true;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      dom.ovAmount.textContent = `+${fmtNum(amountVal)} ${currency}`;
+    };
+    const stepRoll = (now) => {
+      if (rolledDone || !dom.cabinetOverlay.classList.contains('active')) return;
+      const p = Math.min(1, (now - startT) / Math.max(80, rollMs));
+      const eased = 1 - Math.pow(1 - p, 3);
+      dom.ovAmount.textContent = `+${fmtNum(amountVal * eased)} ${currency}`;
+      if (p < 1) rafId = requestAnimationFrame(stepRoll);
+      else finishRoll();
+    };
+    rafId = requestAnimationFrame(stepRoll);
+
+    return abortablePromise((resolve) => {
+      runtime.overlayResolver = () => { finishRoll(); resolve(); };
+      if (autoMs > 0) runtime.overlayTimer = setTimeout(() => dismissCabinetOverlay(true), scaleBonusMs(autoMs + rollMs, 420));
+    }, () => { finishRoll(); });
+  }
+
+  // Reusable interactive bonus selector: full manual play + 3.5s Auto-Pick countdown when Auto-Play is active
+  function waitForInteractiveChoice(items, { defaultIndex = 0, hintEl = null, countdownMs = 3500 } = {}) {
+    return abortablePromise((resolve) => {
+      let settled = false;
+      let timerId = null;
+      let tickId = null;
+      const cleanups = [];
+      const finish = (val) => {
+        if (settled) return;
+        settled = true;
+        if (timerId) clearTimeout(timerId);
+        if (tickId) clearInterval(tickId);
+        for (const fn of cleanups) fn();
+        if (hintEl) hintEl.textContent = '';
+        resolve(val);
+      };
+      items.forEach((it, idx) => {
+        const el = it.el || it;
+        const val = Object.prototype.hasOwnProperty.call(it, 'value') ? it.value : idx;
+        if (!el || el.disabled) return;
+        const onClick = () => finish(val);
+        el.addEventListener('click', onClick);
+        cleanups.push(() => el.removeEventListener('click', onClick));
+      });
+      if (state.autoPlayOn && items.length > 0) {
+        const safeIdx = Math.min(items.length - 1, Math.max(0, defaultIndex));
+        const defIt = items[safeIdx];
+        const defVal = Object.prototype.hasOwnProperty.call(defIt, 'value') ? defIt.value : safeIdx;
+        const waitMs = Math.max(900, Math.round(countdownMs / Math.sqrt(getBonusSpeed())));
+        const endAt = performance.now() + waitMs;
+        const updateHint = () => {
+          if (!hintEl || settled) return;
+          const rem = Math.max(0, (endAt - performance.now()) / 1000);
+          hintEl.textContent = `Auto-Play: auto-selecting in ${rem.toFixed(1)}s (tap any choice to override)`;
+        };
+        updateHint();
+        tickId = setInterval(updateHint, 100);
+        timerId = setTimeout(() => finish(defVal), waitMs);
+      } else if (hintEl) {
+        hintEl.textContent = '';
+      }
+      return () => {
+        settled = true;
+        if (timerId) clearTimeout(timerId);
+        if (tickId) clearInterval(tickId);
+        for (const fn of cleanups) fn();
+      };
+    });
+  }
+
   async function runPickARelicMiniGame(maskTitle) {
     const prismBoost = state.solarRelics.rTrinity ? 1.25 : 1.0;
     const extraSpins = Math.round(3 * prismBoost);
@@ -1727,12 +1842,15 @@
     if (mod === 'DOUBLE') {
       return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="40" fill="rgba(56,189,248,0.22)" stroke="#7dd3fc" stroke-width="2.6" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="32" fill="#0c4a6e" stroke="#bae6fd" stroke-width="2.6"/><text x="50" y="59" text-anchor="middle" fill="#e0f2fe" font-family="Georgia,serif" font-weight="900" font-size="34">2×</text></svg>`;
     }
+    if (mod === 'MYSTERY_JP') {
+      return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="40" fill="rgba(255,215,90,0.24)" stroke="#ffe88a" stroke-width="2.8" stroke-dasharray="7 4"/><polygon points="50,12 80,30 80,66 50,84 20,66 20,30" fill="#52267a" stroke="#ffd866" stroke-width="2.6"/><polygon points="50,20 72,34 72,62 50,76 28,62 28,34" fill="#7c2d9c" stroke="#fff2b8" stroke-width="1.4"/><text x="50" y="61" text-anchor="middle" fill="#fff3b0" font-family="Georgia,serif" font-weight="900" font-size="38">?</text></svg>`;
+    }
     return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="40" fill="rgba(52,211,153,0.22)" stroke="#6ee7b7" stroke-width="2.6" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="32" fill="#065f46" stroke="#a7f3d0" stroke-width="2.6"/><path d="M50,64 C32,52 28,36 39,30 C45,27 50,32 50,36 C50,32 55,27 61,30 C72,36 68,52 50,64 Z" fill="#6ee7b7" stroke="#ffffff" stroke-width="1.8"/></svg>`;
   }
 
   function applyHoldModifierOrb(mo, lockedMap, stake, h, livesState) {
     const entries = Object.entries(lockedMap);
-    const stdEntries = entries.filter(([, x]) => !x.mod && !x.isTrident && (!x.role || x.role === 'COIN'));
+    const stdEntries = entries.filter(([, x]) => !x.mod && !x.isTrident && (!x.role || x.role === 'COIN' || x.role === 'BULLION' || x.role === 'BOND'));
     const boostedKeys = new Set();
     if (mo.mod === 'COLLECT') {
       const pool = stdEntries.length ? stdEntries : entries;
@@ -1766,6 +1884,20 @@
         toastMsg: `Doubled ${picks} locked orbs on the board!`,
       };
     }
+    if (mo.mod === 'MYSTERY_JP') {
+      const tier = drawMysteryJackpotTier(hasMastery());
+      const jpTable = eraCfg().jackpots;
+      const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
+      const seed = (jpTable[tier]?.seed || 25) * (tier === 'GRAND' || tier === 'SUPER' ? superSeedBoost : 1.0);
+      const val = (seed + (state.progMults[tier] || 0)) * h.jackpotMult * stake;
+      return {
+        item: { val, tier, mod: 'MYSTERY_JP', mysteryTier: tier },
+        boostedKeys,
+        mysteryTier: tier,
+        toastTitle: `MYSTERY JACKPOT: ${tier}!`,
+        toastMsg: `Revealed ${tier} Jackpot (+${fmtNum(val)})!`,
+      };
+    }
     livesState.maxLives = Math.min(5, livesState.maxLives + 1);
     return {
       item: { val: stake * h.orbCrownMult * 4, tier: null, mod: 'LIFE' },
@@ -1773,6 +1905,108 @@
       toastTitle: '+1 MAX LIFE ORB!',
       toastMsg: `Max Respins permanently increased to ${livesState.maxLives} for this bonus!`,
     };
+  }
+
+  function spawnHoldValuePopup(col, row, cols, rows, text, extraCls = '') {
+    if (document.hidden || !dom.vaultOverlay) return;
+    const pop = document.createElement('div');
+    pop.className = `hold-val-pop${extraCls ? ' ' + extraCls : ''}`;
+    pop.textContent = text;
+    pop.style.left = `${((col + 0.5) / cols) * 100}%`;
+    pop.style.top = `${((row + 0.42) / rows) * 100}%`;
+    dom.vaultOverlay.appendChild(pop);
+    setTimeout(() => pop.remove(), 860);
+  }
+
+  async function animateHoldPostFx({ eraKey, locked, newlyLocked, boostedSet, cols, rows, hitTiers }) {
+    if (document.hidden || !dom.vaultOverlay) return;
+    const mysteryKeys = [];
+    for (const k of newlyLocked) {
+      const item = locked[k];
+      if (!item) continue;
+      const [c, r] = k.split(',').map(Number);
+      if (item.mod === 'MYSTERY_JP') {
+        mysteryKeys.push({ k, c, r, item });
+      } else {
+        const lbl = item.tier ? `${item.tier}!` : `+${fmtNum(item.val, 0)}`;
+        spawnHoldValuePopup(c, r, cols, rows, lbl, item.tier ? 'tier-pop' : '');
+      }
+    }
+
+    // Bespoke Era special FX when boosted cells fire
+    if (boostedSet && boostedSet.size > 0) {
+      playHoldEraSpecialFx(eraKey, [...boostedSet], cols, rows);
+      for (const bk of boostedSet) {
+        const [bc, br] = bk.split(',').map(Number);
+        spawnHoldValuePopup(bc, br, cols, rows, 'BOOST!', 'boost-pop');
+      }
+    }
+
+    // Spinning Mystery Jackpot Orb live reveal (cycles MINI → MINOR → MAJOR → GRAND → wonTier!)
+    if (mysteryKeys.length > 0) {
+      const tiers = hasMastery() ? ['MINI', 'MINOR', 'MAJOR', 'GRAND', 'SUPER'] : ['MINI', 'MINOR', 'MAJOR', 'GRAND'];
+      const tickMs = scaleBonusMs(92, 42);
+      for (const mk of mysteryKeys) {
+        const cellEl = dom.vaultGrid?.children?.[mk.r * cols + mk.c];
+        const badgeEl = cellEl?.querySelector('.orb-label-badge');
+        if (cellEl) cellEl.classList.add('mystery-jp-spinning');
+        for (let t = 0; t < 6; t++) {
+          const fakeT = tiers[(t + mk.c) % tiers.length];
+          if (badgeEl) badgeEl.textContent = `? ${fakeT}`;
+          sfx.wheelTick(0.95 + t * 0.08);
+          await sleep(tickMs);
+        }
+        if (badgeEl) {
+          badgeEl.textContent = `${mk.item.tier} · ${fmtNum(mk.item.val, 0)}`;
+          badgeEl.className = `orb-label-badge tier-${mk.item.tier.toLowerCase()}`;
+        }
+        if (cellEl) {
+          cellEl.classList.remove('mystery-jp-spinning');
+          cellEl.classList.add('mystery-jp-locked');
+        }
+        if (hitTiers && mk.item.tier) hitTiers.add(mk.item.tier);
+        sfx.win(mk.item.tier === 'GRAND' || mk.item.tier === 'SUPER' ? 2 : 1, 5);
+        spawnHoldValuePopup(mk.c, mk.r, cols, rows, `${mk.item.tier} JACKPOT!`, 'tier-pop');
+        await sleep(scaleBonusMs(260, 110));
+      }
+    }
+  }
+
+  function playHoldEraSpecialFx(eraKey, targetKeys, cols, rows) {
+    if (document.hidden || !dom.vaultOverlay || rootState.lowFx) return;
+    const fx = document.createElement('div');
+    fx.className = `hold-era-fx hold-fx-${eraKey}`;
+    if (eraKey === 'greece') {
+      fx.innerHTML = `<div class="hold-wave-crest"></div>`;
+    } else if (eraKey === 'camelot') {
+      fx.innerHTML = `<svg class="hold-dragon-fly" viewBox="0 0 220 90"><path d="M18,52 Q58,18 112,34 Q152,16 196,42 Q160,54 128,48 Q90,68 42,58 Z" fill="#b91c1c" stroke="#ffd866" stroke-width="2.5"/><path d="M188,42 L218,32 L212,48 L218,58 Z" fill="#ff9e2c"/><circle cx="176" cy="39" r="3.5" fill="#fff6b8"/></svg><div class="hold-flame-sweep"></div>`;
+    } else if (eraKey === 'wwii') {
+      const shells = targetKeys.slice(0, 4).map((tk, idx) => {
+        const [c, r] = tk.split(',').map(Number);
+        const tx = ((c + 0.5) / cols) * 100;
+        const ty = ((r + 0.5) / rows) * 100;
+        return `<div class="hold-shell-ring" style="left:${tx.toFixed(1)}%;top:${ty.toFixed(1)}%;animation-delay:${idx * 65}ms;"></div>`;
+      }).join('');
+      fx.innerHTML = shells;
+    } else if (eraKey === 'industrial') {
+      fx.innerHTML = `<div class="hold-piston-flash"></div>`;
+    } else if (eraKey === 'apollo') {
+      const beams = targetKeys.slice(0, 5).map((tk, idx) => {
+        const [c, r] = tk.split(',').map(Number);
+        const x2 = ((c + 0.5) / cols) * 100;
+        const y2 = ((r + 0.5) / rows) * 100;
+        return `<line x1="50" y1="0" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#60f5ff" stroke-width="1.6" stroke-dasharray="140" class="hold-dock-beam" style="animation-delay:${idx * 45}ms;"/>`;
+      }).join('');
+      fx.innerHTML = `<svg class="hold-dock-svg" viewBox="0 0 100 100" preserveAspectRatio="none">${beams}</svg>`;
+    } else if (eraKey === 'norse') {
+      fx.innerHTML = `<div class="hold-bifrost-ribbon"></div>`;
+    } else if (eraKey === 'rome') {
+      fx.innerHTML = `<div class="hold-eagle-flare"></div>`;
+    } else {
+      fx.innerHTML = `<div class="hold-solar-sweep"></div>`;
+    }
+    dom.vaultOverlay.appendChild(fx);
+    setTimeout(() => fx.remove(), 680);
   }
 
   function recordPrestigeTierWin(amount, opts = {}) {
@@ -3608,6 +3842,7 @@
         else sfx.reelStop(2, false);
       }
       renderVaultStatic(newlyLocked, boostedSet);
+      await animateHoldPostFx({ eraKey: 'egypt', locked, newlyLocked, boostedSet, cols: 5, rows: 3, hitTiers });
       dom.modeRight.textContent = `${Object.keys(locked).length} / 15 ORBS`;
       await sleep(Math.round(380 / (getMotorMult() * getBonusSpeed())));
     }
@@ -3646,11 +3881,11 @@
       : (hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'SUN VAULT COMPLETE');
     const vTierCls = (hitGrand || hit?.tier === 'jackpot') ? 'tier-jackpot' : 'tier-mega';
 
-    await showCabinetOverlay({
+    await showBonusTallyCard({
       kicker: vKicker,
       title: `${Object.keys(locked).length} ORBS COLLECTED`,
-      amount: `+${fmtNum(total)}`, sub: 'Solar Credits added to your Sanctum treasury!',
-      btnText: 'COLLECT', autoMs: 2400, tierCls: vTierCls,
+      amountVal: total, currency: 'cr', sub: 'Solar Credits added to your Sanctum treasury!',
+      btnText: 'COLLECT', autoMs: 2500, tierCls: vTierCls,
     });
 
     dom.vaultOverlay.classList.remove('active');
@@ -4025,6 +4260,7 @@
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
+      await animateHoldPostFx({ eraKey: 'greece', locked, newlyLocked, boostedSet, cols: 6, rows: 4, hitTiers });
       dom.modeRight.textContent = `${Object.keys(locked).length} / 24 PEARLS`;
       await sleep(Math.round(350 / (getMotorMult() * getBonusSpeed())));
     }
@@ -4050,11 +4286,11 @@
     animateWinCountUp(total, 700);
     sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : 36);
 
-    await showCabinetOverlay({
+    await showBonusTallyCard({
       kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'POSEIDON COLLECTOR COMPLETE',
       title: `${Object.keys(locked).length} PEARLS & TRIDENTS`,
-      amount: `+${fmtNum(total)} Dr`, sub: 'Greek Drachmas added to your Agora treasury!',
-      btnText: 'COLLECT', autoMs: 2400, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+      amountVal: total, currency: 'Dr', sub: 'Greek Drachmas added to your Agora treasury!',
+      btnText: 'COLLECT', autoMs: 2500, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
     });
     dom.vaultOverlay.classList.remove('active');
     checkAutoSmartStop('onBonus', `Poseidon Collector completed (+${fmtNum(total)} Dr)!`);
@@ -4157,14 +4393,125 @@
     return bonusTotal;
   }
 
+  async function runDualConcentricWheelUI({ eraKey, kicker, title, sub, btnLabel, segments, chosen, ringMult, revealLine }) {
+    await showBonusCurtain(kicker, title, eraKey);
+    ensureMobilePlayForBonus('interactive', title);
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-reveal';
+    dom.ovKicker.textContent = kicker;
+    dom.ovTitle.textContent = title;
+    dom.ovAmount.style.display = 'none';
+    dom.ovSub.textContent = sub;
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    const innerAngles = { 2: 45, 3: 135, 4: 225, 5: 315 };
+    const pegDots = Array.from({ length: 12 }, (_, i) => {
+      const a = (i * 30 - 90) * Math.PI / 180;
+      const x = 100 + Math.cos(a) * 94, y = 100 + Math.sin(a) * 94;
+      return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.4" fill="#fff3b0" stroke="#7a4c10" stroke-width="1.2"/>`;
+    }).join('');
+    const innerRingSvg = `<svg viewBox="0 0 120 120" class="inner-ring-svg">
+      <circle cx="60" cy="60" r="56" fill="#182238" stroke="#ffd866" stroke-width="3"/>
+      <line x1="60" y1="4" x2="60" y2="116" stroke="rgba(255,220,120,0.45)" stroke-width="1.5"/>
+      <line x1="4" y1="60" x2="116" y2="60" stroke="rgba(255,220,120,0.45)" stroke-width="1.5"/>
+      <text x="84" y="39" text-anchor="middle" fill="#a8e8ff" font-family="Georgia,serif" font-weight="900" font-size="16" transform="rotate(45 84 39)">2×</text>
+      <text x="84" y="87" text-anchor="middle" fill="#9effc4" font-family="Georgia,serif" font-weight="900" font-size="16" transform="rotate(135 84 87)">3×</text>
+      <text x="36" y="87" text-anchor="middle" fill="#ffe07a" font-family="Georgia,serif" font-weight="900" font-size="16" transform="rotate(225 36 87)">4×</text>
+      <text x="36" y="39" text-anchor="middle" fill="#ff9e9e" font-family="Georgia,serif" font-weight="900" font-size="16" transform="rotate(315 36 39)">5×</text>
+    </svg>`;
+
+    dom.ovCustomArea.innerHTML = `
+      <div class="wheel-wrap dual-wheel-wrap">
+        <div id="dualWheelPointer" class="wheel-pointer dual-pointer"></div>
+        <div id="dualWheelSparks" class="dual-wheel-sparks"></div>
+        <div id="dualOuterDisc" class="wheel-disc dual-outer-disc">
+          ${buildWheelLabelsSVG(segments)}
+          <svg class="wheel-pegs-svg" viewBox="0 0 200 200">${pegDots}</svg>
+        </div>
+        <div id="dualInnerDisc" class="dual-inner-disc">${innerRingSvg}</div>
+        <div id="dualWheelHub" class="wheel-hub dual-wheel-hub">2×–5×<br>RING</div>
+      </div>
+      <div id="dualRingBanner" class="ring-mult-pill">DUAL RINGS READY · OUTER PRIZE × INNER MULTIPLIER</div>
+      <button id="btnSpinDualWheel" class="overlay-cta" type="button">${btnLabel}</button>
+      <div id="dualWheelAutoHint" class="auto-pick-hint"></div>`;
+
+    const spinBtn = $('btnSpinDualWheel');
+    const hintEl = $('dualWheelAutoHint');
+    await waitForInteractiveChoice([spinBtn], { defaultIndex: 0, hintEl, countdownMs: 3500 });
+    spinBtn.disabled = true;
+    sfx.vesselPop();
+
+    const outerEl = $('dualOuterDisc');
+    const innerEl = $('dualInnerDisc');
+    const ptrEl = $('dualWheelPointer');
+    const hubEl = $('dualWheelHub');
+    const bannerEl = $('dualRingBanner');
+    const sparksEl = $('dualWheelSparks');
+
+    // Slight dramatic near-miss offset that crawls home during final 20%
+    const outerTarget = 1800 + (360 - chosen.angle);
+    const innerTarget = -(1440 + (innerAngles[ringMult] || 45));
+    const totalMs = scaleBonusMs(3200, 750);
+
+    await abortablePromise((resolve) => {
+      const t0 = performance.now();
+      let lastPeg = -1;
+      let raf = 0;
+      const easeSuspense = (t) => 1 - Math.pow(1 - t, 4);
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / totalMs);
+        const e = easeSuspense(p);
+        const oDeg = outerTarget * e;
+        const iDeg = innerTarget * Math.min(1, easeSuspense(Math.min(1, p * 1.12)));
+        if (outerEl) outerEl.style.transform = `rotate(${oDeg.toFixed(2)}deg)`;
+        if (innerEl) innerEl.style.transform = `rotate(${iDeg.toFixed(2)}deg)`;
+        const pegIdx = Math.floor(oDeg / 30);
+        if (pegIdx !== lastPeg) {
+          lastPeg = pegIdx;
+          sfx.wheelTick(0.9 + (1 - p) * 0.25);
+          if (ptrEl) {
+            ptrEl.classList.remove('peg-kick');
+            void ptrEl.offsetWidth;
+            ptrEl.classList.add('peg-kick');
+          }
+          if (hubEl && p < 0.88) {
+            const fake = [2, 3, 4, 5][pegIdx % 4];
+            hubEl.innerHTML = `${fake}×<br>RING`;
+          }
+        }
+        if (p < 1) {
+          raf = requestAnimationFrame(step);
+        } else {
+          resolve();
+        }
+      };
+      raf = requestAnimationFrame(step);
+      return () => { if (raf) cancelAnimationFrame(raf); };
+    });
+
+    if (bannerEl) { bannerEl.textContent = `LOCKED: ${ringMult}× ${chosen.label}!`; bannerEl.classList.add('locked'); }
+    if (hubEl) hubEl.innerHTML = `${ringMult}×<br>LOCK`;
+    if (sparksEl && !rootState.lowFx) {
+      sparksEl.innerHTML = Array.from({ length: 10 }, (_, i) => `<span class="wheel-spark" style="--sa:${i * 36}deg;"></span>`).join('');
+    }
+    sfx.win(2, 4); triggerCabinetShake(); spawnCoinShower(42);
+    dom.ovSub.textContent = revealLine;
+    await sleep(scaleBonusMs(1150, 320));
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+  }
+
   async function runOracleWheelBonus(stake) {
     const h = eraHelpers();
     const jp = E.GREECE_JACKPOTS;
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
+    const jpScale = h.jackpotMult * (h.p3Scale || 1) * 0.55;
     const segments = [
-      { label: '35× DRACHMAS',     shortTop: '35×',   shortSub: 'DRACHMAS', angle: 30,  kind: 'cash', mult: 35 },
+      { label: '42× DRACHMAS',     shortTop: '42×',   shortSub: 'DRACHMAS', angle: 30,  kind: 'cash', mult: 42 },
       { label: 'MINI JACKPOT',     shortTop: 'MINI',  shortSub: 'JACKPOT',  angle: 90,  kind: 'jp',   tier: 'MINI' },
-      { label: '70× DRACHMAS',     shortTop: '70×',   shortSub: 'DRACHMAS', angle: 150, kind: 'cash', mult: 70 },
+      { label: '85× DRACHMAS',     shortTop: '85×',   shortSub: 'DRACHMAS', angle: 150, kind: 'cash', mult: 85 },
       { label: 'MINOR JACKPOT',    shortTop: 'MINOR', shortSub: 'JACKPOT',  angle: 210, kind: 'jp',   tier: 'MINOR' },
       { label: 'SUPER OLYMPUS FS', shortTop: 'SUPER', shortSub: 'OLYMP FS', angle: 270, kind: 'fs' },
       { label: 'MAJOR JACKPOT',    shortTop: 'MAJOR', shortSub: 'JACKPOT',  angle: 330, kind: 'jp',   tier: 'MAJOR' },
@@ -4179,7 +4526,7 @@
     if (state.fastBonusOn) {
       let won = 0;
       if (chosen.kind === 'cash') won = chosen.mult * h.bonusPayMult * ps * ringMult * stake;
-      else if (chosen.kind === 'jp') { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * h.jackpotMult * ringMult * stake; state.progMults[chosen.tier] = 0; }
+      else if (chosen.kind === 'jp') { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * jpScale * ringMult * stake; state.progMults[chosen.tier] = 0; }
       else won = await runOlympusFreeSpins(stake, 2.0 + ringMult, `ORACLE SUPER OLYMPUS FS (${2 + ringMult}× START)`);
       if (chosen.kind !== 'fs') {
         awardCredits(won, { popup: true, popupText: `ORACLE ${ringMult}× +${fmtNum(won)}!`, popupCls: 'big' });
@@ -4192,57 +4539,16 @@
       return won;
     }
 
-    ensureMobilePlayForBonus();
-    runtime.overlayAllowBackdrop = false;
-    dom.overlayCard.className = 'overlay-card tier-reveal';
-    dom.ovKicker.textContent = 'ORACLE OF DELPHI · PRESTIGE III';
-    dom.ovTitle.textContent = 'WHEEL OF FATE + 2×–5× RING';
-    dom.ovAmount.style.display = 'none';
-    dom.ovSub.textContent = 'Spin the Wheel of Fate + Multiplier Ring (2×–5×) for boosted Jackpots, Drachmas, or Super Olympus FS!';
-    dom.ovBtn.style.display = 'none';
-    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
-
-    dom.ovCustomArea.innerHTML = `
-      <div class="wheel-wrap">
-        <div class="wheel-pointer"></div>
-        <div id="oracleWheelDisc" class="wheel-disc">${buildWheelLabelsSVG(segments)}<div class="wheel-hub" id="oracleRingHub">2×–5×<br>RING</div></div>
-      </div>
-      <div id="oracleRingBanner" class="ring-mult-pill">MULTIPLIER RING: READY (2× · 3× · 4× · 5×)</div>
-      <button id="btnSpinOracleWheel" class="overlay-cta" type="button">SPIN WHEEL OF FATE</button>`;
-
-    await abortablePromise((resolve) => {
-      const btn = $('btnSpinOracleWheel');
-      const disc = $('oracleWheelDisc');
-      const ringPill = $('oracleRingBanner');
-      const ringHub = $('oracleRingHub');
-      btn.addEventListener('click', async (ev) => {
-        ev.stopPropagation();
-        btn.disabled = true;
-        sfx.vesselPop();
-        const bSpd = getBonusSpeed();
-        disc.style.transitionDuration = `${(2.4 / bSpd).toFixed(2)}s`;
-        const targetRot = 1440 + (360 - chosen.angle);
-        disc.style.transform = `rotate(${targetRot}deg)`;
-        const spinMs = scaleBonusMs(2550, 620);
-        const tickId = setInterval(() => {
-          const fake = [2, 3, 4, 5][csprngInt(4)];
-          if (ringPill) ringPill.textContent = `MULTIPLIER RING SPINNING: ${fake}×`;
-          if (ringHub) ringHub.innerHTML = `${fake}×<br>RING`;
-        }, 90);
-        await sleep(spinMs);
-        clearInterval(tickId);
-        if (ringPill) { ringPill.textContent = `MULTIPLIER RING LOCKED: ${ringMult}× BOOST!`; ringPill.classList.add('locked'); }
-        if (ringHub) ringHub.innerHTML = `${ringMult}×<br>BOOST`;
-        sfx.win(2, 4); triggerCabinetShake(); spawnCoinShower(40);
-        dom.ovSub.textContent = chosen.kind === 'fs'
-          ? `THE ORACLE DECREES: SUPER OLYMPUS FS (${2 + ringMult}× START MULT)!`
-          : `THE ORACLE DECREES: ${ringMult}× ${chosen.label}!`;
-        await sleep(scaleBonusMs(1250, 360));
-        dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
-        dom.ovCustomArea.innerHTML = '';
-        dom.ovBtn.style.display = 'inline-block';
-        resolve();
-      });
+    await runDualConcentricWheelUI({
+      eraKey: 'greece',
+      kicker: 'ORACLE OF DELPHI · PRESTIGE III',
+      title: 'DUAL WHEEL OF FATE',
+      sub: 'Outer Prize Wheel × Counter-Rotating Inner 2×–5× Multiplier Ring!',
+      btnLabel: 'SPIN DUAL WHEEL OF FATE',
+      segments, chosen, ringMult,
+      revealLine: chosen.kind === 'fs'
+        ? `THE ORACLE DECREES: SUPER OLYMPUS FS (${2 + ringMult}× START MULT)!`
+        : `THE ORACLE DECREES: ${ringMult}× ${chosen.label}!`,
     });
 
     state.runFeats.wheels = (state.runFeats.wheels || 0) + 1;
@@ -4253,11 +4559,17 @@
     }
     let won = 0;
     if (chosen.kind === 'cash') won = chosen.mult * h.bonusPayMult * ps * ringMult * stake;
-    else { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * h.jackpotMult * ringMult * stake; state.progMults[chosen.tier] = 0; }
+    else { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * jpScale * ringMult * stake; state.progMults[chosen.tier] = 0; }
     awardCredits(won, { popup: true, popupText: `${ringMult}× ${chosen.label} +${fmtNum(won)}!`, popupCls: 'big' });
     recordBigHit('bonus', `Delphi Wheel: ${ringMult}× ${chosen.label}`, won);
     animateWinCountUp(won, 620);
-    await maybeCelebrateTieredWin(won);
+    await showBonusTallyCard({
+      kicker: `ORACLE OF DELPHI · ${ringMult}× RING BOOST`,
+      title: chosen.label,
+      amountVal: won, currency: 'Dr',
+      sub: 'Concentric Wheel of Fate prize added to your Agora treasury!',
+      tierCls: chosen.tier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
+    });
     checkAutoSmartStop('onBonus', `Delphi Wheel completed (+${fmtNum(won)} Dr)!`);
     updateHud();
     return won;
@@ -4266,7 +4578,7 @@
   async function runLabyrinthBonus(stake) {
     const h = eraHelpers();
     const jp = E.GREECE_JACKPOTS;
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p4Scale || 1);
     if (state.fastBonusOn) {
       const res = E.simLabyrinthFast(h, stake, state.progMults);
       if (res.chestTier) state.progMults[res.chestTier] = 0;
@@ -4280,90 +4592,100 @@
       return res.total;
     }
 
-    const multSteps = [14, 28, 52, 95, 180];
+    const multSteps = [24, 48, 86, 150, 280];
     let floor = 0, bankMult = 0;
     let wonChestTier = null;
-    ensureMobilePlayForBonus();
+    await showBonusCurtain('LABYRINTH OF CRETE · PRESTIGE IV', 'MINOTAUR DUNGEON MAP', 'greece');
+    ensureMobilePlayForBonus('interactive', 'LABYRINTH READY');
     runtime.overlayAllowBackdrop = false;
     dom.overlayCard.className = 'overlay-card tier-reveal';
     dom.ovKicker.textContent = 'LABYRINTH OF CRETE · PRESTIGE IV';
-    dom.ovTitle.textContent = 'PUSH YOUR LUCK MAZE';
+    dom.ovTitle.textContent = 'MINOTAUR DUNGEON MAP';
     dom.ovBtn.style.display = 'none';
     dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
 
-    const total = await abortablePromise((resolve) => {
-      const renderFloor = () => {
-        const prizeMult = multSteps[floor];
-        const minotaurIdx = csprngInt(3);
-        const bankedCredits = bankMult * h.bonusPayMult * ps * stake;
-        dom.ovAmount.style.display = 'block';
-        dom.ovAmount.textContent = bankMult > 0 ? `BANKED: ${fmtNum(bankedCredits)} Dr` : 'CHAMBER I OF V';
-        dom.ovSub.textContent = floor === 4
-          ? `FINAL CHAMBER V/5 — Clear for +${prizeMult}× PLUS a GUARANTEED MINOR / MAJOR / GRAND JACKPOT CHEST!`
-          : `Chamber ${floor + 1}/5 — Pick a safe corridor for +${prizeMult}×! Clear Chamber V for a Guaranteed Jackpot Chest!`;
-        dom.ovCustomArea.innerHTML = `
-          <div class="pick-seal-grid">
-            ${[0, 1, 2].map((i) => `<button class="seal-btn" data-door="${i}" type="button">
-              <span class="seal-title">DOOR ${['I', 'II', 'III'][i]}</span>
-              <span class="seal-desc">${floor === 4 ? 'Jackpot Vault' : 'Enter Corridor'}</span>
-            </button>`).join('')}
-          </div>
-          ${floor >= 1 ? `<button id="btnBankMaze" class="overlay-cta" type="button" style="margin-top:8px;">BANK ${fmtNum(bankedCredits)} Dr &amp; EXIT</button>` : ''}`;
+    let total = 0;
+    while (floor < 5) {
+      const prizeMult = multSteps[floor];
+      const bankedCredits = bankMult * h.bonusPayMult * ps * stake;
+      dom.ovAmount.style.display = 'block';
+      dom.ovAmount.textContent = bankMult > 0 ? `BANKED: ${fmtNum(bankedCredits)} Dr` : 'CHAMBER I OF V';
+      dom.ovSub.textContent = floor === 4
+        ? `FINAL CHAMBER V/5 — Pick a glowing archway for +${prizeMult}× + GUARANTEED 2.2× JACKPOT CHEST!`
+        : `Chamber ${floor + 1}/5 — Click a torchlit doorway for +${prizeMult}× Fleece (or Bank & Exit safely)!`;
 
-        const bankBtn = $('btnBankMaze');
-        if (bankBtn) {
-          bankBtn.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            sfx.win(2, 3);
-            resolve(bankedCredits);
-          });
+      dom.ovCustomArea.innerHTML = `
+        <div class="stage-svg-box stage-greece-maze">
+          <svg viewBox="0 0 360 88" class="stage-scene-svg">
+            <rect x="0" y="0" width="360" height="88" fill="#101824"/>
+            <g id="mazeMinotaur" transform="translate(180, 44)">
+              <path d="M-28,-16 Q-44,-34 -24,-30 Q-16,-24 -12,-14 L12,-14 Q16,-24 24,-30 Q44,-34 28,-16 L20,18 L-20,18 Z" fill="#2c1d18" stroke="#c89a54" stroke-width="1.6"/>
+              <circle cx="-7" cy="-2" r="3" fill="#ff5454"/><circle cx="7" cy="-2" r="3" fill="#ff5454"/>
+              <circle cx="0" cy="10" r="4" fill="none" stroke="#ffd866" stroke-width="1.8"/>
+            </g>
+            ${[0, 1, 2, 3, 4].map((cIdx) => {
+              const cx = 64 + cIdx * 58;
+              const col = cIdx < floor ? '#5cf5a4' : cIdx === floor ? '#ffd866' : '#334155';
+              return `<circle cx="${cx}" cy="76" r="6" fill="${col}" stroke="#fff" stroke-width="1"/><text x="${cx}" y="79" text-anchor="middle" fill="#0b1220" font-size="7.5" font-weight="900">${cIdx + 1}</text>`;
+            }).join('')}
+          </svg>
+        </div>
+        <div class="pick-seal-grid maze-doors-grid">
+          ${[0, 1, 2].map((i) => `<button class="seal-btn maze-arch-btn" data-door="${i}" type="button">
+            <span class="seal-title">🏛 ARCH ${['I', 'II', 'III'][i]}</span>
+            <span class="seal-desc">${floor === 4 ? 'Vault Door' : `+${prizeMult}× Fleece`}</span>
+          </button>`).join('')}
+        </div>
+        ${floor >= 1 ? `<button id="btnBankMaze" class="overlay-cta" type="button" style="margin-top:6px;">BANK ${fmtNum(bankedCredits)} Dr &amp; EXIT</button>` : ''}
+        <div id="mazeAutoHint" class="auto-pick-hint"></div>`;
+
+      const doors = Array.from(dom.ovCustomArea.querySelectorAll('[data-door]'));
+      const bankBtn = $('btnBankMaze');
+      const items = doors.map((el, i) => ({ el, value: `door_${i}` }));
+      if (bankBtn) items.push({ el: bankBtn, value: 'bank' });
+      const defIdx = floor >= 3 ? items.length - 1 : csprngInt(3);
+      const choice = await waitForInteractiveChoice(items, { defaultIndex: defIdx, hintEl: $('mazeAutoHint'), countdownMs: 3500 });
+
+      doors.forEach((b) => { b.disabled = true; });
+      if (bankBtn) bankBtn.disabled = true;
+
+      if (choice === 'bank') {
+        sfx.win(2, 3);
+        total = bankedCredits;
+        break;
+      }
+      const pick = Number(choice.split('_')[1]);
+      const pickedBtn = doors[pick];
+      const hitMinotaur = csprngInt(4) === 0;
+      if (hitMinotaur) {
+        sfx.nearMissSigh(); triggerCabinetShake();
+        const mino = $('mazeMinotaur');
+        if (mino) mino.setAttribute('transform', 'translate(180, 40) scale(1.25)');
+        pickedBtn.classList.add('unpicked');
+        pickedBtn.querySelector('.seal-title').textContent = 'MINOTAUR!';
+        pickedBtn.querySelector('.seal-desc').textContent = '45% Salvage';
+        dom.ovSub.textContent = 'The Minotaur ambushed the corridor! Escaped with 45% Golden Fleece salvage!';
+        await sleep(scaleBonusMs(920, 280));
+        total = Math.max(28, bankMult * 0.45) * h.bonusPayMult * ps * stake;
+        break;
+      } else {
+        sfx.sealCrack();
+        bankMult += prizeMult;
+        pickedBtn.classList.add('chosen');
+        pickedBtn.querySelector('.seal-title').textContent = `+${prizeMult}× FLEECE!`;
+        pickedBtn.querySelector('.seal-desc').textContent = 'CHAMBER CLEAR ✓';
+        await sleep(scaleBonusMs(560, 180));
+        floor++;
+        if (floor >= 5) {
+          const rChest = csprngInt(100);
+          wonChestTier = rChest < 42 ? 'MINOR' : rChest < 82 ? 'MAJOR' : 'GRAND';
+          const chestWin = (jp[wonChestTier].seed + (state.progMults[wonChestTier] || 0)) * h.jackpotMult * 2.2 * stake;
+          state.progMults[wonChestTier] = 0;
+          total = bankMult * h.bonusPayMult * ps * stake + chestWin;
+          sfx.win(2, 6); triggerCabinetShake();
         }
-
-        const doors = Array.from(dom.ovCustomArea.querySelectorAll('[data-door]'));
-        doors.forEach((btn) => {
-          btn.addEventListener('click', async (ev) => {
-            ev.stopPropagation();
-            const pick = Number(btn.dataset.door);
-            doors.forEach((b) => { b.disabled = true; });
-            if (pick === minotaurIdx) {
-              sfx.nearMissSigh(); triggerCabinetShake();
-              btn.classList.add('unpicked');
-              btn.querySelector('.seal-title').textContent = 'MINOTAUR!';
-              btn.querySelector('.seal-desc').textContent = 'Salvage 25%';
-              dom.ovSub.textContent = 'The Minotaur roared! You escaped with 25% Golden Fleece salvage!';
-              await sleep(scaleBonusMs(1100, 320));
-              const salvage = Math.max(10, bankMult * 0.25) * h.bonusPayMult * ps * stake;
-              resolve(salvage);
-            } else {
-              sfx.sealCrack();
-              bankMult += prizeMult;
-              btn.classList.add('chosen');
-              btn.querySelector('.seal-title').textContent = `+${prizeMult}× FLEECE!`;
-              btn.querySelector('.seal-desc').textContent = 'SAFE!';
-              await sleep(scaleBonusMs(750, 240));
-              floor++;
-              if (floor >= 5) {
-                const rChest = csprngInt(100);
-                wonChestTier = rChest < 50 ? 'MINOR' : rChest < 88 ? 'MAJOR' : 'GRAND';
-                const chestWin = (jp[wonChestTier].seed + (state.progMults[wonChestTier] || 0)) * h.jackpotMult * stake;
-                state.progMults[wonChestTier] = 0;
-                const finalLoot = bankMult * h.bonusPayMult * ps * stake + chestWin;
-                sfx.win(2, 6); triggerCabinetShake(); spawnCoinShower(60);
-                dom.ovTitle.textContent = `MINOTAUR CHEST: ${wonChestTier} JACKPOT!`;
-                dom.ovAmount.textContent = `+${fmtNum(finalLoot)} Dr`;
-                dom.ovSub.textContent = `All 5 Chambers cleared! Banked Fleece + ${wonChestTier} Jackpot Chest unlocked!`;
-                dom.ovCustomArea.innerHTML = '';
-                await sleep(scaleBonusMs(1550, 420));
-                resolve(finalLoot);
-              } else {
-                renderFloor();
-              }
-            }
-          });
-        });
-      };
-      renderFloor();
-    });
+      }
+    }
 
     dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
     dom.ovCustomArea.innerHTML = '';
@@ -4373,7 +4695,13 @@
     awardCredits(total, { popup: true, popupText: wonChestTier ? `MAZE ${wonChestTier} +${fmtNum(total)}!` : `LABYRINTH +${fmtNum(total)}!`, popupCls: 'big' });
     recordBigHit('bonus', wonChestTier ? `Labyrinth + ${wonChestTier} Chest` : 'Labyrinth of Crete', total);
     animateWinCountUp(total, 650);
-    await maybeCelebrateTieredWin(total);
+    await showBonusTallyCard({
+      kicker: wonChestTier ? `5/5 CHAMBERS CLEARED · ${wonChestTier} CHEST!` : `LABYRINTH OF CRETE COMPLETE`,
+      title: wonChestTier ? `${wonChestTier} MINOTAUR JACKPOT!` : 'GOLDEN FLEECE SECURED!',
+      amountVal: total, currency: 'Dr',
+      sub: 'Labyrinth treasure added to your Agora treasury!',
+      tierCls: wonChestTier === 'GRAND' || wonChestTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
+    });
     checkAutoSmartStop('onBonus', `Labyrinth completed (+${fmtNum(total)} Dr)!`);
     updateHud();
     return total;
@@ -4553,6 +4881,7 @@
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
+      await animateHoldPostFx({ eraKey: 'rome', locked, newlyLocked, boostedSet, cols: 5, rows: 4, hitTiers });
       dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
       await sleep(Math.round(350 / (getMotorMult() * getBonusSpeed())));
     }
@@ -4578,11 +4907,11 @@
     animateWinCountUp(total, 700);
     sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : 36);
 
-    await showCabinetOverlay({
+    await showBonusTallyCard({
       kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'CAESAR’S TRIUMPH COMPLETE',
       title: `${Object.keys(locked).length} IMPERIAL COINS CLAIMED`,
-      amount: `+${fmtNum(total)} Dn`, sub: 'Roman Denarii added to your Imperial treasury!',
-      btnText: 'COLLECT', autoMs: 2400, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+      amountVal: total, currency: 'Dn', sub: 'Roman Denarii added to your Imperial treasury!',
+      btnText: 'COLLECT', autoMs: 2500, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
     });
     dom.vaultOverlay.classList.remove('active');
     checkAutoSmartStop('onBonus', `Caesar’s Triumph completed (+${fmtNum(total)} Dn)!`);
@@ -4710,7 +5039,7 @@
   async function runChariotRaceBonus(stake) {
     const h = eraHelpers();
     const jp = E.ROME_JACKPOTS;
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
 
     await playChariotRaceTrigger();
 
@@ -4729,60 +5058,95 @@
     }
 
     const racers = [
-      { tier: 'MINI',  name: 'Emerald Chariot (MINI)',  color: '#52e3a4', w: 26 },
-      { tier: 'MINOR', name: 'Sapphire Chariot (MINOR)', color: '#78c0ff', w: 30 },
-      { tier: 'MAJOR', name: 'Aureus Chariot (MAJOR)',  color: '#ffd65c', w: 30 },
-      { tier: 'GRAND', name: 'Caesar Chariot (GRAND)',  color: '#ff6e70', w: 14 },
+      { tier: 'MINI',  name: 'Emerald',  color: '#52e3a4', y: 20, w: 26 },
+      { tier: 'MINOR', name: 'Sapphire', color: '#78c0ff', y: 46, w: 30 },
+      { tier: 'MAJOR', name: 'Aureus',   color: '#ffd65c', y: 72, w: 30 },
+      { tier: 'GRAND', name: 'Caesar',   color: '#ff6e70', y: 98, w: 14 },
     ];
     const pos = [0, 0, 0, 0];
     const ringMult = E.rollBonusRingMult();
 
-    ensureMobilePlayForBonus();
+    await showBonusCurtain('CIRCUS MAXIMUS · PRESTIGE III', 'CHARIOT JACKPOT RACE', 'rome');
+    ensureMobilePlayForBonus('interactive', 'CHARIOT RACE READY');
     runtime.overlayAllowBackdrop = false;
     dom.overlayCard.className = 'overlay-card tier-mega';
     dom.ovKicker.textContent = 'CIRCUS MAXIMUS · PRESTIGE III';
-    dom.ovTitle.textContent = 'CHARIOT JACKPOT RACE + 2×–5× RING';
+    dom.ovTitle.textContent = 'CHARIOT JACKPOT RACE';
     dom.ovAmount.style.display = 'none';
-    dom.ovSub.textContent = 'First Chariot to 6 Laps awards its Progressive Jackpot + Lap Bonus × Circus Multiplier Ring (2×–5×)!';
+    dom.ovSub.textContent = 'Call tactical maneuvers across 3 Sprints to boost Lap Payouts & push for Caesar’s GRAND Chariot!';
     dom.ovBtn.style.display = 'none';
     dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
 
-    dom.ovCustomArea.innerHTML = `<div class="chariot-tracks">${racers.map((r, i) => `
-      <div class="chariot-lane">
-        <div class="chariot-lane-head"><span style="color:${r.color};font-weight:700;">${r.name}</span><span id="chLap${i}">0 / 6</span></div>
-        <div class="chariot-bar"><div id="chFill${i}" class="chariot-fill" style="background:${r.color};"></div></div>
-      </div>`).join('')}</div>
-      <div id="chariotRingBanner" class="ring-mult-pill">CIRCUS MULTIPLIER RING: RACING (2×–5×)</div>`;
+    const chariotSvg = (color) => `<g class="racer-body"><rect x="-12" y="-6" width="16" height="9" rx="2" fill="${color}" stroke="#fff3c4" stroke-width="1.2"/><circle cx="-6" cy="4" r="4" fill="#3a2310" stroke="#ffd866" stroke-width="1.4"/><polygon points="4,-5 16,-2 16,3 4,2" fill="#e8c89e"/><circle cx="15" cy="-3" r="2.2" fill="#fff"/></g>`;
 
-    let winner = 0, laps = 0;
+    dom.ovCustomArea.innerHTML = `
+      <div class="stage-svg-box stage-rome">
+        <svg viewBox="0 0 360 118" class="stage-scene-svg">
+          <rect x="0" y="0" width="360" height="118" fill="#2a190d"/>
+          <line x1="16" y1="33" x2="338" y2="33" stroke="rgba(255,216,130,0.22)" stroke-dasharray="6 4"/>
+          <line x1="16" y1="59" x2="338" y2="59" stroke="rgba(255,216,130,0.22)" stroke-dasharray="6 4"/>
+          <line x1="16" y1="85" x2="338" y2="85" stroke="rgba(255,216,130,0.22)" stroke-dasharray="6 4"/>
+          <rect x="328" y="6" width="8" height="106" fill="#fff" opacity="0.85"/>
+          <rect x="328" y="6" width="8" height="106" fill="none" stroke="#ffd866" stroke-width="1.5"/>
+          ${racers.map((r, i) => `
+            <text x="8" y="${r.y + 4}" fill="${r.color}" font-size="8.5" font-weight="800" font-family="monospace">${r.tier}</text>
+            <g id="chDust${i}" opacity="0"><circle cx="46" cy="${r.y + 2}" r="4" fill="#d9b482"/><circle cx="38" cy="${r.y - 1}" r="3" fill="#c79b64"/></g>
+            <g id="chRacer${i}" class="svg-racer-node" transform="translate(56, ${r.y})">${chariotSvg(r.color)}</g>`).join('')}
+        </svg>
+      </div>
+      <div id="chariotRingBanner" class="ring-mult-pill">CIRCUS RING: ${ringMult}× CHAMPION MULTIPLIER LOCKED!</div>
+      <div id="chTacticRow" class="tactic-choice-row">
+        <button class="tactic-btn" data-t="safe" type="button"><strong>STEADY PACE</strong><span>+1.0× Lap · Balanced</span></button>
+        <button class="tactic-btn" data-t="turbo" type="button"><strong>WHIP OVERDRIVE</strong><span>+1.45× Lap · Major Push</span></button>
+        <button class="tactic-btn" data-t="risk" type="button"><strong>INSIDE CUT</strong><span>+1.85× Lap · Grand Surge</span></button>
+      </div>
+      <div id="chAutoHint" class="auto-pick-hint"></div>`;
+
     const chRingEl = $('chariotRingBanner');
-    while (laps < 40) {
-      await sleep(scaleBonusMs(320, 105));
-      laps++;
-      const roll = csprngInt(100);
-      let acc = 0, pick = 0;
-      for (let i = 0; i < 4; i++) { acc += racers[i].w; if (roll < acc) { pick = i; break; } }
-      pos[pick]++;
-      sfx.reelStop(pick, true);
-      const lapEl = $('chLap' + pick), fillEl = $('chFill' + pick);
-      if (lapEl) lapEl.textContent = `${pos[pick]} / 6`;
-      if (fillEl) fillEl.style.width = `${(pos[pick] / 6) * 100}%`;
-      if (chRingEl) chRingEl.textContent = `CIRCUS MULTIPLIER RING: ${[2, 3, 4, 5][laps % 4]}×`;
-      if (pos[pick] >= 6) { winner = pick; break; }
+    if (chRingEl) chRingEl.classList.add('locked');
+    const tacticBtns = Array.from(dom.ovCustomArea.querySelectorAll('.tactic-btn'));
+    const hintEl = $('chAutoHint');
+
+    let winner = 0, laps = 0, tacticMultSum = 0;
+    for (let leg = 0; leg < 3; leg++) {
+      dom.ovSub.textContent = `SPRINT ${leg + 1} OF 3 — Pick your Circus Maximus maneuver!`;
+      tacticBtns.forEach((b) => { b.disabled = false; b.classList.remove('picked'); });
+      const choice = await waitForInteractiveChoice(
+        tacticBtns.map((el) => ({ el, value: el.dataset.t })),
+        { defaultIndex: 1, hintEl, countdownMs: 3500 }
+      );
+      tacticBtns.forEach((b) => { b.disabled = true; if (b.dataset.t === choice) b.classList.add('picked'); });
+      const legBoost = choice === 'risk' ? 1.85 : choice === 'turbo' ? 1.45 : 1.0;
+      tacticMultSum += legBoost;
+      const wMod = choice === 'risk' ? [18, 24, 34, 24] : choice === 'turbo' ? [20, 28, 34, 18] : [26, 30, 30, 14];
+      const stepsThisLeg = leg === 2 ? 22 : 4;
+      for (let stp = 0; stp < stepsThisLeg; stp++) {
+        await sleep(scaleBonusMs(220, 80));
+        laps++;
+        const roll = csprngInt(100);
+        let acc = 0, pick = 0;
+        for (let i = 0; i < 4; i++) { acc += wMod[i]; if (roll < acc) { pick = i; break; } }
+        pos[pick]++;
+        sfx.reelStop(pick, pos[pick] >= 5);
+        const x = 56 + (Math.min(6, pos[pick]) / 6) * 260;
+        const rNode = $(`chRacer${pick}`), dNode = $(`chDust${pick}`);
+        if (rNode) rNode.setAttribute('transform', `translate(${x.toFixed(1)}, ${racers[pick].y})`);
+        if (dNode) { dNode.setAttribute('transform', `translate(${(x - 62).toFixed(1)}, 0)`); dNode.setAttribute('opacity', '0.75'); setTimeout(() => dNode.setAttribute('opacity', '0'), 260); }
+        if (pos[pick] >= 6) { winner = pick; break; }
+      }
+      if (pos[winner] >= 6) break;
     }
 
     const winRacer = racers[winner];
-    const jpWin = (jp[winRacer.tier].seed + (state.progMults[winRacer.tier] || 0)) * h.jackpotMult * ringMult * stake;
-    const lapBonus = laps * 5.0 * h.bonusPayMult * ps * ringMult * stake;
+    const avgTactic = Math.max(1, tacticMultSum / Math.max(1, Math.min(3, Math.ceil(laps / 4))));
+    const jpWin = (jp[winRacer.tier].seed + (state.progMults[winRacer.tier] || 0)) * h.jackpotMult * 1.45 * ringMult * stake;
+    const lapBonus = laps * 11.0 * avgTactic * h.bonusPayMult * ps * ringMult * stake;
     const total = jpWin + lapBonus;
     state.progMults[winRacer.tier] = 0;
 
-    if (chRingEl) { chRingEl.textContent = `CIRCUS RING LOCKED: ${ringMult}× CHAMPION MULTIPLIER!`; chRingEl.classList.add('locked'); }
-    sfx.win(2, 5); triggerCabinetShake(); spawnCoinShower(56);
-    dom.ovAmount.style.display = 'block';
-    dom.ovAmount.textContent = `+${fmtNum(total)} Dn`;
-    dom.ovSub.textContent = `${winRacer.name} WINS WITH ${ringMult}× CIRCUS MULTIPLIER!`;
-    await sleep(scaleBonusMs(1650, 440));
+    sfx.win(2, 5); triggerCabinetShake();
+    dom.ovSub.textContent = `PHOTO FINISH! ${winRacer.name.toUpperCase()} (${winRacer.tier}) TAKES THE LAURELS!`;
+    await sleep(scaleBonusMs(850, 260));
 
     dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
     dom.ovCustomArea.innerHTML = '';
@@ -4793,7 +5157,13 @@
     awardCredits(total, { popup: true, popupText: `${ringMult}× ${winRacer.tier} +${fmtNum(total)}!`, popupCls: 'big' });
     recordBigHit('bonus', `Chariot Race (${ringMult}× ${winRacer.tier})`, total);
     animateWinCountUp(total, 650);
-    await maybeCelebrateTieredWin(total);
+    await showBonusTallyCard({
+      kicker: `CIRCUS MAXIMUS · ${ringMult}× CHAMPION RING`,
+      title: `${winRacer.name.toUpperCase()} (${winRacer.tier}) WINS!`,
+      amountVal: total, currency: 'Dn',
+      sub: `Progressive ${winRacer.tier} Jackpot + ${laps} Tactical Sprint Laps credited!`,
+      tierCls: winRacer.tier === 'GRAND' || winRacer.tier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
+    });
     checkAutoSmartStop('onBonus', `Chariot Race completed (+${fmtNum(total)} Dn)!`);
     updateHud();
     return total;
@@ -4950,6 +5320,7 @@
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
+      await animateHoldPostFx({ eraKey: 'norse', locked, newlyLocked, boostedSet, cols: 6, rows: 5, hitTiers });
       dom.modeRight.textContent = `${Object.keys(locked).length} / 30 ORBS`;
       await sleep(Math.round(330 / (getMotorMult() * getBonusSpeed())));
     }
@@ -4975,11 +5346,11 @@
     animateWinCountUp(total, 700);
     sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : 38);
 
-    await showCabinetOverlay({
+    await showBonusTallyCard({
       kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'VALHALLA HOARD COMPLETE',
       title: `${Object.keys(locked).length} BIFROST ORBS CLAIMED`,
-      amount: `+${fmtNum(total)} Rn`, sub: 'Runic Gold added to your Longhall treasury!',
-      btnText: 'COLLECT', autoMs: 2400, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+      amountVal: total, currency: 'Rn', sub: 'Runic Gold added to your Longhall treasury!',
+      btnText: 'COLLECT', autoMs: 2500, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
     });
     dom.vaultOverlay.classList.remove('active');
     checkAutoSmartStop('onBonus', `Valhalla Hoard completed (+${fmtNum(total)} Rn)!`);
@@ -5099,12 +5470,13 @@
   async function runNineRealmsWheelBonus(stake) {
     const h = eraHelpers();
     const jp = E.NORSE_JACKPOTS;
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
+    const jpScale = h.jackpotMult * (h.p3Scale || 1) * 0.55;
     await playNineRealmsYggdrasilTrigger();
     const segments = [
-      { label: '45× RUNIC GOLD',    shortTop: '45×',   shortSub: 'RUNES',    angle: 30,  kind: 'cash', mult: 45 },
+      { label: '55× RUNIC GOLD',    shortTop: '55×',   shortSub: 'RUNES',    angle: 30,  kind: 'cash', mult: 55 },
       { label: 'MINI JACKPOT',      shortTop: 'MINI',  shortSub: 'JACKPOT',  angle: 90,  kind: 'jp',   tier: 'MINI' },
-      { label: '90× RUNIC GOLD',    shortTop: '90×',   shortSub: 'RUNES',    angle: 150, kind: 'cash', mult: 90 },
+      { label: '110× RUNIC GOLD',   shortTop: '110×',  shortSub: 'RUNES',    angle: 150, kind: 'cash', mult: 110 },
       { label: 'MINOR JACKPOT',     shortTop: 'MINOR', shortSub: 'JACKPOT',  angle: 210, kind: 'jp',   tier: 'MINOR' },
       { label: 'SUPER RAGNAROK FS', shortTop: 'SUPER', shortSub: 'RAGNAROK', angle: 270, kind: 'fs' },
       { label: 'MAJOR JACKPOT',     shortTop: 'MAJOR', shortSub: 'JACKPOT',  angle: 330, kind: 'jp',   tier: 'MAJOR' },
@@ -5119,7 +5491,7 @@
     if (state.fastBonusOn) {
       let won = 0;
       if (chosen.kind === 'cash') won = chosen.mult * h.bonusPayMult * ps * ringMult * stake;
-      else if (chosen.kind === 'jp') { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * h.jackpotMult * ringMult * stake; state.progMults[chosen.tier] = 0; }
+      else if (chosen.kind === 'jp') { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * jpScale * ringMult * stake; state.progMults[chosen.tier] = 0; }
       else won = await runRagnarokFreeSpins(stake, ringMult, `YGGDRASIL SUPER RAGNAROK (+${ringMult} FS)`);
       if (chosen.kind !== 'fs') {
         awardCredits(won, { popup: true, popupText: `YGGDRASIL ${ringMult}× +${fmtNum(won)}!`, popupCls: 'big' });
@@ -5132,57 +5504,16 @@
       return won;
     }
 
-    ensureMobilePlayForBonus();
-    runtime.overlayAllowBackdrop = false;
-    dom.overlayCard.className = 'overlay-card tier-reveal';
-    dom.ovKicker.textContent = 'YGGDRASIL WORLD TREE · PRESTIGE III';
-    dom.ovTitle.textContent = 'NINE REALMS WHEEL + 2×–5× RING';
-    dom.ovAmount.style.display = 'none';
-    dom.ovSub.textContent = 'Spin the Nine Realms Wheel + Multiplier Ring (2×–5×) for boosted Jackpots, Runic Gold, or Super Ragnarok FS!';
-    dom.ovBtn.style.display = 'none';
-    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
-
-    dom.ovCustomArea.innerHTML = `
-      <div class="wheel-wrap">
-        <div class="wheel-pointer"></div>
-        <div id="norseWheelDisc" class="wheel-disc">${buildWheelLabelsSVG(segments)}<div class="wheel-hub" id="norseRingHub">2×–5×<br>RING</div></div>
-      </div>
-      <div id="norseRingBanner" class="ring-mult-pill">MULTIPLIER RING: READY (2× · 3× · 4× · 5×)</div>
-      <button id="btnSpinNorseWheel" class="overlay-cta" type="button">SPIN NINE REALMS WHEEL</button>`;
-
-    await abortablePromise((resolve) => {
-      const btn = $('btnSpinNorseWheel');
-      const disc = $('norseWheelDisc');
-      const ringPill = $('norseRingBanner');
-      const ringHub = $('norseRingHub');
-      btn.addEventListener('click', async (ev) => {
-        ev.stopPropagation();
-        btn.disabled = true;
-        sfx.vesselPop();
-        const bSpd = getBonusSpeed();
-        disc.style.transitionDuration = `${(2.4 / bSpd).toFixed(2)}s`;
-        const targetRot = 1440 + (360 - chosen.angle);
-        disc.style.transform = `rotate(${targetRot}deg)`;
-        const spinMs = scaleBonusMs(2550, 620);
-        const tickId = setInterval(() => {
-          const fake = [2, 3, 4, 5][csprngInt(4)];
-          if (ringPill) ringPill.textContent = `MULTIPLIER RING SPINNING: ${fake}×`;
-          if (ringHub) ringHub.innerHTML = `${fake}×<br>RING`;
-        }, 90);
-        await sleep(spinMs);
-        clearInterval(tickId);
-        if (ringPill) { ringPill.textContent = `MULTIPLIER RING LOCKED: ${ringMult}× BOOST!`; ringPill.classList.add('locked'); }
-        if (ringHub) ringHub.innerHTML = `${ringMult}×<br>BOOST`;
-        sfx.win(2, 4); triggerCabinetShake(); spawnCoinShower(42);
-        dom.ovSub.textContent = chosen.kind === 'fs'
-          ? `THE WORLD TREE GRANTS: SUPER RAGNAROK (+${ringMult} EXTRA FS)!`
-          : `THE WORLD TREE GRANTS: ${ringMult}× ${chosen.label}!`;
-        await sleep(scaleBonusMs(1250, 360));
-        dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
-        dom.ovCustomArea.innerHTML = '';
-        dom.ovBtn.style.display = 'inline-block';
-        resolve();
-      });
+    await runDualConcentricWheelUI({
+      eraKey: 'norse',
+      kicker: 'YGGDRASIL WORLD TREE · PRESTIGE III',
+      title: 'DUAL NINE REALMS WHEEL',
+      sub: 'Outer Nine Realms Wheel × Counter-Rotating Inner 2×–5× Bifrost Ring!',
+      btnLabel: 'SPIN NINE REALMS WHEEL',
+      segments, chosen, ringMult,
+      revealLine: chosen.kind === 'fs'
+        ? `THE WORLD TREE GRANTS: SUPER RAGNAROK (+${ringMult} EXTRA FS)!`
+        : `THE WORLD TREE GRANTS: ${ringMult}× ${chosen.label}!`,
     });
 
     state.runFeats.wheels = (state.runFeats.wheels || 0) + 1;
@@ -5193,11 +5524,17 @@
     }
     let won = 0;
     if (chosen.kind === 'cash') won = chosen.mult * h.bonusPayMult * ps * ringMult * stake;
-    else { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * h.jackpotMult * ringMult * stake; state.progMults[chosen.tier] = 0; }
+    else { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * jpScale * ringMult * stake; state.progMults[chosen.tier] = 0; }
     awardCredits(won, { popup: true, popupText: `${ringMult}× ${chosen.label} +${fmtNum(won)}!`, popupCls: 'big' });
     recordBigHit('bonus', `Nine Realms: ${ringMult}× ${chosen.label}`, won);
     animateWinCountUp(won, 620);
-    await maybeCelebrateTieredWin(won);
+    await showBonusTallyCard({
+      kicker: `YGGDRASIL WORLD TREE · ${ringMult}× BIFROST RING`,
+      title: chosen.label,
+      amountVal: won, currency: 'Rn',
+      sub: 'Concentric Nine Realms Wheel prize added to your Longhall treasury!',
+      tierCls: chosen.tier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
+    });
     checkAutoSmartStop('onBonus', `Nine Realms Wheel completed (+${fmtNum(won)} Rn)!`);
     updateHud();
     return won;
@@ -5457,8 +5794,10 @@
           if (dragEl) dragEl.classList.remove('dragon-roar-flare');
         }
         renderBoard(null, boostedSet);
+        await animateHoldPostFx({ eraKey: 'camelot', locked, newlyLocked, boostedSet, cols: 5, rows: 4, hitTiers });
       } else {
         renderBoard(newlyLocked, boostedSet);
+        await animateHoldPostFx({ eraKey: 'camelot', locked, newlyLocked, boostedSet, cols: 5, rows: 4, hitTiers });
       }
       dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
       await sleep(Math.round(350 / (getMotorMult() * getBonusSpeed())));
@@ -5485,11 +5824,11 @@
     animateWinCountUp(total, 700);
     sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : 38);
 
-    await showCabinetOverlay({
+    await showBonusTallyCard({
       kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'DRAGON’S HOARD COMPLETE',
       title: `${lockedCnt} GOLD SOVEREIGNS CLAIMED`,
-      amount: `+${fmtNum(total)} Sv`, sub: 'Royal Gold Sovereigns added to your Camelot treasury!',
-      btnText: 'COLLECT', autoMs: 2400, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+      amountVal: total, currency: 'Sv', sub: 'Royal Gold Sovereigns added to your Camelot treasury!',
+      btnText: 'COLLECT', autoMs: 2500, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
     });
     dom.vaultOverlay.classList.remove('active');
     checkAutoSmartStop('onBonus', `Dragon’s Hoard completed (+${fmtNum(total)} Sv)!`);
@@ -5602,7 +5941,7 @@
   async function runJoustTournamentBonus(stake) {
     const h = eraHelpers();
     const jp = E.CAMELOT_JACKPOTS;
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
     await playJoustTrigger();
 
     if (state.fastBonusOn) {
@@ -5621,87 +5960,125 @@
 
     const ringMult = E.rollBonusRingMult();
     const rounds = [
-      { name: 'ROUND I · QUARTERFINAL', opp: 'Black Baron', mult: 10, winOdds: 68 },
-      { name: 'ROUND II · SEMIFINAL',   opp: 'Iron Warden', mult: 22, winOdds: 54 },
-      { name: 'ROUND III · ROYAL FINAL',opp: 'Crimson Duke',mult: 45, winOdds: 38 },
+      { name: 'ROUND I · QUARTERFINAL', opp: 'Black Baron',  mult: 16, winOdds: 70 },
+      { name: 'ROUND II · SEMIFINAL',   opp: 'Iron Warden',  mult: 34, winOdds: 58 },
+      { name: 'ROUND III · ROYAL FINAL',opp: 'Crimson Duke', mult: 68, winOdds: 44 },
     ];
 
-    ensureMobilePlayForBonus();
+    await showBonusCurtain('GRAND ROYAL TOURNAMENT · PRESTIGE III', 'ROYAL JOUSTING DUEL', 'camelot');
+    ensureMobilePlayForBonus('interactive', 'ROYAL JOUST READY');
     runtime.overlayAllowBackdrop = false;
     dom.overlayCard.className = 'overlay-card tier-mega';
     dom.ovKicker.textContent = 'GRAND ROYAL TOURNAMENT · PRESTIGE III';
-    dom.ovTitle.textContent = 'ROYAL JOUST + 2×–5× RING';
+    dom.ovTitle.textContent = 'ROYAL JOUSTING DUEL';
     dom.ovAmount.style.display = 'none';
-    dom.ovSub.textContent = '3 Animated Knight Jousts! Every clash awards Lance Sovereigns & climbs toward MAJOR / GRAND or Super Siege FS!';
+    dom.ovSub.textContent = 'Choose your Lance Stance before each clash! Sweeping 3/3 unlocks MAJOR / GRAND or Super Siege FS!';
     dom.ovBtn.style.display = 'none';
     dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
 
     dom.ovCustomArea.innerHTML = `
-      <div class="joust-arena-card">
-        <div class="joust-versus-row">
+      <div class="stage-svg-box stage-camelot">
+        <svg viewBox="0 0 360 108" class="stage-scene-svg">
+          <rect x="0" y="0" width="360" height="68" fill="#172336"/>
+          <rect x="0" y="68" width="360" height="40" fill="#1f3b26"/>
+          <line x1="16" y1="78" x2="344" y2="78" stroke="#c89a54" stroke-width="3"/>
+          <polygon points="36,16 58,24 36,32" fill="#e11d48"/>
+          <polygon points="324,16 302,24 324,32" fill="#eab308"/>
+          <g id="joustKnightL" class="svg-racer-node" transform="translate(52, 66)">
+            <ellipse cx="0" cy="6" rx="18" ry="10" fill="#e5e7eb" stroke="#ffd866" stroke-width="1.5"/>
+            <rect x="-8" y="-12" width="14" height="16" rx="3" fill="#1d4ed8" stroke="#ffd866" stroke-width="1.4"/>
+            <circle cx="-1" cy="-16" r="6" fill="#ffd866"/>
+            <line x1="6" y1="-6" x2="48" y2="-8" stroke="#ffe899" stroke-width="3" stroke-linecap="round"/>
+          </g>
+          <g id="joustKnightR" class="svg-racer-node" transform="translate(308, 66)">
+            <ellipse cx="0" cy="6" rx="18" ry="10" fill="#27272a" stroke="#f87171" stroke-width="1.5"/>
+            <rect x="-6" y="-12" width="14" height="16" rx="3" fill="#991b1b" stroke="#fca5a5" stroke-width="1.4"/>
+            <circle cx="1" cy="-16" r="6" fill="#f87171"/>
+            <line x1="-6" y1="-6" x2="-48" y2="-8" stroke="#fca5a5" stroke-width="3" stroke-linecap="round"/>
+          </g>
+          <g id="joustSpark" opacity="0" transform="translate(180, 56)">
+            <polygon points="0,-20 5,-6 20,-8 8,3 15,18 0,9 -15,18 -8,3 -20,-8 -5,-6" fill="#ffe878" stroke="#ff7a2e" stroke-width="1.6"/>
+          </g>
+        </svg>
+        <div class="joust-versus-row" style="margin-top:4px;">
           <span style="color:#ffe484;">SIR ARTHUR</span>
-          <span id="joustRoundLbl" style="color:#82f0bf;font-size:10.5px;">READY TO CHARGE</span>
+          <span id="joustRoundLbl" style="color:#82f0bf;font-size:10.5px;">ROUND I</span>
           <span id="joustOppLbl" style="color:#ff9494;">BLACK BARON</span>
         </div>
-        <div class="joust-track"><div id="joustBarL" class="joust-bar-l"></div><div id="joustBarR" class="joust-bar-r"></div></div>
-        <div class="joust-rounds-strip">
-          <div id="joustRd0" class="joust-rd-pill">RD I · +10×</div>
-          <div id="joustRd1" class="joust-rd-pill">RD II · +22×</div>
-          <div id="joustRd2" class="joust-rd-pill">RD III · +45×</div>
+        <div class="joust-rounds-strip" style="margin-top:4px;">
+          <div id="joustRd0" class="joust-rd-pill">RD I · +16×</div>
+          <div id="joustRd1" class="joust-rd-pill">RD II · +34×</div>
+          <div id="joustRd2" class="joust-rd-pill">RD III · +68×</div>
         </div>
       </div>
-      <div id="joustRingBanner" class="ring-mult-pill">ROYAL BANNER RING: READY (2×–5×)</div>`;
+      <div id="joustRingBanner" class="ring-mult-pill locked">ROYAL BANNER RING: ${ringMult}× LOCKED!</div>
+      <div id="joustStanceRow" class="tactic-choice-row">
+        <button class="tactic-btn" data-st="guard" type="button"><strong>SHIELD GUARD</strong><span>+14% Win Odds · 1.0×</span></button>
+        <button class="tactic-btn" data-st="mid" type="button"><strong>MID CHARGE</strong><span>Balanced · 1.3× Lance</span></button>
+        <button class="tactic-btn" data-st="high" type="button"><strong>HIGH LANCE</strong><span>Crit Risk · 1.75× Lance</span></button>
+      </div>
+      <div id="joustAutoHint" class="auto-pick-hint"></div>`;
 
     let wins = 0, lanceMult = 0;
-    const barL = $('joustBarL'), barR = $('joustBarR'), rdLbl = $('joustRoundLbl'), oppLbl = $('joustOppLbl'), ringEl = $('joustRingBanner');
+    const kL = $('joustKnightL'), kR = $('joustKnightR'), spark = $('joustSpark');
+    const rdLbl = $('joustRoundLbl'), oppLbl = $('joustOppLbl');
+    const stanceBtns = Array.from(dom.ovCustomArea.querySelectorAll('.tactic-btn'));
+    const hintEl = $('joustAutoHint');
+
     for (let i = 0; i < 3; i++) {
       const r = rounds[i];
       if (rdLbl) rdLbl.textContent = r.name;
       if (oppLbl) oppLbl.textContent = r.opp.toUpperCase();
-      if (barL) barL.style.width = '0%';
-      if (barR) barR.style.width = '0%';
-      await sleep(scaleBonusMs(260, 100));
-      if (barL) barL.style.width = '52%';
-      if (barR) barR.style.width = '52%';
-      if (ringEl) ringEl.textContent = `ROYAL BANNER RING: ${[2, 3, 4, 5][i % 4]}×`;
-      await sleep(scaleBonusMs(480, 160));
+      if (kL) kL.setAttribute('transform', 'translate(52, 66)');
+      if (kR) kR.setAttribute('transform', 'translate(308, 66)');
+      if (spark) spark.setAttribute('opacity', '0');
+
+      dom.ovSub.textContent = `${r.name} vs ${r.opp} — Select your Jousting Stance!`;
+      stanceBtns.forEach((b) => { b.disabled = false; b.classList.remove('picked'); });
+      const stance = await waitForInteractiveChoice(
+        stanceBtns.map((el) => ({ el, value: el.dataset.st })),
+        { defaultIndex: 1, hintEl, countdownMs: 3500 }
+      );
+      stanceBtns.forEach((b) => { b.disabled = true; if (b.dataset.st === stance) b.classList.add('picked'); });
+
+      const oddsDelta = stance === 'guard' ? 14 : stance === 'high' ? -6 : 4;
+      const multBoost = stance === 'high' ? 1.75 : stance === 'mid' ? 1.30 : 1.0;
+
+      // Charge!
+      if (kL) kL.setAttribute('transform', 'translate(148, 66)');
+      if (kR) kR.setAttribute('transform', 'translate(212, 66)');
+      await sleep(scaleBonusMs(420, 140));
+
       sfx.joustClash(); triggerCabinetShake();
-      lanceMult += r.mult;
-      const didWin = csprngInt(100) < r.winOdds;
-      const pill = $('joustRd' + i);
+      if (spark) spark.setAttribute('opacity', '1');
+      const roundGain = Math.round(r.mult * multBoost);
+      lanceMult += roundGain;
+      const didWin = csprngInt(100) < Math.min(92, Math.max(25, r.winOdds + oddsDelta));
+      const pill = $(`joustRd${i}`);
       if (didWin) {
         wins++;
-        if (barL) barL.style.width = '82%';
-        if (barR) barR.style.width = '18%';
-        if (pill) { pill.classList.add('won'); pill.textContent = `WIN! +${r.mult}×`; }
+        if (kL) kL.setAttribute('transform', 'translate(210, 66)');
+        if (kR) kR.setAttribute('transform', 'translate(292, 74) rotate(18)');
+        if (pill) { pill.classList.add('won'); pill.textContent = `WIN! +${roundGain}×`; }
       } else {
-        if (barL) barL.style.width = '24%';
-        if (barR) barR.style.width = '76%';
-        if (pill) { pill.classList.add('lost'); pill.textContent = `CLASH +${r.mult}×`; }
+        if (kL) kL.setAttribute('transform', 'translate(84, 74) rotate(-16)');
+        if (kR) kR.setAttribute('transform', 'translate(160, 66)');
+        if (pill) { pill.classList.add('lost'); pill.textContent = `CLASH +${roundGain}×`; }
       }
-      await sleep(scaleBonusMs(520, 180));
+      await sleep(scaleBonusMs(540, 180));
+      if (spark) spark.setAttribute('opacity', '0');
     }
 
     const lanceCash = lanceMult * h.bonusPayMult * ps * ringMult * stake;
     const isSuperFs = wins === 3 && csprngInt(100) < 25;
-    const tier = isSuperFs ? 'SUPER_FS' : wins === 3 ? (csprngInt(100) < 6 ? 'GRAND' : 'MAJOR') : wins === 2 ? (csprngInt(100) < 35 ? 'MAJOR' : 'MINOR') : wins === 1 ? 'MINOR' : 'MINI';
-
-    if (ringEl) { ringEl.textContent = `ROYAL BANNER LOCKED: ${ringMult}× CHAMPION MULTIPLIER!`; ringEl.classList.add('locked'); }
-    sfx.win(2, 5); triggerCabinetShake(); spawnCoinShower(54);
+    const tier = isSuperFs ? 'SUPER_FS' : wins === 3 ? (csprngInt(100) < 10 ? 'GRAND' : 'MAJOR') : wins === 2 ? (csprngInt(100) < 42 ? 'MAJOR' : 'MINOR') : wins === 1 ? 'MINOR' : 'MINI';
 
     let total = lanceCash;
     if (!isSuperFs) {
-      const jpWin = (jp[tier].seed + (state.progMults[tier] || 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.7) * stake;
+      const jpWin = (jp[tier].seed + (state.progMults[tier] || 0)) * h.jackpotMult * (tier === 'GRAND' ? 1.4 : ringMult * 1.1) * stake;
       state.progMults[tier] = 0;
       total += jpWin;
     }
-
-    dom.ovAmount.style.display = 'block';
-    dom.ovAmount.textContent = isSuperFs ? `SUPER SIEGE FS (+${ringMult} FS)!` : `+${fmtNum(total)} Sv`;
-    dom.ovSub.textContent = isSuperFs
-      ? `${wins}/3 JOUST SWEEP! Lance Loot (+${fmtNum(lanceCash)} Sv) + SUPER SIEGE FREE SPINS!`
-      : `${wins}/3 Joust Victories — ${ringMult}× ${tier} JACKPOT + Lance Bounty!`;
-    await sleep(scaleBonusMs(1600, 440));
 
     dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
     dom.ovCustomArea.innerHTML = '';
@@ -5719,7 +6096,13 @@
     awardCredits(total, { popup: true, popupText: `JOUST ${ringMult}× ${tier} +${fmtNum(total)}!`, popupCls: 'big' });
     recordBigHit('bonus', `Royal Joust (${ringMult}× ${tier})`, total);
     animateWinCountUp(total, 650);
-    await maybeCelebrateTieredWin(total);
+    await showBonusTallyCard({
+      kicker: `${wins}/3 JOUST VICTORIES · ${ringMult}× ROYAL RING`,
+      title: `${tier} TOURNAMENT CHAMPION!`,
+      amountVal: total, currency: 'Sv',
+      sub: `Lance Bounty (+${lanceMult}×) + ${tier} Jackpot added to your Camelot treasury!`,
+      tierCls: tier === 'GRAND' || tier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
+    });
     checkAutoSmartStop('onBonus', `Royal Joust completed (+${fmtNum(total)} Sv)!`);
     updateHud();
     return total;
@@ -5728,7 +6111,7 @@
   async function runDragonLairBonus(stake) {
     const h = eraHelpers();
     const jp = E.CAMELOT_JACKPOTS;
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p4Scale || 1);
     await playDragonLairTrigger();
 
     if (state.fastBonusOn) {
@@ -5746,7 +6129,8 @@
 
     let strikes = 0, dmgMult = 0;
     let wonChestTier = 'MINOR';
-    ensureMobilePlayForBonus();
+    await showBonusCurtain('DRAGON’S LAIR BOSS · PRESTIGE IV', 'SLAY THE RED DRAGON', 'camelot');
+    ensureMobilePlayForBonus('interactive', 'DRAGON LAIR READY');
     runtime.overlayAllowBackdrop = false;
     dom.overlayCard.className = 'overlay-card tier-reveal';
     dom.ovKicker.textContent = 'DRAGON’S LAIR BOSS · PRESTIGE IV';
@@ -5754,52 +6138,63 @@
     dom.ovBtn.style.display = 'none';
     dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
 
-    const total = await abortablePromise((resolve) => {
-      const renderStrike = () => {
-        const curLoot = dmgMult * h.bonusPayMult * ps * stake;
-        dom.ovAmount.style.display = 'block';
-        dom.ovAmount.textContent = strikes === 0 ? '3 STRIKES TO BOSS CHEST' : `BOSS LOOT: ${fmtNum(curLoot)} Sv`;
-        dom.ovSub.textContent = `Strike ${strikes + 1}/3 — Choose your attack to shatter the Dragon’s scales and unlock the Guaranteed Jackpot Boss Chest!`;
-        dom.ovCustomArea.innerHTML = `
-          <div class="pick-seal-grid">
-            <button class="seal-btn" data-atk="excal" type="button"><span class="seal-title">EXCALIBUR</span><span class="seal-desc">Solar Cleave</span></button>
-            <button class="seal-btn" data-atk="merlin" type="button"><span class="seal-title">MERLIN</span><span class="seal-desc">Arcane Bolt</span></button>
-            <button class="seal-btn" data-atk="bow" type="button"><span class="seal-title">LONGBOW</span><span class="seal-desc">Dragon Volley</span></button>
-          </div>`;
-        const btns = Array.from(dom.ovCustomArea.querySelectorAll('[data-atk]'));
-        btns.forEach((btn) => {
-          btn.addEventListener('click', async (ev) => {
-            ev.stopPropagation();
-            btns.forEach((b) => { b.disabled = true; });
-            const hitM = 18 + csprngInt(38);
-            dmgMult += hitM;
-            strikes++;
-            sfx.joustClash(); triggerCabinetShake();
-            btn.classList.add('chosen');
-            btn.querySelector('.seal-title').textContent = `+${hitM}× HIT!`;
-            btn.querySelector('.seal-desc').textContent = 'SCALES CRACKED!';
-            await sleep(scaleBonusMs(760, 240));
-            if (strikes >= 3) {
-              const rChest = csprngInt(100);
-              wonChestTier = rChest < 30 ? 'MINI' : rChest < 74 ? 'MINOR' : rChest < 97 ? 'MAJOR' : 'GRAND';
-              const chestWin = (jp[wonChestTier].seed + (state.progMults[wonChestTier] || 0)) * h.jackpotMult * stake;
-              state.progMults[wonChestTier] = 0;
-              const finalLoot = dmgMult * h.bonusPayMult * ps * stake + chestWin;
-              sfx.win(2, 6); triggerCabinetShake(); spawnCoinShower(60);
-              dom.ovTitle.textContent = `BOSS CHEST: ${wonChestTier} JACKPOT!`;
-              dom.ovAmount.textContent = `+${fmtNum(finalLoot)} Sv`;
-              dom.ovSub.textContent = `The Red Dragon falls! ${dmgMult}× Boss Loot + ${wonChestTier} Jackpot Chest claimed!`;
-              dom.ovCustomArea.innerHTML = '';
-              await sleep(scaleBonusMs(1550, 420));
-              resolve(finalLoot);
-            } else {
-              renderStrike();
-            }
-          });
-        });
-      };
-      renderStrike();
-    });
+    let total = 0;
+    while (strikes < 3) {
+      const curLoot = dmgMult * h.bonusPayMult * ps * stake;
+      const hpPct = Math.max(0, Math.round(((3 - strikes) / 3) * 100));
+      dom.ovAmount.style.display = 'block';
+      dom.ovAmount.textContent = strikes === 0 ? 'TARGET DRAGON WEAK-SPOTS' : `HOARD LOOT: ${fmtNum(curLoot)} Sv`;
+      dom.ovSub.textContent = `Strike ${strikes + 1}/3 — Click a glowing target on the Red Dragon to shatter its scales for the 2× Boss Jackpot Chest!`;
+      dom.ovCustomArea.innerHTML = `
+        <div class="stage-svg-box stage-dragon-cave">
+          <svg viewBox="0 0 360 108" class="stage-scene-svg">
+            <rect x="0" y="0" width="360" height="108" fill="#180a0c"/>
+            <ellipse cx="180" cy="96" rx="140" ry="18" fill="#52360c"/>
+            <g id="bossDragonNode" transform="translate(180, 56)">
+              <path d="M-92,16 Q-55,-38 0,-20 Q58,-38 96,16 Q56,6 24,26 L-24,26 Q-56,6 -92,16 Z" fill="#8f1820" stroke="#ffd866" stroke-width="1.8"/>
+              <path d="M-16,-24 L0,-44 L16,-24 L8,18 L-8,18 Z" fill="#b91c1c" stroke="#ffe484" stroke-width="1.6"/>
+              <circle cx="-5" cy="-31" r="2.8" fill="#fff59d"/><circle cx="5" cy="-31" r="2.8" fill="#fff59d"/>
+            </g>
+            <g id="dragonHitFlash" opacity="0"><circle cx="180" cy="50" r="28" fill="rgba(255,216,102,0.55)"/></g>
+            <rect x="60" y="6" width="240" height="8" rx="4" fill="#2c1215" stroke="#fca5a5" stroke-width="1"/>
+            <rect x="60" y="6" width="${Math.round(2.4 * hpPct)}" height="8" rx="4" fill="#ef4444"/>
+          </svg>
+        </div>
+        <div class="pick-seal-grid">
+          <button class="seal-btn" data-atk="heart" type="button"><span class="seal-title">⚔ DRAGON HEART</span><span class="seal-desc">Crit Strike (1.45×)</span></button>
+          <button class="seal-btn" data-atk="wing" type="button"><span class="seal-title">✨ WING SCALES</span><span class="seal-desc">Arcane Bolt (1.2×)</span></button>
+          <button class="seal-btn" data-atk="hoard" type="button"><span class="seal-title">💰 HOARD CHEST</span><span class="seal-desc">Guaranteed Loot</span></button>
+        </div>
+        <div id="dragonAutoHint" class="auto-pick-hint"></div>`;
+
+      const btns = Array.from(dom.ovCustomArea.querySelectorAll('[data-atk]'));
+      const pick = await waitForInteractiveChoice(
+        btns.map((el) => ({ el, value: el.dataset.atk })),
+        { defaultIndex: 0, hintEl: $('dragonAutoHint'), countdownMs: 3500 }
+      );
+      btns.forEach((b) => { b.disabled = true; });
+      const chosenBtn = btns.find((b) => b.dataset.atk === pick) || btns[0];
+      const baseRoll = 26 + csprngInt(48);
+      const scale = pick === 'heart' ? (csprngInt(100) < 68 ? 1.45 : 0.85) : pick === 'wing' ? 1.18 : 1.05;
+      const hitM = Math.round(baseRoll * scale);
+      dmgMult += hitM;
+      strikes++;
+
+      sfx.joustClash(); sfx.dragonRoar(); triggerCabinetShake();
+      const dNode = $('bossDragonNode'), fNode = $('dragonHitFlash');
+      if (dNode) dNode.setAttribute('transform', 'translate(180, 50) scale(1.08)');
+      if (fNode) fNode.setAttribute('opacity', '1');
+      chosenBtn.classList.add('chosen');
+      chosenBtn.querySelector('.seal-title').textContent = `+${hitM}× HIT!`;
+      chosenBtn.querySelector('.seal-desc').textContent = 'SCALES SHATTERED!';
+      await sleep(scaleBonusMs(600, 200));
+    }
+
+    const rChest = csprngInt(100);
+    wonChestTier = rChest < 22 ? 'MINI' : rChest < 66 ? 'MINOR' : rChest < 92 ? 'MAJOR' : 'GRAND';
+    const chestWin = (jp[wonChestTier].seed + (state.progMults[wonChestTier] || 0)) * h.jackpotMult * 2.0 * stake;
+    state.progMults[wonChestTier] = 0;
+    total = dmgMult * h.bonusPayMult * ps * stake + chestWin;
 
     dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
     dom.ovCustomArea.innerHTML = '';
@@ -5809,7 +6204,14 @@
     awardCredits(total, { popup: true, popupText: `DRAGON ${wonChestTier} +${fmtNum(total)}!`, popupCls: 'big' });
     recordBigHit('bonus', `Dragon’s Lair + ${wonChestTier} Chest`, total);
     animateWinCountUp(total, 650);
-    await maybeCelebrateTieredWin(total);
+    sfx.win(2, 6);
+    await showBonusTallyCard({
+      kicker: `RED DRAGON SLAIN · ${dmgMult}× BOSS LOOT`,
+      title: `${wonChestTier} DRAGON HOARD CHEST!`,
+      amountVal: total, currency: 'Sv',
+      sub: `Boss Strikes + 2× ${wonChestTier} Jackpot Chest added to your Camelot treasury!`,
+      tierCls: wonChestTier === 'GRAND' || wonChestTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
+    });
     checkAutoSmartStop('onBonus', `Dragon’s Lair completed (+${fmtNum(total)} Sv)!`);
     updateHud();
     return total;
@@ -6034,6 +6436,7 @@
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
+      await animateHoldPostFx({ eraKey: 'industrial', locked, newlyLocked, boostedSet: foundryEvents.length ? new Set() : boostedSet, cols: 6, rows: 5, hitTiers });
       if (foundryEvents.length > 0 && !document.hidden) {
         const ovRect = dom.vaultOverlay.getBoundingClientRect();
         for (const fev of foundryEvents) {
@@ -6120,11 +6523,11 @@
     animateWinCountUp(total, 680);
     sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : 38);
 
-    await showCabinetOverlay({
+    await showBonusTallyCard({
       kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'IRON FOUNDRY COMPLETE',
       title: `${lockedCnt} GOLD BULLION FORGED`,
-      amount: `+${fmtNum(total)} Bn`, sub: 'Molten Gold Bullion added to your Grand Ironworks!',
-      btnText: 'COLLECT', autoMs: 2400, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+      amountVal: total, currency: 'Bn', sub: 'Molten Gold Bullion added to your Grand Ironworks!',
+      btnText: 'COLLECT', autoMs: 2500, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
     });
     dom.vaultOverlay.classList.remove('active');
     checkAutoSmartStop('onBonus', `Iron Foundry completed (+${fmtNum(total)} Bn)!`);
@@ -6267,56 +6670,83 @@
 
     const ringMult = E.rollBonusRingMult();
     const tiers = [
-      { key: 'MINI',  name: 'Copper Local (MINI)',          color: '#78e8ff' },
-      { key: 'MINOR', name: 'Ironhorse Express (MINOR)',    color: '#69f2b5' },
-      { key: 'MAJOR', name: 'Orient Brass Flyer (MAJOR)',   color: '#ff9666' },
-      { key: 'GRAND', name: 'Transcontinental (GRAND)',     color: '#ffe484' },
+      { key: 'MINI',  name: 'Copper Local',     color: '#78e8ff', y: 20 },
+      { key: 'MINOR', name: 'Ironhorse',        color: '#69f2b5', y: 46 },
+      { key: 'MAJOR', name: 'Orient Flyer',     color: '#ff9666', y: 72 },
+      { key: 'GRAND', name: 'Transcontinental', color: '#ffe484', y: 98 },
     ];
-    const weights = [28, 32, 28, 12];
     const pos = [0, 0, 0, 0];
-    let winner = 0, laps = 0;
+    let winner = 0, laps = 0, boilerBoostSum = 0;
 
+    await showBonusCurtain('TRANSCONTINENTAL EXPRESS · PRESTIGE III', 'STEAM LOCOMOTIVE RAIL RACE', 'industrial');
+    ensureMobilePlayForBonus('interactive', 'RAIL RACE READY');
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-mega';
     dom.ovKicker.textContent = 'TRANSCONTINENTAL EXPRESS!';
     dom.ovTitle.textContent = 'STEAM LOCOMOTIVE RAIL RACE';
-    dom.ovAmount.textContent = 'SPINNING PRESSURE RING...';
-    dom.ovSub.textContent = 'First Steam Locomotive to Station 6 wins its Progressive Jackpot (or Super Steamworks FS)!';
-    dom.ovCustomArea.innerHTML = `<div id="railRingPill" class="ring-mult-pill">BRASS PRESSURE RING: ROLLING...</div>
-      <div class="chariot-tracks">${tiers.map((t, idx) => `
-        <div class="chariot-lane">
-          <div class="chariot-lane-head"><span style="color:${t.color};font-weight:800;">🚂 ${t.name}</span><span id="railPos${idx}">STN 0 / 6</span></div>
-          <div class="chariot-bar"><div id="railFill${idx}" class="chariot-fill" style="background:${t.color};"></div></div>
-        </div>`).join('')}</div>`;
+    dom.ovAmount.style.display = 'none';
+    dom.ovSub.textContent = 'Command the Boiler across 3 Express Legs — first locomotive to Station 6 wins its Progressive Jackpot or Super Steamworks FS!';
     dom.ovBtn.style.display = 'none';
-    dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
-    ensureMobilePlayForBonus('interactive', 'RAIL RACE RUNNING');
-    const rPill = $('railRingPill');
-    for (let k = 0; k < 6; k++) {
-      const mShow = k === 5 ? ringMult : [2, 3, 4, 5][k % 4];
-      if (rPill) rPill.textContent = k === 5 ? `BRASS PRESSURE RING: ${ringMult}× LOCKED!` : `PRESSURE RING: ${mShow}×...`;
-      sfx.safeDialClick();
-      await sleep(scaleBonusMs(95, 55));
-    }
-    if (rPill) rPill.classList.add('locked');
-    dom.ovAmount.textContent = `PRESSURE RING: ${ringMult}×`;
-    await sleep(scaleBonusMs(220, 90));
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
 
-    while (laps < 42) {
-      laps++;
-      const roll = csprngInt(100);
-      let acc = 0, pick = 0;
-      for (let i = 0; i < 4; i++) { acc += weights[i]; if (roll < acc) { pick = i; break; } }
-      pos[pick]++;
-      const pEl = $(`railPos${pick}`), fEl = $(`railFill${pick}`);
-      if (pEl) pEl.textContent = `STN ${pos[pick]} / 6`;
-      if (fEl) fEl.style.width = `${Math.round((pos[pick] / 6) * 100)}%`;
-      sfx.reelStop(pick, pos[pick] >= 5);
-      await sleep(scaleBonusMs(210, 85));
-      if (pos[pick] >= 6) { winner = pick; break; }
+    const locoSvg = (color) => `<g><rect x="-14" y="-6" width="24" height="10" rx="2" fill="${color}" stroke="#2b1908" stroke-width="1.3"/><rect x="-14" y="-11" width="9" height="6" fill="#3a2310" stroke="${color}" stroke-width="1.1"/><rect x="4" y="-11" width="4" height="5" fill="#1e1510"/><circle cx="-8" cy="5" r="3.4" fill="#1e1510" stroke="#ffd866" stroke-width="1.2"/><circle cx="4" cy="5" r="3.4" fill="#1e1510" stroke="#ffd866" stroke-width="1.2"/></g>`;
+
+    dom.ovCustomArea.innerHTML = `
+      <div class="stage-svg-box stage-industrial">
+        <svg viewBox="0 0 360 118" class="stage-scene-svg">
+          <rect x="0" y="0" width="360" height="118" fill="#1b130c"/>
+          ${tiers.map((t, idx) => `
+            <line x1="48" y1="${t.y + 8}" x2="338" y2="${t.y + 8}" stroke="#8a6a44" stroke-width="2" stroke-dasharray="5 3"/>
+            <text x="6" y="${t.y + 4}" fill="${t.color}" font-size="8.5" font-weight="800" font-family="monospace">${t.key}</text>
+            <g id="railSteam${idx}" opacity="0"><circle cx="44" cy="${t.y - 10}" r="4.5" fill="#e5e7eb"/><circle cx="36" cy="${t.y - 14}" r="3.2" fill="#cbd5e1"/></g>
+            <g id="railLoco${idx}" class="svg-racer-node" transform="translate(56, ${t.y})">${locoSvg(t.color)}</g>`).join('')}
+          <rect x="330" y="6" width="10" height="106" fill="#f59e0b" opacity="0.82"/>
+          <text x="335" y="62" text-anchor="middle" fill="#1b120a" font-size="7.5" font-weight="900" transform="rotate(-90 335 62)">STATION 6</text>
+        </svg>
+      </div>
+      <div id="railRingPill" class="ring-mult-pill locked">BRASS PRESSURE RING: ${ringMult}× LOCKED!</div>
+      <div id="railTacticRow" class="tactic-choice-row">
+        <button class="tactic-btn" data-t="steady" type="button"><strong>STEADY STEAM</strong><span>+1.0× Leg · Safe</span></button>
+        <button class="tactic-btn" data-t="stoke" type="button"><strong>STOKE FURNACE</strong><span>+1.5× Leg · Flyer Push</span></button>
+        <button class="tactic-btn" data-t="over" type="button"><strong>OVERPRESSURE</strong><span>+1.9× Leg · Grand Burst</span></button>
+      </div>
+      <div id="railAutoHint" class="auto-pick-hint"></div>`;
+
+    const tacticBtns = Array.from(dom.ovCustomArea.querySelectorAll('.tactic-btn'));
+    const hintEl = $('railAutoHint');
+
+    for (let leg = 0; leg < 3; leg++) {
+      dom.ovSub.textContent = `EXPRESS LEG ${leg + 1} OF 3 — Issue your Steam Boiler Command!`;
+      tacticBtns.forEach((b) => { b.disabled = false; b.classList.remove('picked'); });
+      const choice = await waitForInteractiveChoice(
+        tacticBtns.map((el) => ({ el, value: el.dataset.t })),
+        { defaultIndex: 1, hintEl, countdownMs: 3500 }
+      );
+      tacticBtns.forEach((b) => { b.disabled = true; if (b.dataset.t === choice) b.classList.add('picked'); });
+      boilerBoostSum += choice === 'over' ? 1.9 : choice === 'stoke' ? 1.5 : 1.0;
+      const wMod = choice === 'over' ? [18, 26, 34, 22] : choice === 'stoke' ? [22, 28, 34, 16] : [28, 32, 28, 12];
+      const steps = leg === 2 ? 24 : 4;
+      for (let stp = 0; stp < steps; stp++) {
+        await sleep(scaleBonusMs(200, 75));
+        laps++;
+        const roll = csprngInt(100);
+        let acc = 0, pick = 0;
+        for (let i = 0; i < 4; i++) { acc += wMod[i]; if (roll < acc) { pick = i; break; } }
+        pos[pick]++;
+        const x = 56 + (Math.min(6, pos[pick]) / 6) * 262;
+        const lNode = $(`railLoco${pick}`), sNode = $(`railSteam${pick}`);
+        if (lNode) lNode.setAttribute('transform', `translate(${x.toFixed(1)}, ${tiers[pick].y})`);
+        if (sNode) { sNode.setAttribute('transform', `translate(${(x - 56).toFixed(1)}, 0)`); sNode.setAttribute('opacity', '0.85'); setTimeout(() => sNode.setAttribute('opacity', '0'), 280); }
+        sfx.safeDialClick();
+        if (pos[pick] >= 6) { winner = pick; break; }
+      }
+      if (pos[winner] >= 6) break;
     }
 
     const winTier = tiers[winner].key;
-    const ps = h.payShare || 1;
-    const lapBonus = laps * 4.5 * h.bonusPayMult * ps * ringMult * stake;
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
+    const avgBoiler = Math.max(1, boilerBoostSum / Math.max(1, Math.min(3, Math.ceil(laps / 4))));
+    const lapBonus = laps * 9.5 * avgBoiler * h.bonusPayMult * ps * ringMult * stake;
     const triggerSuper = (winTier === 'MAJOR' || winTier === 'GRAND') && csprngInt(100) < 25;
 
     dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
@@ -6335,17 +6765,19 @@
       return tot;
     }
 
-    const jpWin = (jp[winTier].seed + (state.progMults[winTier] || 0)) * h.jackpotMult * (winTier === 'GRAND' ? 1 : ringMult * 0.72) * stake;
+    const jpWin = (jp[winTier].seed + (state.progMults[winTier] || 0)) * h.jackpotMult * (winTier === 'GRAND' ? 1.45 : ringMult * 1.15) * stake;
     state.progMults[winTier] = 0;
     const total = lapBonus + jpWin;
     awardCredits(total, { popup: true, popupText: `RAIL ${winTier} +${fmtNum(total)}!`, popupCls: 'big' });
     recordBigHit('bonus', `Rail Race · ${winTier} (${ringMult}×)`, total);
     animateWinCountUp(total, 640);
-    sfx.win(2, 4); spawnCoinShower(42);
-    await showCabinetOverlay({
-      kicker: `STATION 6 WINNER · ${ringMult}× PRESSURE RING`, title: `${tiers[winner].name.toUpperCase()} WINS!`,
-      amount: `+${fmtNum(total)} Bn`, sub: `Jackpot + ${laps} Steam Station bonuses added to your treasury!`,
-      btnText: 'COLLECT', autoMs: 2200, tierCls: winTier === 'GRAND' ? 'tier-jackpot' : 'tier-mega',
+    sfx.win(2, 4);
+    await showBonusTallyCard({
+      kicker: `STATION 6 WINNER · ${ringMult}× PRESSURE RING`,
+      title: `${tiers[winner].name.toUpperCase()} (${winTier}) WINS!`,
+      amountVal: total, currency: 'Bn',
+      sub: `Progressive ${winTier} Jackpot + ${laps} Steam Station bonuses added to your Ironworks!`,
+      tierCls: winTier === 'GRAND' || winTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
     });
     checkAutoSmartStop('onBonus', `Rail Race completed (+${fmtNum(total)} Bn)!`);
     updateHud();
@@ -6370,61 +6802,71 @@
       return res.total;
     }
 
-    const ps = h.payShare || 1;
-    let total = 0;
+    const ps = (h.payShare || 1) * (h.p4Scale || 1);
+    let total = 0, dialMultSum = 0;
     let wonTier = 'MINOR';
+    let rotDeg = 0;
 
-    await abortablePromise((resolve) => {
-      let dial = 0;
-      let rotDeg = 0;
-      const renderDial = () => {
-        dom.ovKicker.textContent = `TYCOON VAULT HEIST · TUMBLER ${dial + 1} / 3`;
-        ensureMobilePlayForBonus('interactive', 'VAULT HEIST READY');
-        dom.ovTitle.textContent = 'CRACK THE BRASS VAULT!';
-        dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Bn` : 'TURN THE VAULT DIAL';
-        dom.ovSub.textContent = 'Crack 3 Brass Vault Tumblers for Gold Bullion + blast open the guaranteed Tycoon Jackpot Safe!';
-        dom.ovCustomArea.innerHTML = `
-          <div class="vault-safe-dial">
-            <div class="safe-dial-wheel" style="transform:rotate(${rotDeg}deg);">${dial * 33}%</div>
-            <div class="safe-lights-row">
-              <span class="safe-light${dial >= 1 ? ' cracked' : ''}">T1 ${dial >= 1 ? '✓' : '🔒'}</span>
-              <span class="safe-light${dial >= 2 ? ' cracked' : ''}">T2 ${dial >= 2 ? '✓' : '🔒'}</span>
-              <span class="safe-light${dial >= 3 ? ' cracked' : ''}">T3 ${dial >= 3 ? '✓' : '🔒'}</span>
-            </div>
-          </div>
-          <div class="pick-seal-grid">${['DIAL A · BRASS', 'DIAL B · COPPER', 'DIAL C · IRON'].map((lbl, i) =>
-          `<button class="seal-btn" data-vault-dial="${i}" type="button"><strong>${lbl}</strong><span>Crack Tumbler</span></button>`
-        ).join('')}</div>`;
-        dom.ovBtn.style.display = 'none';
-        dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
-        dom.ovCustomArea.querySelectorAll('[data-vault-dial]').forEach((btn) => {
-          btn.addEventListener('click', async () => {
-            sfx.safeDialClick(); triggerHaptic(16);
-            rotDeg += 135 + csprngInt(90);
-            const m = 22 + csprngInt(42);
-            total += m * h.bonusPayMult * ps * stake;
-            dial++;
-            if (dial < 3) {
-              renderDial();
-            } else {
-              const r = csprngInt(100);
-              wonTier = r < 28 ? 'MINI' : r < 72 ? 'MINOR' : r < 96 ? 'MAJOR' : 'GRAND';
-              const jpWin = (jp[wonTier].seed + (state.progMults[wonTier] || 0)) * h.jackpotMult * stake;
-              state.progMults[wonTier] = 0;
-              total += jpWin;
-              sfx.pistonSlam(); sfx.win(2, 4); spawnCoinShower(46); triggerCabinetShake();
-              dom.ovKicker.textContent = 'VAULT DOOR BLOWN OPEN!';
-              dom.ovTitle.textContent = `${wonTier} TYCOON JACKPOT SAFE!`;
-              dom.ovAmount.textContent = `+${fmtNum(total)} Bn`;
-              dom.ovCustomArea.innerHTML = `<div class="vault-safe-dial"><div class="safe-dial-wheel" style="transform:rotate(${rotDeg}deg);">OPEN</div><div class="safe-lights-row"><span class="safe-light cracked">T1 ✓</span><span class="safe-light cracked">T2 ✓</span><span class="safe-light cracked">T3 ✓</span></div></div>`;
-              await sleep(scaleBonusMs(1350, 550));
-              resolve();
-            }
-          });
-        });
-      };
-      renderDial();
-    });
+    await showBonusCurtain('TYCOON VAULT HEIST · PRESTIGE IV', 'CRACK THE BRASS VAULT', 'industrial');
+    ensureMobilePlayForBonus('interactive', 'VAULT HEIST READY');
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-mega';
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    for (let dial = 0; dial < 3; dial++) {
+      dom.ovKicker.textContent = `TYCOON VAULT HEIST · SAFE ${dial + 1} / 3`;
+      dom.ovTitle.textContent = 'CRACK THE BRASS VAULT!';
+      dom.ovAmount.style.display = 'block';
+      dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Bn` : 'PICK A VAULT SAFE TO CRACK';
+      dom.ovSub.textContent = 'Crack 3 Brass Vault Safes to spin the Master Tumbler & blast open the 2× Tycoon Jackpot Safe!';
+      dom.ovCustomArea.innerHTML = `
+        <div class="stage-svg-box stage-industrial">
+          <svg viewBox="0 0 360 104" class="stage-scene-svg">
+            <rect x="0" y="0" width="360" height="104" fill="#1b120a"/>
+            <rect x="70" y="8" width="220" height="88" rx="10" fill="#2c1d10" stroke="#f5b841" stroke-width="2.4"/>
+            <g id="vaultWheelG" class="svg-racer-node" transform="translate(180, 52) rotate(${rotDeg})">
+              <circle cx="0" cy="0" r="32" fill="#442b12" stroke="#ffd866" stroke-width="3"/>
+              <line x1="-28" y1="0" x2="28" y2="0" stroke="#ffd866" stroke-width="4"/>
+              <line x1="0" y1="-28" x2="0" y2="28" stroke="#ffd866" stroke-width="4"/>
+              <circle cx="0" cy="0" r="9" fill="#f59e0b" stroke="#fff3b0" stroke-width="1.6"/>
+            </g>
+            ${[0, 1, 2].map((i) => `<circle cx="${100 + i * 80}" cy="18" r="5" fill="${i < dial ? '#5cf5a4' : '#475569'}" stroke="#ffd866" stroke-width="1.2"/>`).join('')}
+          </svg>
+        </div>
+        <div class="pick-seal-grid">
+          <button class="seal-btn" data-vault-dial="0" type="button"><strong>🔐 BULLION SAFE</strong><span>Steady Loot</span></button>
+          <button class="seal-btn" data-vault-dial="1" type="button"><strong>⚙ MASTER TUMBLER</strong><span>+1.25× Vault</span></button>
+          <button class="seal-btn" data-vault-dial="2" type="button"><strong>💥 THERMITE CHARGE</strong><span>High Spike</span></button>
+        </div>
+        <div id="vaultAutoHint" class="auto-pick-hint"></div>`;
+
+      const btns = Array.from(dom.ovCustomArea.querySelectorAll('[data-vault-dial]'));
+      const pickIdx = await waitForInteractiveChoice(
+        btns.map((el, i) => ({ el, value: i })),
+        { defaultIndex: 1, hintEl: $('vaultAutoHint'), countdownMs: 3500 }
+      );
+      btns.forEach((b) => { b.disabled = true; });
+      sfx.safeDialClick(); triggerHaptic(16);
+      rotDeg += 135 + csprngInt(90);
+      const wg = $('vaultWheelG');
+      if (wg) wg.setAttribute('transform', `translate(180, 52) rotate(${rotDeg})`);
+      const baseM = 32 + csprngInt(52);
+      const multHit = Math.round(baseM * (pickIdx === 2 ? (csprngInt(100) < 66 ? 1.45 : 0.85) : pickIdx === 1 ? 1.2 : 1.05));
+      dialMultSum += multHit;
+      total += multHit * h.bonusPayMult * ps * stake;
+      btns[pickIdx].classList.add('chosen');
+      btns[pickIdx].innerHTML = `<strong>+${multHit}× CRACKED!</strong><span>TUMBLER OPEN ✓</span>`;
+      dom.ovAmount.textContent = `+${fmtNum(total)} Bn`;
+      await sleep(scaleBonusMs(540, 180));
+    }
+
+    const r = csprngInt(100);
+    wonTier = r < 22 ? 'MINI' : r < 64 ? 'MINOR' : r < 91 ? 'MAJOR' : 'GRAND';
+    const jpWin = (jp[wonTier].seed + (state.progMults[wonTier] || 0)) * h.jackpotMult * 2.0 * stake;
+    state.progMults[wonTier] = 0;
+    total += jpWin;
+    sfx.pistonSlam(); sfx.win(2, 4); triggerCabinetShake();
 
     dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
     dom.ovCustomArea.innerHTML = '';
@@ -6434,7 +6876,13 @@
     awardCredits(total, { popup: true, popupText: `VAULT ${wonTier} +${fmtNum(total)}!`, popupCls: 'big' });
     recordBigHit('bonus', `Tycoon Vault + ${wonTier}`, total);
     animateWinCountUp(total, 650);
-    await maybeCelebrateTieredWin(total);
+    await showBonusTallyCard({
+      kicker: `VAULT DOOR BLOWN OPEN · ${dialMultSum}× BULLION`,
+      title: `${wonTier} TYCOON JACKPOT SAFE!`,
+      amountVal: total, currency: 'Bn',
+      sub: `3 Vault Tumblers + 2× ${wonTier} Jackpot Safe added to your Ironworks!`,
+      tierCls: wonTier === 'GRAND' || wonTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
+    });
     checkAutoSmartStop('onBonus', `Tycoon Vault Heist completed (+${fmtNum(total)} Bn)!`);
     updateHud();
     return total;
@@ -6631,6 +7079,7 @@
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
+      await animateHoldPostFx({ eraKey: 'wwii', locked, newlyLocked, boostedSet: salvoEvents.length ? new Set() : boostedSet, cols: 5, rows: 4, hitTiers });
       if (salvoEvents.length > 0 && !document.hidden) {
         const ovRect = dom.vaultOverlay.getBoundingClientRect();
         for (const sev of salvoEvents) {
@@ -6690,11 +7139,11 @@
     animateWinCountUp(total, 680);
     sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : 38);
 
-    await showCabinetOverlay({
+    await showBonusTallyCard({
       kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'BATTLESHIP STRIKE COMPLETE',
       title: `${lockedCnt} GOLD WAR BONDS SECURED`,
-      amount: `+${fmtNum(total)} Wb`, sub: 'Allied War Bonds added to your Operation Victory treasury!',
-      btnText: 'COLLECT', autoMs: 2400, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+      amountVal: total, currency: 'Wb', sub: 'Allied War Bonds added to your Operation Victory treasury!',
+      btnText: 'COLLECT', autoMs: 2500, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
     });
     dom.vaultOverlay.classList.remove('active');
     checkAutoSmartStop('onBonus', `Battleship Strike completed (+${fmtNum(total)} Wb)!`);
@@ -6821,53 +7270,93 @@
     }
 
     const ringMult = E.rollBonusRingMult();
-    const ps = h.payShare || 1;
-    const baseWaves = [12, 26, 52];
-    const clearOdds = [72, 58, 42];
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
+    const baseWaves = [20, 42, 82];
+    const clearOdds = [74, 62, 46];
     let waveMult = 0, cleared = 0;
 
+    await showBonusCurtain('ATLANTIC FLEET ESCORT · PRESTIGE III', 'NAVAL CONVOY SONAR WAVES', 'wwii');
+    ensureMobilePlayForBonus('interactive', 'CONVOY ESCORT READY');
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-mega';
     dom.ovKicker.textContent = 'ATLANTIC FLEET ESCORT!';
     dom.ovTitle.textContent = 'NAVAL CONVOY SONAR WAVES';
-    dom.ovAmount.textContent = 'LOCKING COMMAND RING...';
-    dom.ovSub.textContent = 'Escort Allied ships across 3 sonar sectors for Fleet Jackpots or Super Airborne FS!';
-    dom.ovCustomArea.innerHTML = `<div class="convoy-sonar-box" aria-hidden="true"></div>
-      <div id="convoyRingPill" class="ring-mult-pill">COMMAND RING: SCANNING...</div>
-      <div class="joust-arena-card">
-        <div class="joust-versus-row"><span style="color:#9cf5a4;">🚢 ALLIED CONVOY</span><span id="convoyMid">SECTOR 1</span><span style="color:#82d8ff;">⚓ PORT</span></div>
-        <div class="joust-track"><div id="convoyBar" class="joust-bar-l" style="background:linear-gradient(90deg,#1a6b42,#7cf5a8);"></div></div>
-        <div class="joust-rounds-strip">
-          <div id="convoyW0" class="joust-rd-pill">WAVE 1</div>
-          <div id="convoyW1" class="joust-rd-pill">WAVE 2</div>
-          <div id="convoyW2" class="joust-rd-pill">WAVE 3</div>
-        </div>
-      </div>`;
+    dom.ovAmount.style.display = 'none';
+    dom.ovSub.textContent = 'Issue Fleet Orders across 3 Sonar Sectors for Massive War Bond Cargo & Fleet Jackpots (or Super Airborne FS)!';
     dom.ovBtn.style.display = 'none';
-    dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
-    ensureMobilePlayForBonus('interactive', 'CONVOY ESCORT RUNNING');
-    const cPill = $('convoyRingPill');
-    for (let k = 0; k < 5; k++) {
-      const mShow = k === 4 ? ringMult : [2, 3, 4, 5][k % 4];
-      if (cPill) cPill.textContent = k === 4 ? `COMMAND RING: ${ringMult}× LOCKED!` : `COMMAND RING: ${mShow}×...`;
-      sfx.radarPing();
-      await sleep(scaleBonusMs(105, 55));
-    }
-    if (cPill) cPill.classList.add('locked');
-    dom.ovAmount.textContent = `COMMAND RING: ${ringMult}×`;
-    await sleep(scaleBonusMs(200, 80));
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    dom.ovCustomArea.innerHTML = `
+      <div class="stage-svg-box stage-wwii">
+        <svg viewBox="0 0 360 112" class="stage-scene-svg">
+          <rect x="0" y="0" width="360" height="112" fill="#071a18"/>
+          <circle cx="180" cy="56" r="48" fill="none" stroke="rgba(120,245,168,0.22)" stroke-width="1.2"/>
+          <circle cx="180" cy="56" r="28" fill="none" stroke="rgba(120,245,168,0.18)" stroke-width="1"/>
+          <line x1="0" y1="56" x2="360" y2="56" stroke="rgba(120,245,168,0.14)"/>
+          <line x1="120" y1="0" x2="120" y2="112" stroke="rgba(120,245,168,0.14)" stroke-dasharray="4 4"/>
+          <line x1="240" y1="0" x2="240" y2="112" stroke="rgba(120,245,168,0.14)" stroke-dasharray="4 4"/>
+          <g id="convoyShips" class="svg-racer-node" transform="translate(46, 56)">
+            <polygon points="-22,6 18,6 26,-2 -18,-2" fill="#94a3b8" stroke="#8cf5a2" stroke-width="1.4"/>
+            <rect x="-8" y="-10" width="12" height="8" fill="#cbd5e1"/>
+            <line x1="-2" y1="-10" x2="-2" y2="-17" stroke="#8cf5a2" stroke-width="1.5"/>
+          </g>
+          <g id="convoySplash" opacity="0" transform="translate(180, 56)">
+            <circle cx="0" cy="0" r="18" fill="none" stroke="#8cf5a2" stroke-width="2.5"/>
+            <circle cx="0" cy="0" r="9" fill="rgba(140,245,162,0.35)"/>
+          </g>
+          <text x="328" y="22" text-anchor="middle" fill="#82d8ff" font-size="9" font-weight="800" font-family="monospace">PORT</text>
+        </svg>
+        <div class="joust-rounds-strip" style="margin-top:4px;">
+          <div id="convoyW0" class="joust-rd-pill">SECTOR 1</div>
+          <div id="convoyW1" class="joust-rd-pill">SECTOR 2</div>
+          <div id="convoyW2" class="joust-rd-pill">SECTOR 3</div>
+        </div>
+      </div>
+      <div id="convoyRingPill" class="ring-mult-pill locked">COMMAND RING: ${ringMult}× LOCKED!</div>
+      <div id="convoyTacticRow" class="tactic-choice-row">
+        <button class="tactic-btn" data-t="evade" type="button"><strong>ZIG-ZAG EVADE</strong><span>+14% Clear · 1.0×</span></button>
+        <button class="tactic-btn" data-t="depth" type="button"><strong>DEPTH CHARGE</strong><span>Balanced · 1.4× Cargo</span></button>
+        <button class="tactic-btn" data-t="flank" type="button"><strong>FLANK SPEED</strong><span>Risky · 1.85× Cargo</span></button>
+      </div>
+      <div id="convoyAutoHint" class="auto-pick-hint"></div>`;
+
+    const tacticBtns = Array.from(dom.ovCustomArea.querySelectorAll('.tactic-btn'));
+    const hintEl = $('convoyAutoHint');
+    const shipNode = $('convoyShips'), splashNode = $('convoySplash');
 
     for (let w = 0; w < 3; w++) {
-      waveMult += baseWaves[w];
-      const ok = csprngInt(100) < clearOdds[w];
+      dom.ovSub.textContent = `SONAR SECTOR ${w + 1} OF 3 — Issue your Escort Fleet Order!`;
+      tacticBtns.forEach((b) => { b.disabled = false; b.classList.remove('picked'); });
+      const choice = await waitForInteractiveChoice(
+        tacticBtns.map((el) => ({ el, value: el.dataset.t })),
+        { defaultIndex: 1, hintEl, countdownMs: 3500 }
+      );
+      tacticBtns.forEach((b) => { b.disabled = true; if (b.dataset.t === choice) b.classList.add('picked'); });
+
+      const oddsDelta = choice === 'evade' ? 14 : choice === 'flank' ? -6 : 4;
+      const cargoScale = choice === 'flank' ? 1.85 : choice === 'depth' ? 1.40 : 1.0;
+      const gain = Math.round(baseWaves[w] * cargoScale);
+      waveMult += gain;
+      const ok = csprngInt(100) < Math.min(94, Math.max(28, clearOdds[w] + oddsDelta));
       if (ok) cleared++;
-      const bar = $('convoyBar'), mid = $('convoyMid'), pill = $(`convoyW${w}`);
-      if (mid) mid.textContent = `SECTOR ${w + 1} · ${ok ? 'CLEARED!' : 'CONTESTED'}`;
-      if (bar) bar.style.width = `${Math.round(((w + 1) / 3) * 100)}%`;
+
+      const sx = 110 + w * 98;
+      if (shipNode) shipNode.setAttribute('transform', `translate(${sx}, 56)`);
+      sfx.radarPing();
+      await sleep(scaleBonusMs(260, 100));
+      if (splashNode) {
+        splashNode.setAttribute('transform', `translate(${sx + 16}, 56)`);
+        splashNode.setAttribute('opacity', '1');
+      }
+      if (choice === 'depth') sfx.artillerySalvo();
+      const pill = $(`convoyW${w}`);
       if (pill) {
         pill.className = `joust-rd-pill ${ok ? 'won' : 'lost'}`;
-        pill.textContent = ok ? `W${w + 1} CLEAR ✓` : `W${w + 1} +${baseWaves[w]}×`;
+        pill.textContent = ok ? `S${w + 1} CLEAR +${gain}×` : `S${w + 1} +${gain}×`;
       }
       sfx.win(ok ? 1 : 0, w + 2);
-      await sleep(scaleBonusMs(620, 260));
+      await sleep(scaleBonusMs(480, 180));
+      if (splashNode) splashNode.setAttribute('opacity', '0');
     }
 
     const convoyCash = waveMult * h.bonusPayMult * ps * ringMult * stake;
@@ -6888,18 +7377,20 @@
       return tot;
     }
 
-    const tier = cleared === 3 ? (csprngInt(100) < 8 ? 'GRAND' : 'MAJOR') : cleared === 2 ? (csprngInt(100) < 38 ? 'MAJOR' : 'MINOR') : cleared === 1 ? 'MINOR' : 'MINI';
-    const jpWin = (jp[tier].seed + (state.progMults[tier] || 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.72) * stake;
+    const tier = cleared === 3 ? (csprngInt(100) < 12 ? 'GRAND' : 'MAJOR') : cleared === 2 ? (csprngInt(100) < 44 ? 'MAJOR' : 'MINOR') : cleared === 1 ? 'MINOR' : 'MINI';
+    const jpWin = (jp[tier].seed + (state.progMults[tier] || 0)) * h.jackpotMult * (tier === 'GRAND' ? 1.45 : ringMult * 1.15) * stake;
     state.progMults[tier] = 0;
     const total = convoyCash + jpWin;
     awardCredits(total, { popup: true, popupText: `CONVOY ${tier} +${fmtNum(total)}!`, popupCls: 'big' });
     recordBigHit('bonus', `Convoy Escort · ${tier} (${ringMult}×)`, total);
     animateWinCountUp(total, 640);
-    sfx.win(2, 4); spawnCoinShower(42);
-    await showCabinetOverlay({
-      kicker: `${cleared}/3 SECTORS CLEARED · ${ringMult}× RING`, title: `${tier} FLEET JACKPOT!`,
-      amount: `+${fmtNum(total)} Wb`, sub: 'Convoy cargo & Fleet Jackpot secured!',
-      btnText: 'COLLECT', autoMs: 2200, tierCls: tier === 'GRAND' ? 'tier-jackpot' : 'tier-mega',
+    sfx.win(2, 4);
+    await showBonusTallyCard({
+      kicker: `${cleared}/3 SECTORS CLEARED · ${ringMult}× COMMAND RING`,
+      title: `${tier} FLEET JACKPOT!`,
+      amountVal: total, currency: 'Wb',
+      sub: `Convoy Cargo (+${waveMult}×) & ${tier} Fleet Jackpot secured!`,
+      tierCls: tier === 'GRAND' || tier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
     });
     checkAutoSmartStop('onBonus', `Atlantic Convoy completed (+${fmtNum(total)} Wb)!`);
     updateHud();
@@ -6924,54 +7415,71 @@
       return res.total;
     }
 
-    const ps = h.payShare || 1;
-    let total = 0;
+    const ps = (h.payShare || 1) * (h.p4Scale || 1);
+    let total = 0, intelSum = 0;
     let wonTier = 'MINOR';
+    const word = ['V', 'I', 'C', 'T', 'O', 'R', 'Y'];
+    const rotorLetters = ['A', 'M', 'Z'];
+    const rotorLocked = [false, false, false];
 
-    await abortablePromise((resolve) => {
-      let rotor = 0;
-      const letters = ['U', 'L', 'T', 'R', 'A'];
-      const renderRotor = () => {
-        const litCount = rotor === 0 ? 0 : rotor === 1 ? 2 : rotor === 2 ? 4 : 5;
-        dom.ovKicker.textContent = `BLETCHLEY PARK · ROTOR ${rotor + 1} / 3`;
-        ensureMobilePlayForBonus('interactive', 'ENIGMA CIPHER READY');
-        dom.ovTitle.textContent = 'DECRYPT THE ENIGMA CIPHER!';
-        dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Wb` : 'SELECT A CIPHER SETTING';
-        dom.ovSub.textContent = 'Decrypt 3 Enigma Rotors to illuminate ULTRA & unlock the Supreme Command Jackpot Vault!';
-        dom.ovCustomArea.innerHTML = `
-          <div class="enigma-lampboard">${letters.map((ch, idx) => `<span class="enigma-lamp${idx < litCount ? ' lit' : ''}">${ch}</span>`).join('')}</div>
-          <div class="pick-seal-grid">${['ROTOR I · ALPHA', 'ROTOR II · ULTRA', 'ROTOR III · OMEGA'].map((lbl, i) =>
-          `<button class="seal-btn" data-enigma-rotor="${i}" type="button"><strong>${lbl}</strong><span>Decrypt Signal</span></button>`
-        ).join('')}</div>`;
-        dom.ovBtn.style.display = 'none';
-        dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
-        dom.ovCustomArea.querySelectorAll('[data-enigma-rotor]').forEach((btn) => {
-          btn.addEventListener('click', async () => {
-            sfx.enigmaKey(); triggerHaptic(16);
-            const m = 24 + csprngInt(46);
-            total += m * h.bonusPayMult * ps * stake;
-            rotor++;
-            if (rotor < 3) {
-              renderRotor();
-            } else {
-              const r = csprngInt(100);
-              wonTier = r < 26 ? 'MINI' : r < 70 ? 'MINOR' : r < 95 ? 'MAJOR' : 'GRAND';
-              const jpWin = (jp[wonTier].seed + (state.progMults[wonTier] || 0)) * h.jackpotMult * stake;
-              state.progMults[wonTier] = 0;
-              total += jpWin;
-              sfx.radarPing(); sfx.win(2, 4); spawnCoinShower(48); triggerCabinetShake();
-              dom.ovKicker.textContent = 'ULTRA CIPHER CRACKED!';
-              dom.ovTitle.textContent = `${wonTier} SUPREME COMMAND JACKPOT!`;
-              dom.ovAmount.textContent = `+${fmtNum(total)} Wb`;
-              dom.ovCustomArea.innerHTML = `<div class="enigma-lampboard">${letters.map((ch) => `<span class="enigma-lamp lit">${ch}</span>`).join('')}</div>`;
-              await sleep(scaleBonusMs(1350, 550));
-              resolve();
-            }
-          });
-        });
-      };
-      renderRotor();
-    });
+    await showBonusCurtain('BLETCHLEY PARK · PRESTIGE IV', 'ENIGMA 3-ROTOR MACHINE', 'wwii');
+    ensureMobilePlayForBonus('interactive', 'ENIGMA MACHINE READY');
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-mega';
+    dom.ovKicker.textContent = 'BLETCHLEY PARK · INTERACTIVE ENIGMA';
+    dom.ovTitle.textContent = 'SPIN ALL 3 BRASS ROTORS!';
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    for (let step = 0; step < 3; step++) {
+      const litCount = step === 0 ? 0 : step === 1 ? 2 : 5;
+      dom.ovAmount.style.display = 'block';
+      dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Wb` : `ROTOR ${step + 1} OF 3 READY`;
+      dom.ovSub.textContent = 'Click any unlocked Brass Rotor drum to spin its cipher teeth & illuminate the ULTRA Victory Lampboard!';
+      dom.ovCustomArea.innerHTML = `
+        <div class="enigma-machine-chassis">
+          <div class="enigma-lampboard">${word.map((ch, idx) => `<span class="enigma-lamp${idx < litCount ? ' lit' : ''}">${ch}</span>`).join('')}</div>
+          <div class="enigma-rotors-row">
+            ${[0, 1, 2].map((rIdx) => `
+              <button class="enigma-rotor-btn${rotorLocked[rIdx] ? ' locked' : ''}" data-enigma-rotor="${rIdx}" type="button" ${rotorLocked[rIdx] ? 'disabled' : ''}>
+                <span class="rotor-lbl">ROTOR ${['I', 'II', 'III'][rIdx]}</span>
+                <span id="enigmaDrum${rIdx}" class="rotor-window">${rotorLetters[rIdx]}</span>
+                <span class="rotor-sub">${rotorLocked[rIdx] ? 'DECODED ✓' : 'SPIN DRUM'}</span>
+              </button>`).join('')}
+          </div>
+        </div>
+        <div id="enigmaAutoHint" class="auto-pick-hint"></div>`;
+
+      const openBtns = Array.from(dom.ovCustomArea.querySelectorAll('[data-enigma-rotor]:not([disabled])'));
+      const pickRotor = await waitForInteractiveChoice(
+        openBtns.map((el) => ({ el, value: Number(el.dataset.enigmaRotor) })),
+        { defaultIndex: 0, hintEl: $('enigmaAutoHint'), countdownMs: 3500 }
+      );
+      openBtns.forEach((b) => { b.disabled = true; });
+      const drumEl = $(`enigmaDrum${pickRotor}`);
+      const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      for (let t = 0; t < 5; t++) {
+        sfx.enigmaClack();
+        if (drumEl) drumEl.textContent = alpha[csprngInt(26)];
+        await sleep(scaleBonusMs(70, 35));
+      }
+      rotorLetters[pickRotor] = ['V', 'U', 'W'][pickRotor];
+      if (drumEl) drumEl.textContent = rotorLetters[pickRotor];
+      rotorLocked[pickRotor] = true;
+      const m = 36 + csprngInt(56);
+      intelSum += m;
+      total += m * h.bonusPayMult * ps * stake;
+      sfx.enigmaKey(); triggerHaptic(16);
+      dom.ovAmount.textContent = `+${fmtNum(total)} Wb (+${m}×)`;
+      await sleep(scaleBonusMs(420, 150));
+    }
+
+    const r = csprngInt(100);
+    wonTier = r < 20 ? 'MINI' : r < 62 ? 'MINOR' : r < 90 ? 'MAJOR' : 'GRAND';
+    const jpWin = (jp[wonTier].seed + (state.progMults[wonTier] || 0)) * h.jackpotMult * 2.1 * stake;
+    state.progMults[wonTier] = 0;
+    total += jpWin;
+    sfx.radarPing(); sfx.win(2, 4); triggerCabinetShake();
 
     dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
     dom.ovCustomArea.innerHTML = '';
@@ -6981,7 +7489,13 @@
     awardCredits(total, { popup: true, popupText: `ENIGMA ${wonTier} +${fmtNum(total)}!`, popupCls: 'big' });
     recordBigHit('bonus', `Enigma Cipher + ${wonTier}`, total);
     animateWinCountUp(total, 650);
-    await maybeCelebrateTieredWin(total);
+    await showBonusTallyCard({
+      kicker: `VICTORY CIPHER DECODED · ${intelSum}× ULTRA INTEL`,
+      title: `${wonTier} SUPREME COMMAND JACKPOT!`,
+      amountVal: total, currency: 'Wb',
+      sub: `3 Enigma Rotors + 2.1× ${wonTier} Allied Jackpot added to your treasury!`,
+      tierCls: wonTier === 'GRAND' || wonTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
+    });
     checkAutoSmartStop('onBonus', `Enigma Codebreaker completed (+${fmtNum(total)} Wb)!`);
     updateHud();
     return total;
@@ -7177,6 +7691,7 @@
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
+      await animateHoldPostFx({ eraKey: 'apollo', locked, newlyLocked, boostedSet, cols: 5, rows: 4, hitTiers });
       if (thrusterCols.size > 0 && !document.hidden) {
         sfx.rocketRumble(); triggerHaptic([18, 30]);
         for (const colIdx of thrusterCols) {
@@ -7214,12 +7729,12 @@
     recordBigHit(isGrand ? 'jackpot' : 'bonus', isGrand ? 'Lunar Landing GRAND!' : `Lunar Landing (${Object.keys(locked).length}/20)`, total);
     animateWinCountUp(total, 720);
     sfx.win(2, 4); spawnCoinShower(isGrand ? 58 : 34); triggerCabinetShake();
-    await showCabinetOverlay({
+    await showBonusTallyCard({
       kicker: isGrand ? '20 / 20 TRANQUILITY GRAND!' : 'LUNAR LANDING COMPLETE',
       title: isGrand ? 'APOLLO GRAND JACKPOT!' : `${Object.keys(locked).length} LUNAR PODS SECURED!`,
-      amount: `+${fmtNum(total)} Lc`,
+      amountVal: total, currency: 'Lc',
       sub: 'All Lunar Pods, Thruster boosts & Docking collections credited!',
-      btnText: 'COLLECT', autoMs: 2200, tierCls: isGrand ? 'tier-jackpot' : 'tier-mega',
+      btnText: 'COLLECT', autoMs: 2500, tierCls: isGrand ? 'tier-jackpot' : 'tier-mega',
     });
     dom.vaultOverlay.classList.remove('active');
     checkAutoSmartStop('onBonus', `Lunar Landing completed (+${fmtNum(total)} Lc)!`);
@@ -7353,56 +7868,84 @@
     }
 
     const ringMult = E.rollBonusRingMult();
-    const ps = h.payShare || 1;
-    const baseStages = [14, 30, 58];
-    const clearOdds = [74, 60, 44];
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
+    const baseStages = [24, 50, 96];
+    const clearOdds = [76, 64, 48];
     const stageNames = ['STAGE I · LIFTOFF', 'STAGE II · STRATOSPHERE', 'STAGE III · LUNAR ORBIT'];
+    const alts = ['68 KM', '185 KM', '384,400 KM'];
     let stageMult = 0, cleared = 0;
 
+    await showBonusCurtain('SATURN V COUNTDOWN · PRESTIGE III', '3-STAGE ROCKET ASCENT', 'apollo');
+    ensureMobilePlayForBonus('interactive', 'ROCKET ASCENT READY');
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-mega';
     dom.ovKicker.textContent = 'SATURN V COUNTDOWN: T-MINUS ZERO!';
     dom.ovTitle.textContent = '3-STAGE ROCKET ASCENT';
-    dom.ovAmount.textContent = 'IGNITING THRUST RING...';
-    dom.ovSub.textContent = 'Ride Saturn V through Liftoff → Stratosphere → Lunar Orbit for Cosmic Jackpots or Super Orbital FS!';
-    dom.ovCustomArea.innerHTML = `<div class="apollo-telemetry-crt"><div class="apollo-crt-row"><span>CAPE KENNEDY PAD 39A</span><span id="ascentAlt">ALT: 0 KM</span></div></div>
-      <div id="ascentRingPill" class="ring-mult-pill">THRUST RING: CALIBRATING...</div>
-      <div class="joust-arena-card">
-        <div class="joust-versus-row"><span style="color:#78e8ff;">🚀 SATURN V</span><span id="ascentMid">IGNITION</span><span style="color:#ffe484;">🌙 ORBIT</span></div>
-        <div class="joust-track"><div id="ascentBar" class="joust-bar-l" style="background:linear-gradient(90deg,#1864a8,#78e8ff,#ffe484);"></div></div>
-        <div class="joust-rounds-strip">
+    dom.ovAmount.style.display = 'none';
+    dom.ovSub.textContent = 'Command Saturn V thrust vectors across Liftoff → Stratosphere → Lunar Orbit for Cosmic Jackpots or Super Orbital FS!';
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    dom.ovCustomArea.innerHTML = `
+      <div class="stage-svg-box stage-apollo">
+        <svg viewBox="0 0 360 120" class="stage-scene-svg">
+          <rect x="0" y="0" width="360" height="120" fill="#060d1c"/>
+          <circle cx="310" cy="30" r="18" fill="#cbd5e1" stroke="#ffe484" stroke-width="1.5"/>
+          <circle cx="304" cy="26" r="4" fill="#94a3b8"/><circle cx="316" cy="34" r="3" fill="#94a3b8"/>
+          <circle cx="48" cy="22" r="1.4" fill="#fff"/><circle cx="135" cy="18" r="1.5" fill="#9ef0ff"/><circle cx="218" cy="28" r="1.2" fill="#fff"/>
+          <path d="M 38 96 Q 175 80 302 36" fill="none" stroke="rgba(120,232,255,0.28)" stroke-width="1.6" stroke-dasharray="5 5"/>
+          <g id="ascentRocket" class="svg-racer-node" transform="translate(46, 94) rotate(56)">
+            <polygon points="0,-16 6,-4 6,12 -6,12 -6,-4" fill="#f1f5f9" stroke="#38bdf8" stroke-width="1.2"/>
+            <polygon points="-6,6 -11,14 -6,12" fill="#ef4444"/><polygon points="6,6 11,14 6,12" fill="#ef4444"/>
+            <polygon id="ascentFlame" points="-4,12 4,12 0,28" fill="#ffb703" opacity="0.9"/>
+          </g>
+          <text id="ascentAlt" x="14" y="18" fill="#82ffbe" font-size="9.5" font-weight="800" font-family="monospace">ALT: 0 KM</text>
+        </svg>
+        <div class="joust-rounds-strip" style="margin-top:4px;">
           <div id="ascentS0" class="joust-rd-pill">STAGE I</div>
           <div id="ascentS1" class="joust-rd-pill">STAGE II</div>
           <div id="ascentS2" class="joust-rd-pill">STAGE III</div>
         </div>
-      </div>`;
-    dom.ovBtn.style.display = 'none';
-    dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
-    ensureMobilePlayForBonus('interactive', 'ROCKET ASCENT RUNNING');
-    const aPill = $('ascentRingPill');
-    for (let k = 0; k < 5; k++) {
-      const mShow = k === 4 ? ringMult : [2, 3, 4, 5][k % 4];
-      if (aPill) aPill.textContent = k === 4 ? `THRUST RING: ${ringMult}× LOCKED!` : `THRUST RING: ${mShow}×...`;
-      sfx.telemetryBeep();
-      await sleep(scaleBonusMs(105, 55));
-    }
-    if (aPill) aPill.classList.add('locked');
-    dom.ovAmount.textContent = `THRUST RING: ${ringMult}×`;
-    await sleep(scaleBonusMs(200, 80));
+      </div>
+      <div id="ascentRingPill" class="ring-mult-pill locked">THRUST RING: ${ringMult}× LOCKED!</div>
+      <div id="ascentTacticRow" class="tactic-choice-row">
+        <button class="tactic-btn" data-t="nom" type="button"><strong>NOMINAL BURN</strong><span>+14% Clear · 1.0×</span></button>
+        <button class="tactic-btn" data-t="over" type="button"><strong>OVERTHRUST</strong><span>Balanced · 1.45× Boost</span></button>
+        <button class="tactic-btn" data-t="maxq" type="button"><strong>MAX-Q SLINGSHOT</strong><span>Risky · 1.9× Telemetry</span></button>
+      </div>
+      <div id="ascentAutoHint" class="auto-pick-hint"></div>`;
 
-    const alts = ['68 KM', '185 KM', '384,400 KM'];
+    const tacticBtns = Array.from(dom.ovCustomArea.querySelectorAll('.tactic-btn'));
+    const hintEl = $('ascentAutoHint');
+    const rocketNode = $('ascentRocket'), altEl = $('ascentAlt');
+    const coords = [[124, 78, 62], [212, 58, 68], [286, 38, 72]];
+
     for (let s = 0; s < 3; s++) {
-      stageMult += baseStages[s];
-      const ok = csprngInt(100) < clearOdds[s];
+      dom.ovSub.textContent = `${stageNames[s]} — Issue Houston Flight Vector!`;
+      tacticBtns.forEach((b) => { b.disabled = false; b.classList.remove('picked'); });
+      const choice = await waitForInteractiveChoice(
+        tacticBtns.map((el) => ({ el, value: el.dataset.t })),
+        { defaultIndex: 1, hintEl, countdownMs: 3500 }
+      );
+      tacticBtns.forEach((b) => { b.disabled = true; if (b.dataset.t === choice) b.classList.add('picked'); });
+
+      const oddsDelta = choice === 'nom' ? 14 : choice === 'maxq' ? -6 : 4;
+      const multScale = choice === 'maxq' ? 1.90 : choice === 'over' ? 1.45 : 1.0;
+      const gain = Math.round(baseStages[s] * multScale);
+      stageMult += gain;
+      const ok = csprngInt(100) < Math.min(94, Math.max(28, clearOdds[s] + oddsDelta));
       if (ok) cleared++;
-      const bar = $('ascentBar'), mid = $('ascentMid'), alt = $('ascentAlt'), pill = $(`ascentS${s}`);
-      if (mid) mid.textContent = `${stageNames[s]} · ${ok ? 'NOMINAL ✓' : 'BURN OK'}`;
-      if (alt) alt.textContent = `ALT: ${alts[s]}`;
-      if (bar) bar.style.width = `${Math.round(((s + 1) / 3) * 100)}%`;
+
+      const [rx, ry, rot] = coords[s];
+      if (rocketNode) rocketNode.setAttribute('transform', `translate(${rx}, ${ry}) rotate(${rot})`);
+      if (altEl) altEl.textContent = `ALT: ${alts[s]}`;
+      const pill = $(`ascentS${s}`);
       if (pill) {
         pill.className = `joust-rd-pill ${ok ? 'won' : 'lost'}`;
-        pill.textContent = ok ? `STG ${s + 1} GO ✓` : `STG ${s + 1} +${baseStages[s]}×`;
+        pill.textContent = ok ? `STG ${s + 1} GO +${gain}×` : `STG ${s + 1} +${gain}×`;
       }
       sfx.rocketRumble();
-      await sleep(scaleBonusMs(620, 260));
+      await sleep(scaleBonusMs(560, 200));
     }
 
     const ascentCash = stageMult * h.bonusPayMult * ps * ringMult * stake;
@@ -7423,18 +7966,20 @@
       return tot;
     }
 
-    const tier = cleared === 3 ? (csprngInt(100) < 9 ? 'GRAND' : 'MAJOR') : cleared === 2 ? (csprngInt(100) < 40 ? 'MAJOR' : 'MINOR') : cleared === 1 ? 'MINOR' : 'MINI';
-    const jpWin = (jp[tier].seed + (state.progMults[tier] || 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.72) * stake;
+    const tier = cleared === 3 ? (csprngInt(100) < 12 ? 'GRAND' : 'MAJOR') : cleared === 2 ? (csprngInt(100) < 46 ? 'MAJOR' : 'MINOR') : cleared === 1 ? 'MINOR' : 'MINI';
+    const jpWin = (jp[tier].seed + (state.progMults[tier] || 0)) * h.jackpotMult * (tier === 'GRAND' ? 1.45 : ringMult * 1.15) * stake;
     state.progMults[tier] = 0;
     const total = ascentCash + jpWin;
     awardCredits(total, { popup: true, popupText: `ASCENT ${tier} +${fmtNum(total)}!`, popupCls: 'big' });
     recordBigHit('bonus', `Rocket Ascent · ${tier} (${ringMult}×)`, total);
     animateWinCountUp(total, 640);
-    sfx.win(2, 4); spawnCoinShower(42);
-    await showCabinetOverlay({
-      kicker: `${cleared}/3 STAGES NOMINAL · ${ringMult}× RING`, title: `${tier} MISSION JACKPOT!`,
-      amount: `+${fmtNum(total)} Lc`, sub: 'Saturn V telemetry bonus & Cosmic Jackpot secured!',
-      btnText: 'COLLECT', autoMs: 2200, tierCls: tier === 'GRAND' ? 'tier-jackpot' : 'tier-mega',
+    sfx.win(2, 4);
+    await showBonusTallyCard({
+      kicker: `${cleared}/3 STAGES NOMINAL · ${ringMult}× THRUST RING`,
+      title: `${tier} MISSION JACKPOT!`,
+      amountVal: total, currency: 'Lc',
+      sub: `Saturn V Telemetry (+${stageMult}×) & ${tier} Cosmic Jackpot secured!`,
+      tierCls: tier === 'GRAND' || tier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
     });
     checkAutoSmartStop('onBonus', `3-Stage Rocket Ascent completed (+${fmtNum(total)} Lc)!`);
     updateHud();
@@ -7459,62 +8004,114 @@
       return res.total;
     }
 
-    const ps = h.payShare || 1;
-    let total = 0;
+    const ps = (h.payShare || 1) * (h.p4Scale || 1);
+    let total = 0, burnMultSum = 0, perfectBurns = 0;
     let wonTier = 'MINOR';
     const alts = ['50,000 FT', '12,000 FT', '400 FT', '0 FT · CONTACT LIGHT'];
-    const phaseNames = ['RETRO-BURN', 'HOVER ALIGN', 'TOUCHDOWN'];
+    const phaseNames = ['RETRO-BURN', 'HOVER ALIGN', 'FINAL TOUCHDOWN'];
+    const landerYs = [22, 46, 72, 92];
 
-    await abortablePromise((resolve) => {
-      let burn = 0;
-      const renderBurn = () => {
-        dom.ovKicker.textContent = `EAGLE LUNAR DESCENT · BURN ${burn + 1} / 3`;
-        ensureMobilePlayForBonus('interactive', 'EAGLE DESCENT READY');
-        dom.ovTitle.textContent = `${phaseNames[burn]} — FIRE THRUSTERS!`;
-        dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Lc` : 'SELECT THRUSTER PROFILE';
-        dom.ovSub.textContent = 'Execute 3 Lunar Descent burns to touch down at Tranquility Base & claim a guaranteed Jackpot!';
-        dom.ovCustomArea.innerHTML = `
-          <div class="apollo-telemetry-crt">
-            <div class="apollo-crt-row"><span>LM-5 EAGLE</span><span>ALT: ${alts[burn]}</span></div>
-          </div>
-          <div class="pick-seal-grid">${['ALPHA · RETRO', 'BRAVO · HOVER', 'CHARLIE · PAD'].map((lbl, i) =>
-          `<button class="seal-btn" data-eagle-burn="${i}" type="button"><strong>${lbl}</strong><span>Fire Thruster</span></button>`
-        ).join('')}</div>`;
-        dom.ovBtn.style.display = 'none';
-        dom.cabinetOverlay.className = 'cabinet-overlay active tier-reveal no-backdrop-dismiss';
-        dom.ovCustomArea.querySelectorAll('[data-eagle-burn]').forEach((btn) => {
-          btn.addEventListener('click', async () => {
-            dom.ovCustomArea.querySelectorAll('[data-eagle-burn]').forEach((b) => { b.disabled = true; });
-            const multHit = 26 + csprngInt(50);
-            const burnWin = multHit * h.bonusPayMult * ps * stake;
-            total += burnWin;
-            burn++;
-            sfx.telemetryBeep(); sfx.rocketRumble(); triggerCabinetShake();
-            btn.classList.add('cracked');
-            btn.innerHTML = `<strong>${multHit}× BURN!</strong><span>+${fmtNum(burnWin)} Lc</span>`;
-            dom.ovAmount.textContent = `+${fmtNum(total)} Lc`;
-            await sleep(scaleBonusMs(620, 260));
-            if (burn < 3) {
-              renderBurn();
-            } else {
-              const rPad = csprngInt(100);
-              wonTier = rPad < 24 ? 'MINI' : rPad < 68 ? 'MINOR' : rPad < 94 ? 'MAJOR' : 'GRAND';
-              const jpWin = (jp[wonTier].seed + (state.progMults[wonTier] || 0)) * h.jackpotMult * stake;
-              state.progMults[wonTier] = 0;
-              total += jpWin;
-              sfx.telemetryBeep(); sfx.win(2, 4); spawnCoinShower(50); triggerCabinetShake();
-              dom.ovKicker.textContent = 'THE EAGLE HAS LANDED!';
-              dom.ovTitle.textContent = `${wonTier} TRANQUILITY JACKPOT!`;
-              dom.ovAmount.textContent = `+${fmtNum(total)} Lc`;
-              dom.ovCustomArea.innerHTML = `<div class="apollo-telemetry-crt"><div class="apollo-crt-row"><span>SEA OF TRANQUILITY</span><span>ALT: 0 FT · TOUCHDOWN ✓</span></div></div>`;
-              await sleep(scaleBonusMs(1350, 550));
-              resolve();
-            }
-          });
-        });
+    await showBonusCurtain('SEA OF TRANQUILITY · PRESTIGE IV', 'EAGLE LUNAR LANDING', 'apollo');
+    ensureMobilePlayForBonus('interactive', 'EAGLE LANDING READY');
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-reveal';
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    dom.ovCustomArea.innerHTML = `
+      <div class="stage-svg-box stage-apollo">
+        <svg viewBox="0 0 360 124" class="stage-scene-svg">
+          <rect x="0" y="0" width="360" height="124" fill="#050b17"/>
+          <circle cx="42" cy="18" r="1.4" fill="#fff"/><circle cx="110" cy="24" r="1.3" fill="#8cf8ff"/><circle cx="268" cy="16" r="1.6" fill="#fff"/><circle cx="320" cy="30" r="1.2" fill="#ffe484"/>
+          <path d="M0,104 Q90,94 180,104 Q270,112 360,100 L360,124 L0,124 Z" fill="#475569" stroke="#94a3b8" stroke-width="1.4"/>
+          <ellipse cx="180" cy="108" rx="34" ry="5" fill="#1e293b" stroke="#5cf5a4" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <g id="eagleDust" opacity="0" transform="translate(180, 106)">
+            <ellipse cx="-24" cy="0" rx="16" ry="5" fill="#cbd5e1" opacity="0.65"/>
+            <ellipse cx="24" cy="0" rx="16" ry="5" fill="#cbd5e1" opacity="0.65"/>
+          </g>
+          <g id="eagleLanderNode" class="svg-racer-node" transform="translate(180, 22)">
+            <polygon id="eaglePlume" points="-5,12 5,12 0,28" fill="#ffb703" opacity="0"/>
+            <line x1="-12" y1="8" x2="-18" y2="17" stroke="#e2e8f0" stroke-width="1.8"/>
+            <line x1="12" y1="8" x2="18" y2="17" stroke="#e2e8f0" stroke-width="1.8"/>
+            <rect x="-12" y="1" width="24" height="9" rx="2" fill="#eab308" stroke="#fff3b0" stroke-width="1.3"/>
+            <polygon points="-9,1 -6,-10 6,-10 9,1" fill="#e2e8f0" stroke="#38bdf8" stroke-width="1.2"/>
+          </g>
+          <text id="eagleAltTxt" x="12" y="16" fill="#82ffbe" font-size="9" font-weight="800" font-family="monospace">ALT: 50,000 FT</text>
+        </svg>
+      </div>
+      <div class="thrust-gauge-wrap">
+        <div class="thrust-gauge-bar">
+          <div class="thrust-zone-yellow"></div>
+          <div class="thrust-zone-green"></div>
+          <div id="eagleNeedle" class="thrust-needle" style="left:10%;"></div>
+        </div>
+        <div id="eagleGaugeStatus" class="thrust-gauge-lbl">TAP BURN IN THE GREEN ZONE FOR PERFECT THRUST (×1.65)!</div>
+      </div>
+      <button id="btnEagleBurn" class="overlay-cta" type="button">🔥 FIRE THRUSTERS — RETRO-BURN</button>
+      <div id="eagleAutoHint" class="auto-pick-hint"></div>`;
+
+    const landerEl = $('eagleLanderNode'), plumeEl = $('eaglePlume'), dustEl = $('eagleDust');
+    const altEl = $('eagleAltTxt'), needleEl = $('eagleNeedle'), statusEl = $('eagleGaugeStatus');
+    const burnBtn = $('btnEagleBurn'), hintEl = $('eagleAutoHint');
+
+    for (let burn = 0; burn < 3; burn++) {
+      dom.ovKicker.textContent = `EAGLE LUNAR DESCENT · BURN ${burn + 1} / 3`;
+      dom.ovTitle.textContent = `${phaseNames[burn]}!`;
+      dom.ovAmount.style.display = 'block';
+      dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Lc` : 'ALIGN THRUST IN GREEN ZONE';
+      dom.ovSub.textContent = 'Tap FIRE THRUSTERS when the glowing needle crosses the emerald Green Zone for a Perfect Landing Bonus!';
+      if (burnBtn) { burnBtn.disabled = false; burnBtn.textContent = `🔥 FIRE THRUSTERS — ${phaseNames[burn]}`; }
+
+      let needlePos = 10;
+      const sweepSpeed = (1.35 + burn * 0.35) * Math.min(1.4, getBonusSpeed());
+      let sweepRaf = 0;
+      const tStart = performance.now();
+      const runSweep = (now) => {
+        const elapsed = (now - tStart) / 1000;
+        needlePos = 50 + Math.sin(elapsed * sweepSpeed * Math.PI) * 44;
+        if (needleEl) needleEl.style.left = `${needlePos.toFixed(1)}%`;
+        sweepRaf = requestAnimationFrame(runSweep);
       };
-      renderBurn();
-    });
+      sweepRaf = requestAnimationFrame(runSweep);
+
+      try {
+        await waitForInteractiveChoice([burnBtn], { defaultIndex: 0, hintEl, countdownMs: 3500 });
+      } finally {
+        cancelAnimationFrame(sweepRaf);
+      }
+
+      if (burnBtn) burnBtn.disabled = true;
+      // If Auto-Play fired automatically, give a crisp Nominal/Perfect alignment
+      const effPos = state.autoPlayOn ? (44 + csprngInt(13)) : needlePos;
+      if (needleEl) needleEl.style.left = `${effPos.toFixed(1)}%`;
+      const dist = Math.abs(effPos - 50);
+      const isPerfect = dist <= 11;
+      const isNominal = !isPerfect && dist <= 24;
+      const zoneMult = isPerfect ? 1.65 : isNominal ? 1.25 : 1.0;
+      if (isPerfect) perfectBurns++;
+      const baseRoll = 40 + csprngInt(62);
+      const multHit = Math.round(baseRoll * zoneMult);
+      burnMultSum += multHit;
+      const burnWin = multHit * h.bonusPayMult * ps * stake;
+      total += burnWin;
+
+      sfx.thrusterBurst(); sfx.telemetryBeep(); triggerCabinetShake();
+      if (plumeEl) plumeEl.setAttribute('opacity', '1');
+      if (landerEl) landerEl.setAttribute('transform', `translate(180, ${landerYs[burn + 1]})`);
+      if (altEl) altEl.textContent = `ALT: ${alts[burn + 1]}`;
+      if (burn === 2 && dustEl) dustEl.setAttribute('opacity', '0.9');
+      if (statusEl) statusEl.textContent = isPerfect ? `★ PERFECT BURN! +${multHit}× (+${fmtNum(burnWin)} Lc)` : isNominal ? `NOMINAL BURN! +${multHit}× (+${fmtNum(burnWin)} Lc)` : `HARD BURN +${multHit}× (+${fmtNum(burnWin)} Lc)`;
+      dom.ovAmount.textContent = `+${fmtNum(total)} Lc`;
+      await sleep(scaleBonusMs(620, 220));
+      if (plumeEl) plumeEl.setAttribute('opacity', '0');
+    }
+
+    const rPad = csprngInt(100) + perfectBurns * 7;
+    wonTier = rPad < 18 ? 'MINI' : rPad < 60 ? 'MINOR' : rPad < 90 ? 'MAJOR' : 'GRAND';
+    const jpWin = (jp[wonTier].seed + (state.progMults[wonTier] || 0)) * h.jackpotMult * 2.2 * stake;
+    state.progMults[wonTier] = 0;
+    total += jpWin;
+    sfx.telemetryBeep(); sfx.win(2, 5); triggerCabinetShake();
 
     dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
     dom.ovCustomArea.innerHTML = '';
@@ -7524,7 +8121,13 @@
     awardCredits(total, { popup: true, popupText: `EAGLE ${wonTier} +${fmtNum(total)}!`, popupCls: 'big' });
     recordBigHit('bonus', `Eagle Descent + ${wonTier}`, total);
     animateWinCountUp(total, 650);
-    await maybeCelebrateTieredWin(total);
+    await showBonusTallyCard({
+      kicker: `THE EAGLE HAS LANDED · ${perfectBurns}/3 PERFECT BURNS`,
+      title: `${wonTier} TRANQUILITY JACKPOT!`,
+      amountVal: total, currency: 'Lc',
+      sub: `Descent Telemetry (+${burnMultSum}×) + 2.2× ${wonTier} Jackpot credited!`,
+      tierCls: wonTier === 'GRAND' || wonTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
+    });
     checkAutoSmartStop('onBonus', `Eagle Lunar Descent completed (+${fmtNum(total)} Lc)!`);
     updateHud();
     return total;

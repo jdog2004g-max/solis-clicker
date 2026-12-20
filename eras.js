@@ -4,7 +4,7 @@
   const M = (typeof module !== 'undefined' && module.exports) ? require('./math.js') : root.SolisMath;
   const {
     BASE_COST, BASE_STAKE, WILD_STEPS, MOTOR_STEPS, AUTO_INTERVALS_MS,
-    csprngInt, getEffectiveVolatility, getPantheonBonuses, drawModifierOrb,
+    csprngInt, getEffectiveVolatility, getPantheonBonuses, drawModifierOrb, drawMysteryJackpotTier,
   } = M;
 
   /* =========================================================================
@@ -1071,7 +1071,7 @@
 
     const wildMult = WILD_STEPS[Math.min(4, upg.wildMult || 0)] + pb.wildAdd;
     const payMult = Math.pow(1.15, upg.relicPolish || 0) * pb.waysMult;
-    const payShare = Math.pow(Math.max(1, payMult), 0.55);
+    const payShare = Math.pow(Math.max(1, payMult), 0.82);
     const crownMult = Math.pow(1.35, ast.aCrown || 0);
     const relicBonusMult = (rel.rSunDial ? 1.20 : 1.0) * pb.bonusMult;
     const extremeBonusMult = volatility === 'extreme' ? 2.2 : 1.0;
@@ -1079,6 +1079,8 @@
     const jackpotMult = Math.pow(1.22, upg.jackpotCrown || 0) * crownMult * relicBonusMult * extremeBonusMult * pb.jpSeedMult * payShare;
     const vaultOrbMult = 1 + (upg.vaultMastery || 0) * 0.45;
     const orbCrownMult = jackpotMult * vaultOrbMult;
+    const p3Scale = 4.2;
+    const p4Scale = 8.4;
 
     const volPopScale = volatility === 'extreme' ? 2.0 : volatility === 'high' ? 1.25 : 1.0;
     const basePopPermille = Math.round((20 + (upg.vesselPop || 0) * 7) * volPopScale * pb.popScale);
@@ -1105,7 +1107,7 @@
 
     return {
       eraId, asc, volatility, hasP1, hasP2, hasP3, hasP4, hasMastery, pb,
-      wildMult, payMult, payShare, jackpotMult, orbCrownMult, vaultOrbMult, bonusPayMult, extremeBonusMult,
+      wildMult, payMult, payShare, jackpotMult, orbCrownMult, vaultOrbMult, bonusPayMult, extremeBonusMult, p3Scale, p4Scale,
       basePopPermille, holdHitPermille, holdStartLives, baseFsSpins, cascadeStep, runeSpotScale, maxRuneSpot, duelBonusAdd, gearVolMult,
       lowKindBoost, fourKindBoost, fiveKindBoost, upg, ast, rel,
     };
@@ -1770,6 +1772,11 @@
               const picks = Math.min(pool.length, 3);
               for (let k = 0; k < picks; k++) pool[csprngInt(pool.length)].val *= 2;
               locked.push({ val: stake * h.orbCrownMult * 3.5, isTrident: true, isMod: true });
+            } else if (mo.mod === 'MYSTERY_JP') {
+              const tier = drawMysteryJackpotTier(h.hasMastery);
+              hitTiers.add(tier);
+              const val = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * stake;
+              locked.push({ val, isTrident: true, isMod: true });
             } else {
               maxLives = Math.min(5, maxLives + 1);
               locked.push({ val: stake * h.orbCrownMult * 4, isTrident: true, isMod: true });
@@ -1831,35 +1838,36 @@
   function simOracleWheelFast(stripsFs, h, stake = 1, progMults = null) {
     const jp = GREECE_JACKPOTS;
     const ringMult = rollBonusRingMult();
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
+    const jpScale = h.jackpotMult * (h.p3Scale || 1) * 0.55;
     const roll = csprngInt(100);
-    if (roll < 16) return { total: 35 * h.bonusPayMult * ps * ringMult * stake, label: `35× DRACHMAS (${ringMult}× RING)`, ringMult };
-    if (roll < 34) return { total: (jp.MINI.seed + (progMults?.MINI || 0)) * h.jackpotMult * ringMult * stake, label: `MINI JACKPOT (${ringMult}×)`, tier: 'MINI', ringMult };
-    if (roll < 50) return { total: 70 * h.bonusPayMult * ps * ringMult * stake, label: `70× DRACHMAS (${ringMult}× RING)`, ringMult };
-    if (roll < 68) return { total: (jp.MINOR.seed + (progMults?.MINOR || 0)) * h.jackpotMult * ringMult * stake, label: `MINOR JACKPOT (${ringMult}×)`, tier: 'MINOR', ringMult };
+    if (roll < 16) return { total: 42 * h.bonusPayMult * ps * ringMult * stake, label: `42× DRACHMAS (${ringMult}× RING)`, ringMult };
+    if (roll < 34) return { total: (jp.MINI.seed + (progMults?.MINI || 0)) * jpScale * ringMult * stake, label: `MINI JACKPOT (${ringMult}×)`, tier: 'MINI', ringMult };
+    if (roll < 50) return { total: 85 * h.bonusPayMult * ps * ringMult * stake, label: `85× DRACHMAS (${ringMult}× RING)`, ringMult };
+    if (roll < 68) return { total: (jp.MINOR.seed + (progMults?.MINOR || 0)) * jpScale * ringMult * stake, label: `MINOR JACKPOT (${ringMult}×)`, tier: 'MINOR', ringMult };
     if (roll < 86) {
       const fs = simOlympusFsFast(stripsFs, h, stake, progMults, 2, 2 + ringMult);
       return { total: fs.total, label: `SUPER OLYMPUS FS (${2 + ringMult}× START)`, ringMult };
     }
-    return { total: (jp.MAJOR.seed + (progMults?.MAJOR || 0)) * h.jackpotMult * ringMult * stake, label: `MAJOR JACKPOT (${ringMult}×)`, tier: 'MAJOR', ringMult };
+    return { total: (jp.MAJOR.seed + (progMults?.MAJOR || 0)) * jpScale * ringMult * stake, label: `MAJOR JACKPOT (${ringMult}×)`, tier: 'MAJOR', ringMult };
   }
 
   function simLabyrinthFast(h, stake = 1, progMults = null) {
     const jp = GREECE_JACKPOTS;
-    const steps = [14, 28, 52, 95, 180];
-    const ps = h.payShare || 1;
+    const steps = [24, 48, 86, 150, 280];
+    const ps = (h.payShare || 1) * (h.p4Scale || 1);
     let bankMult = 0;
     let chestTier = null;
     for (let floor = 0; floor < 5; floor++) {
-      if (csprngInt(3) === 0) {
-        const salvage = Math.max(10, bankMult * 0.25) * h.bonusPayMult * ps * stake;
+      if (csprngInt(4) === 0) {
+        const salvage = Math.max(28, bankMult * 0.45) * h.bonusPayMult * ps * stake;
         return { total: salvage, chestTier: null, cleared: false };
       }
       bankMult += steps[floor];
     }
     const rChest = csprngInt(100);
-    chestTier = rChest < 50 ? 'MINOR' : rChest < 88 ? 'MAJOR' : 'GRAND';
-    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * stake;
+    chestTier = rChest < 42 ? 'MINOR' : rChest < 82 ? 'MAJOR' : 'GRAND';
+    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * 2.2 * stake;
     return { total: bankMult * h.bonusPayMult * ps * stake + chestWin, chestTier, cleared: true };
   }
 
@@ -1899,6 +1907,11 @@
               const picks = Math.min(pool.length, 3);
               for (let k = 0; k < picks; k++) pool[csprngInt(pool.length)].val *= 2;
               locked.push({ val: stake * h.orbCrownMult * 3.5, role: 'DOUBLE' });
+            } else if (mo.mod === 'MYSTERY_JP') {
+              const tier = drawMysteryJackpotTier(h.hasMastery);
+              hitTiers.add(tier);
+              const val = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * stake;
+              locked.push({ val, role: 'MYSTERY_JP' });
             } else {
               maxLives = Math.min(5, maxLives + 1);
               locked.push({ val: stake * h.orbCrownMult * 4, role: 'LIFE' });
@@ -1985,9 +1998,9 @@
     }
     const tier = tiers[winner];
     const ringMult = rollBonusRingMult();
-    const ps = h.payShare || 1;
-    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * ringMult * stake;
-    const lapBonus = laps * 5.0 * h.bonusPayMult * ps * ringMult * stake;
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
+    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * 1.45 * ringMult * stake;
+    const lapBonus = laps * 11.0 * h.bonusPayMult * ps * ringMult * stake;
     return { total: jpWin + lapBonus, winnerTier: tier, laps, ringMult };
   }
 
@@ -2025,6 +2038,11 @@
               const picks = Math.min(pool.length, 3);
               for (let k = 0; k < picks; k++) pool[csprngInt(pool.length)].val *= 2;
               locked.push({ val: stake * h.orbCrownMult * 3.5, mod: 'DOUBLE' });
+            } else if (mo.mod === 'MYSTERY_JP') {
+              const tier = drawMysteryJackpotTier(h.hasMastery);
+              hitTiers.add(tier);
+              const val = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * stake;
+              locked.push({ val, mod: 'MYSTERY_JP' });
             } else {
               maxLives = Math.min(5, maxLives + 1);
               locked.push({ val: stake * h.orbCrownMult * 4, mod: 'LIFE' });
@@ -2075,17 +2093,18 @@
   function simNineRealmsWheelFast(stripsFs, h, stake = 1, progMults = null) {
     const jp = NORSE_JACKPOTS;
     const ringMult = rollBonusRingMult();
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
+    const jpScale = h.jackpotMult * (h.p3Scale || 1) * 0.55;
     const roll = csprngInt(100);
-    if (roll < 15) return { total: 45 * h.bonusPayMult * ps * ringMult * stake, label: `45× MIDGARD (${ringMult}× RING)`, ringMult };
-    if (roll < 32) return { total: (jp.MINI.seed + (progMults?.MINI || 0)) * h.jackpotMult * ringMult * stake, label: `MINI JACKPOT (${ringMult}×)`, tier: 'MINI', ringMult };
-    if (roll < 48) return { total: 90 * h.bonusPayMult * ps * ringMult * stake, label: `90× MIDGARD (${ringMult}× RING)`, ringMult };
-    if (roll < 66) return { total: (jp.MINOR.seed + (progMults?.MINOR || 0)) * h.jackpotMult * ringMult * stake, label: `MINOR JACKPOT (${ringMult}×)`, tier: 'MINOR', ringMult };
+    if (roll < 15) return { total: 55 * h.bonusPayMult * ps * ringMult * stake, label: `55× MIDGARD (${ringMult}× RING)`, ringMult };
+    if (roll < 32) return { total: (jp.MINI.seed + (progMults?.MINI || 0)) * jpScale * ringMult * stake, label: `MINI JACKPOT (${ringMult}×)`, tier: 'MINI', ringMult };
+    if (roll < 48) return { total: 110 * h.bonusPayMult * ps * ringMult * stake, label: `110× MIDGARD (${ringMult}× RING)`, ringMult };
+    if (roll < 66) return { total: (jp.MINOR.seed + (progMults?.MINOR || 0)) * jpScale * ringMult * stake, label: `MINOR JACKPOT (${ringMult}×)`, tier: 'MINOR', ringMult };
     if (roll < 85) {
       const fs = simRagnarokFsFast(stripsFs, h, stake, progMults, ringMult);
       return { total: fs.total, label: `SUPER RAGNAROK (+${ringMult} FS)`, ringMult };
     }
-    return { total: (jp.MAJOR.seed + (progMults?.MAJOR || 0)) * h.jackpotMult * ringMult * stake, label: `MAJOR JACKPOT (${ringMult}×)`, tier: 'MAJOR', ringMult };
+    return { total: (jp.MAJOR.seed + (progMults?.MAJOR || 0)) * jpScale * ringMult * stake, label: `MAJOR JACKPOT (${ringMult}×)`, tier: 'MAJOR', ringMult };
   }
 
   function simDragonHoardFast(initCount, h, stake = 1, progMults = null) {
@@ -2124,6 +2143,11 @@
               const picks = Math.min(std.length, 3);
               for (let k = 0; k < picks; k++) std[csprngInt(std.length)].val *= 2;
               locked.push({ val: stake * h.orbCrownMult * 3.5, isDragon: false, mod: 'DOUBLE' });
+            } else if (mo.mod === 'MYSTERY_JP') {
+              const tier = drawMysteryJackpotTier(h.hasMastery);
+              hitTiers.add(tier);
+              const val = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * stake;
+              locked.push({ val, isDragon: false, mod: 'MYSTERY_JP' });
             } else {
               maxLives = Math.min(5, maxLives + 1);
               locked.push({ val: stake * h.orbCrownMult * 4, isDragon: false, mod: 'LIFE' });
@@ -2184,11 +2208,11 @@
   function simJoustTournamentFast(stripsFs, h, stake = 1, progMults = null) {
     const jp = CAMELOT_JACKPOTS;
     const ringMult = rollBonusRingMult();
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
     let lanceMult = 0;
     let wins = 0;
-    const roundMults = [10, 22, 45];
-    const winOdds = [68, 54, 38];
+    const roundMults = [16, 34, 68];
+    const winOdds = [70, 58, 44];
     for (let rd = 0; rd < 3; rd++) {
       lanceMult += roundMults[rd];
       if (csprngInt(100) < winOdds[rd]) wins++;
@@ -2198,19 +2222,19 @@
       const fs = simCamelotSiegeFsFast(stripsFs, h, stake, progMults, ringMult, 2);
       return { total: lanceCash + fs.total, tier: 'SUPER_FS', wins, ringMult };
     }
-    const tier = wins === 3 ? (csprngInt(100) < 6 ? 'GRAND' : 'MAJOR') : wins === 2 ? (csprngInt(100) < 35 ? 'MAJOR' : 'MINOR') : wins === 1 ? 'MINOR' : 'MINI';
-    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.7) * stake;
+    const tier = wins === 3 ? (csprngInt(100) < 10 ? 'GRAND' : 'MAJOR') : wins === 2 ? (csprngInt(100) < 42 ? 'MAJOR' : 'MINOR') : wins === 1 ? 'MINOR' : 'MINI';
+    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * (tier === 'GRAND' ? 1.4 : ringMult * 1.1) * stake;
     return { total: lanceCash + jpWin, tier, wins, ringMult };
   }
 
   function simDragonLairFast(h, stake = 1, progMults = null) {
     const jp = CAMELOT_JACKPOTS;
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p4Scale || 1);
     let dmgMult = 0;
-    for (let i = 0; i < 3; i++) dmgMult += 18 + csprngInt(38);
+    for (let i = 0; i < 3; i++) dmgMult += 26 + csprngInt(48);
     const rChest = csprngInt(100);
-    const chestTier = rChest < 30 ? 'MINI' : rChest < 74 ? 'MINOR' : rChest < 97 ? 'MAJOR' : 'GRAND';
-    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * stake;
+    const chestTier = rChest < 22 ? 'MINI' : rChest < 66 ? 'MINOR' : rChest < 92 ? 'MAJOR' : 'GRAND';
+    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * 2.0 * stake;
     return { total: dmgMult * h.bonusPayMult * ps * stake + chestWin, chestTier, dmgMult };
   }
 
@@ -2415,6 +2439,11 @@
               const picks = Math.min(std.length, 3);
               for (let k = 0; k < picks; k++) std[csprngInt(std.length)].val *= 2;
               locked.push({ val: stake * h.orbCrownMult * 3.5, role: 'DOUBLE' });
+            } else if (mo.mod === 'MYSTERY_JP') {
+              const tier = drawMysteryJackpotTier(h.hasMastery);
+              hitTiers.add(tier);
+              const val = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * stake;
+              locked.push({ val, role: 'MYSTERY_JP' });
             } else {
               maxLives = Math.min(5, maxLives + 1);
               locked.push({ val: stake * h.orbCrownMult * 4, role: 'LIFE' });
@@ -2488,24 +2517,24 @@
     }
     const tier = tiers[winner];
     const ringMult = rollBonusRingMult();
-    const ps = h.payShare || 1;
-    const lapBonus = laps * 4.5 * h.bonusPayMult * ps * ringMult * stake;
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
+    const lapBonus = laps * 9.5 * h.bonusPayMult * ps * ringMult * stake;
     if ((tier === 'MAJOR' || tier === 'GRAND') && csprngInt(100) < 25) {
       const fs = simSteamworksFsFast(stripsFs, h, stake, progMults, ringMult, 3);
       return { total: lapBonus + fs.total, winnerTier: 'SUPER_FS', laps, ringMult };
     }
-    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.72) * stake;
+    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * (tier === 'GRAND' ? 1.45 : ringMult * 1.15) * stake;
     return { total: jpWin + lapBonus, winnerTier: tier, laps, ringMult };
   }
 
   function simVaultHeistFast(h, stake = 1, progMults = null) {
     const jp = IND_JACKPOTS;
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p4Scale || 1);
     let dialMult = 0;
-    for (let i = 0; i < 3; i++) dialMult += 22 + csprngInt(42);
+    for (let i = 0; i < 3; i++) dialMult += 32 + csprngInt(52);
     const rChest = csprngInt(100);
-    const chestTier = rChest < 28 ? 'MINI' : rChest < 72 ? 'MINOR' : rChest < 96 ? 'MAJOR' : 'GRAND';
-    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * stake;
+    const chestTier = rChest < 22 ? 'MINI' : rChest < 64 ? 'MINOR' : rChest < 91 ? 'MAJOR' : 'GRAND';
+    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * 2.0 * stake;
     return { total: dialMult * h.bonusPayMult * ps * stake + chestWin, chestTier, dialMult };
   }
 
@@ -2667,6 +2696,11 @@
               const picks = Math.min(std.length, 3);
               for (let k = 0; k < picks; k++) std[csprngInt(std.length)].val *= 2;
               locked.push({ val: stake * h.orbCrownMult * 3.5, role: 'DOUBLE' });
+            } else if (mo.mod === 'MYSTERY_JP') {
+              const tier = drawMysteryJackpotTier(h.hasMastery);
+              hitTiers.add(tier);
+              const val = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * stake;
+              locked.push({ val, role: 'MYSTERY_JP' });
             } else {
               maxLives = Math.min(5, maxLives + 1);
               locked.push({ val: stake * h.orbCrownMult * 4, role: 'LIFE' });
@@ -2723,11 +2757,11 @@
   function simConvoyEscortFast(stripsFs, h, stake = 1, progMults = null) {
     const jp = WWII_JACKPOTS;
     const ringMult = rollBonusRingMult();
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
     let waveMult = 0;
     let cleared = 0;
-    const baseWaves = [12, 26, 52];
-    const clearOdds = [72, 58, 42];
+    const baseWaves = [20, 42, 82];
+    const clearOdds = [74, 62, 46];
     for (let w = 0; w < 3; w++) {
       waveMult += baseWaves[w];
       if (csprngInt(100) < clearOdds[w]) cleared++;
@@ -2737,19 +2771,19 @@
       const fs = simAirborneFsFast(stripsFs, h, stake, progMults, ringMult, { '1,1': 4, '2,2': 4, '3,1': 4 });
       return { total: convoyCash + fs.total, tier: 'SUPER_FS', cleared, ringMult };
     }
-    const tier = cleared === 3 ? (csprngInt(100) < 8 ? 'GRAND' : 'MAJOR') : cleared === 2 ? (csprngInt(100) < 38 ? 'MAJOR' : 'MINOR') : cleared === 1 ? 'MINOR' : 'MINI';
-    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.72) * stake;
+    const tier = cleared === 3 ? (csprngInt(100) < 12 ? 'GRAND' : 'MAJOR') : cleared === 2 ? (csprngInt(100) < 44 ? 'MAJOR' : 'MINOR') : cleared === 1 ? 'MINOR' : 'MINI';
+    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * (tier === 'GRAND' ? 1.45 : ringMult * 1.15) * stake;
     return { total: convoyCash + jpWin, tier, cleared, ringMult };
   }
 
   function simEnigmaCipherFast(h, stake = 1, progMults = null) {
     const jp = WWII_JACKPOTS;
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p4Scale || 1);
     let intelMult = 0;
-    for (let i = 0; i < 3; i++) intelMult += 24 + csprngInt(46);
+    for (let i = 0; i < 3; i++) intelMult += 36 + csprngInt(56);
     const rChest = csprngInt(100);
-    const chestTier = rChest < 26 ? 'MINI' : rChest < 70 ? 'MINOR' : rChest < 95 ? 'MAJOR' : 'GRAND';
-    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * stake;
+    const chestTier = rChest < 20 ? 'MINI' : rChest < 62 ? 'MINOR' : rChest < 90 ? 'MAJOR' : 'GRAND';
+    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * 2.1 * stake;
     return { total: intelMult * h.bonusPayMult * ps * stake + chestWin, chestTier, intelMult };
   }
 
@@ -2926,6 +2960,10 @@
                 const keys = Object.keys(locked);
                 for (let d = 0; d < Math.min(3, keys.length); d++) locked[keys[csprngInt(keys.length)]].val *= 2;
                 locked[k] = { val: stake * h.orbCrownMult * 3, tier: null };
+              } else if (mo.mod === 'MYSTERY_JP') {
+                const tier = drawMysteryJackpotTier(h.hasMastery);
+                const val = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * stake;
+                locked[k] = { val, tier };
               } else {
                 maxLives = Math.min(5, maxLives + 1);
                 locked[k] = { val: stake * h.orbCrownMult * 3, tier: null };
@@ -2984,10 +3022,10 @@
   function simRocketAscentFast(stripsFs, h, stake = 1, progMults = null) {
     const jp = APOLLO_JACKPOTS;
     const ringMult = rollBonusRingMult();
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p3Scale || 1);
     let stageMult = 0, cleared = 0;
-    const baseStages = [14, 30, 58];
-    const clearOdds = [74, 60, 44];
+    const baseStages = [24, 50, 96];
+    const clearOdds = [76, 64, 48];
     for (let s = 0; s < 3; s++) {
       stageMult += baseStages[s];
       if (csprngInt(100) < clearOdds[s]) cleared++;
@@ -2997,19 +3035,19 @@
       const fs = simApolloOrbitalFsFast(stripsFs, h, stake, progMults, ringMult, { 1: 3, 3: 3 }, 3);
       return { total: ascentCash + fs.total, tier: 'SUPER_FS', cleared, ringMult };
     }
-    const tier = cleared === 3 ? (csprngInt(100) < 9 ? 'GRAND' : 'MAJOR') : cleared === 2 ? (csprngInt(100) < 40 ? 'MAJOR' : 'MINOR') : cleared === 1 ? 'MINOR' : 'MINI';
-    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.72) * stake;
+    const tier = cleared === 3 ? (csprngInt(100) < 12 ? 'GRAND' : 'MAJOR') : cleared === 2 ? (csprngInt(100) < 46 ? 'MAJOR' : 'MINOR') : cleared === 1 ? 'MINOR' : 'MINI';
+    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * (tier === 'GRAND' ? 1.45 : ringMult * 1.15) * stake;
     return { total: ascentCash + jpWin, tier, cleared, ringMult };
   }
 
   function simEagleDescentFast(h, stake = 1, progMults = null) {
     const jp = APOLLO_JACKPOTS;
-    const ps = h.payShare || 1;
+    const ps = (h.payShare || 1) * (h.p4Scale || 1);
     let burnMult = 0;
-    for (let i = 0; i < 3; i++) burnMult += 26 + csprngInt(50);
+    for (let i = 0; i < 3; i++) burnMult += 40 + csprngInt(62);
     const rPad = csprngInt(100);
-    const chestTier = rPad < 24 ? 'MINI' : rPad < 68 ? 'MINOR' : rPad < 94 ? 'MAJOR' : 'GRAND';
-    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * stake;
+    const chestTier = rPad < 18 ? 'MINI' : rPad < 60 ? 'MINOR' : rPad < 89 ? 'MAJOR' : 'GRAND';
+    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * 2.2 * stake;
     return { total: burnMult * h.bonusPayMult * ps * stake + chestWin, chestTier, burnMult };
   }
 

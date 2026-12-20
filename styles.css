@@ -3219,6 +3219,221 @@ html, body {
   }
 }
 
+/* =========================================================================
+   NON-FREE-SPINS BONUS OVERHAUL: CURTAINS, H&S ERA FX, DUAL WHEELS, SVG STAGES, ENIGMA & EAGLE LANDER
+   ========================================================================= */
+.bonus-curtain {
+  position: absolute; inset: 0; z-index: 42; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 45%, rgba(28, 20, 10, 0.94), rgba(6, 5, 8, 0.96));
+  border-radius: inherit; overflow: hidden;
+  animation: bonusCurtainIn 0.28s ease-out forwards;
+  transition: opacity 0.22s ease;
+}
+.bonus-curtain.out { opacity: 0; }
+.bonus-curtain.curtain-greece { background: radial-gradient(circle at 50% 45%, rgba(18, 48, 88, 0.95), rgba(6, 14, 28, 0.96)); }
+.bonus-curtain.curtain-rome { background: radial-gradient(circle at 50% 45%, rgba(92, 18, 24, 0.95), rgba(18, 6, 8, 0.96)); }
+.bonus-curtain.curtain-norse { background: radial-gradient(circle at 50% 45%, rgba(14, 62, 66, 0.95), rgba(6, 16, 22, 0.96)); }
+.bonus-curtain.curtain-camelot { background: radial-gradient(circle at 50% 45%, rgba(84, 18, 28, 0.95), rgba(12, 34, 24, 0.96)); }
+.bonus-curtain.curtain-industrial { background: radial-gradient(circle at 50% 45%, rgba(92, 48, 16, 0.95), rgba(18, 12, 8, 0.96)); }
+.bonus-curtain.curtain-wwii { background: radial-gradient(circle at 50% 45%, rgba(20, 58, 34, 0.95), rgba(8, 18, 14, 0.96)); }
+.bonus-curtain.curtain-apollo { background: radial-gradient(circle at 50% 45%, rgba(16, 44, 86, 0.95), rgba(5, 10, 22, 0.96)); }
+.bonus-curtain-bar {
+  position: absolute; top: 0; bottom: 0; width: 32%; left: -36%;
+  background: linear-gradient(90deg, transparent, rgba(255, 232, 150, 0.32), transparent);
+  transform: skewX(-18deg);
+  animation: curtainSweep 0.85s ease-out forwards;
+}
+.bonus-curtain-inner { text-align: center; padding: 14px 18px; position: relative; z-index: 2; }
+.bonus-curtain-kicker { font-family: var(--font-mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.14em; color: #ffe484; margin-bottom: 5px; }
+.bonus-curtain-title { font-family: var(--font-display); font-size: 22px; font-weight: 900; color: #ffffff; letter-spacing: 0.06em; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65); }
+@keyframes bonusCurtainIn { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: scale(1); } }
+@keyframes curtainSweep { from { left: -36%; } to { left: 118%; } }
+
+.auto-pick-hint {
+  margin-top: 6px; min-height: 15px; text-align: center;
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+  color: #93c5fd; letter-spacing: 0.03em;
+}
+
+/* Hold & Spin Crisp Value Popups, Spinning Mystery Jackpot & Bespoke Era FX */
+.hold-val-pop {
+  position: absolute; z-index: 16; pointer-events: none;
+  transform: translate(-50%, -50%);
+  padding: 2px 7px; border-radius: 999px;
+  background: rgba(12, 16, 26, 0.92); border: 1px solid #ffd866;
+  color: #fff3b0; font-family: var(--font-mono); font-size: 10.5px; font-weight: 900;
+  white-space: nowrap;
+  animation: holdPopRise 0.84s cubic-bezier(0.18, 0.9, 0.32, 1) forwards;
+}
+.hold-val-pop.tier-pop { background: rgba(68, 20, 96, 0.95); border-color: #f0abfc; color: #fef08a; font-size: 11.5px; }
+.hold-val-pop.boost-pop { background: rgba(12, 64, 46, 0.94); border-color: #6ee7b7; color: #a7f3d0; }
+@keyframes holdPopRise {
+  0%   { opacity: 0; transform: translate(-50%, -10%) scale(0.75); }
+  22%  { opacity: 1; transform: translate(-50%, -55%) scale(1.08); }
+  100% { opacity: 0; transform: translate(-50%, -145%) scale(0.96); }
+}
+.vault-cell.mystery-jp-spinning {
+  border-color: #f0abfc !important;
+  box-shadow: inset 0 0 14px rgba(240, 171, 252, 0.55), 0 0 14px rgba(240, 171, 252, 0.45);
+}
+.vault-cell.mystery-jp-locked {
+  border-color: #ffe484 !important;
+  box-shadow: inset 0 0 18px rgba(255, 228, 132, 0.65), 0 0 18px rgba(255, 212, 92, 0.55);
+}
+
+.hold-era-fx { position: absolute; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; border-radius: inherit; }
+.hold-wave-crest {
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.48), rgba(186, 230, 253, 0.72), transparent);
+  animation: holdSweepX 0.64s ease-out forwards;
+}
+.hold-solar-sweep {
+  position: absolute; inset: 0;
+  background: linear-gradient(125deg, transparent 20%, rgba(255, 224, 120, 0.48) 50%, transparent 80%);
+  animation: holdSweepX 0.62s ease-out forwards;
+}
+.hold-eagle-flare {
+  position: absolute; inset: 0;
+  background: radial-gradient(circle at 50% 40%, rgba(255, 214, 92, 0.52), rgba(220, 38, 38, 0.22) 55%, transparent 80%);
+  animation: holdPulseOut 0.62s ease-out forwards;
+}
+.hold-bifrost-ribbon {
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(52, 211, 153, 0.42), rgba(56, 189, 248, 0.46), rgba(192, 132, 252, 0.44), transparent);
+  animation: holdSweepX 0.64s ease-out forwards;
+}
+.hold-piston-flash {
+  position: absolute; inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 192, 72, 0.55), transparent 72%);
+  animation: holdPulseOut 0.56s ease-out forwards;
+}
+.hold-dragon-fly {
+  position: absolute; top: 22%; left: -35%; width: 58%; height: auto;
+  animation: holdDragonFlyAcross 0.66s ease-in-out forwards;
+}
+.hold-flame-sweep {
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(249, 115, 22, 0.44), rgba(253, 224, 71, 0.48), transparent);
+  animation: holdSweepX 0.66s ease-out forwards;
+}
+.hold-shell-ring {
+  position: absolute; width: 42px; height: 42px; border-radius: 50%;
+  border: 2.5px solid #8cf5a2; transform: translate(-50%, -50%) scale(0.2);
+  box-shadow: 0 0 14px rgba(140, 245, 162, 0.65);
+  animation: holdShellPop 0.54s ease-out forwards;
+}
+.hold-dock-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hold-dock-beam { stroke-dashoffset: 140; animation: beamShoot 0.48s ease-out forwards; }
+@keyframes holdSweepX { from { transform: translateX(-100%); opacity: 0.9; } to { transform: translateX(100%); opacity: 0; } }
+@keyframes holdPulseOut { 0% { opacity: 0.95; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.22); } }
+@keyframes holdDragonFlyAcross { 0% { left: -45%; opacity: 0.95; } 100% { left: 105%; opacity: 0.2; } }
+@keyframes holdShellPop { 0% { opacity: 1; transform: translate(-50%, -50%) scale(0.25); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.6); } }
+
+/* Dual Concentric Wheels */
+.dual-wheel-wrap { position: relative; }
+.dual-pointer { transform-origin: 50% 0%; transition: transform 0.08s ease-out; z-index: 9; }
+.dual-pointer.peg-kick { animation: wheelPegKick 0.12s ease-out; }
+@keyframes wheelPegKick { 0% { transform: translateX(-50%) rotate(0deg); } 40% { transform: translateX(-50%) rotate(-24deg); } 100% { transform: translateX(-50%) rotate(0deg); } }
+.wheel-pegs-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.dual-inner-disc {
+  position: absolute; left: 50%; top: 50%; width: 52%; height: 52%;
+  margin-left: -26%; margin-top: -26%; border-radius: 50%; z-index: 4;
+  pointer-events: none; box-shadow: 0 0 14px rgba(0, 0, 0, 0.65);
+}
+.inner-ring-svg { width: 100%; height: 100%; display: block; }
+.dual-wheel-hub {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 54px; height: 54px; z-index: 6; font-size: 10.5px; line-height: 1.1;
+}
+.dual-wheel-sparks { position: absolute; left: 50%; top: 6px; width: 0; height: 0; z-index: 10; pointer-events: none; }
+.wheel-spark {
+  position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #fff3b0;
+  box-shadow: 0 0 8px #ffd866;
+  animation: wheelSparkFly 0.55s ease-out forwards;
+}
+@keyframes wheelSparkFly {
+  0%   { opacity: 1; transform: rotate(var(--sa)) translateY(0) scale(1); }
+  100% { opacity: 0; transform: rotate(var(--sa)) translateY(-34px) scale(0.3); }
+}
+
+/* Custom Animated SVG Stage Scenes & Tactical Choices */
+.stage-svg-box {
+  width: 100%; border-radius: 10px; padding: 6px; margin-bottom: 7px;
+  background: rgba(10, 12, 18, 0.92); border: 1.5px solid rgba(255, 216, 118, 0.45);
+  overflow: hidden;
+}
+.stage-scene-svg { width: 100%; height: auto; max-height: 132px; display: block; border-radius: 7px; }
+.svg-racer-node { transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+
+.tactic-choice-row {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 7px;
+}
+.tactic-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 8px 6px; border-radius: 9px; cursor: pointer;
+  background: linear-gradient(180deg, rgba(36, 30, 22, 0.95), rgba(18, 14, 10, 0.96));
+  border: 1.5px solid rgba(255, 214, 118, 0.45); color: #fff4d2;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
+}
+.tactic-btn strong { font-family: var(--font-display); font-size: 10.5px; letter-spacing: 0.04em; color: #ffe484; }
+.tactic-btn span { font-family: var(--font-mono); font-size: 9.2px; color: #cbd5e1; }
+.tactic-btn:hover:not(:disabled) { border-color: #ffe484; background: linear-gradient(180deg, rgba(58, 44, 24, 0.98), rgba(28, 20, 12, 0.98)); transform: translateY(-1px); }
+.tactic-btn.picked { border-color: #5cf5a4; background: linear-gradient(180deg, rgba(18, 68, 46, 0.96), rgba(10, 36, 26, 0.98)); }
+.tactic-btn:disabled { opacity: 0.62; cursor: default; }
+
+/* WWII Interactive 3-Rotor Enigma Machine */
+.enigma-machine-chassis {
+  padding: 10px 8px; border-radius: 10px;
+  background: linear-gradient(180deg, #1b241c, #0e1410);
+  border: 1.5px solid #86a77e; margin-bottom: 6px;
+}
+.enigma-rotors-row {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px;
+}
+.enigma-rotor-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px 6px; border-radius: 10px; cursor: pointer;
+  background: linear-gradient(180deg, #3c3020, #1f1810);
+  border: 1.5px solid #d4a84f; color: #fef3c7;
+  transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+}
+.enigma-rotor-btn:hover:not(:disabled) { border-color: #ffe484; box-shadow: 0 0 12px rgba(255, 220, 120, 0.35); transform: translateY(-1px); }
+.enigma-rotor-btn.locked { border-color: #5cf5a4; background: linear-gradient(180deg, #143624, #0c1f16); }
+.rotor-lbl { font-family: var(--font-mono); font-size: 9.5px; font-weight: 800; color: #fbbf24; }
+.rotor-window {
+  width: 38px; height: 38px; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  background: #0c0e0c; border: 1.5px solid #f5d078;
+  font-family: var(--font-mono); font-size: 20px; font-weight: 900; color: #fff6c2;
+}
+.rotor-sub { font-family: var(--font-mono); font-size: 9px; color: #94a3b8; }
+
+/* Space Age Live Eagle Lunar Landing Thrust Gauge */
+.thrust-gauge-wrap { margin: 8px 0; }
+.thrust-gauge-bar {
+  position: relative; height: 22px; border-radius: 999px; overflow: hidden;
+  background: #0f172a; border: 1.5px solid #38bdf8;
+}
+.thrust-zone-yellow {
+  position: absolute; top: 0; bottom: 0; left: 26%; width: 48%;
+  background: rgba(250, 204, 21, 0.28);
+}
+.thrust-zone-green {
+  position: absolute; top: 0; bottom: 0; left: 39%; width: 22%;
+  background: rgba(52, 211, 153, 0.62);
+  border-left: 1.5px solid #6ee7b7; border-right: 1.5px solid #6ee7b7;
+}
+.thrust-needle {
+  position: absolute; top: -2px; bottom: -2px; width: 6px; margin-left: -3px;
+  border-radius: 3px; background: #ffffff;
+  box-shadow: 0 0 10px #60f5ff;
+}
+.thrust-gauge-lbl {
+  margin-top: 5px; text-align: center;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 800; color: #82ffbe;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

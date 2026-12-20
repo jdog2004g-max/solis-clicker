@@ -426,11 +426,21 @@
     };
   }
 
-  // Special Modifier Orbs inside Hold & Spin bonuses (Collector, Doubler, +1 Life)
+  // Special Modifier Orbs inside Hold & Spin bonuses (Collector, Doubler, Mystery JP, +1 Life)
+  function drawMysteryJackpotTier(hasMastery = false) {
+    const r = csprngInt(100);
+    if (r < 36) return 'MINI';
+    if (r < 70) return 'MINOR';
+    if (r < 91) return 'MAJOR';
+    if (hasMastery && r >= 98) return 'SUPER';
+    return 'GRAND';
+  }
+
   function drawModifierOrb(allowLife = true) {
     const roll = csprngInt(100);
-    if (roll < 42) return { mod: 'COLLECT', label: 'COLLECT', mult: 0, tier: null };
-    if (roll < 82 || !allowLife) return { mod: 'DOUBLE', label: '2× BOOST', mult: 0, tier: null };
+    if (roll < 34) return { mod: 'COLLECT', label: 'COLLECT', mult: 0, tier: null };
+    if (roll < 66) return { mod: 'DOUBLE', label: '2× BOOST', mult: 0, tier: null };
+    if (roll < 88 || !allowLife) return { mod: 'MYSTERY_JP', label: '? JACKPOT', mult: 0, tier: null };
     return { mod: 'LIFE', label: '+1 LIFE', mult: 0, tier: null };
   }
 
@@ -924,7 +934,7 @@
 
     const wildMult = WILD_STEPS[Math.min(4, upg.wildMult || 0)] + pb.wildAdd;
     const payMult = Math.pow(1.15, upg.relicPolish || 0) * pb.waysMult;
-    const payShare = Math.pow(Math.max(1, payMult), 0.55);
+    const payShare = Math.pow(Math.max(1, payMult), 0.82);
     const crownMult = Math.pow(1.35, ast.aCrown || 0);
     const relicBonusMult = (rel.rSunDial ? 1.20 : 1.0) * pb.bonusMult;
     const extremeBonusMult = volatility === 'extreme' ? 2.2 : 1.0;
@@ -1450,7 +1460,7 @@
     JACKPOTS, ORB_TABLE, ORB_LUT, ORIG_BASE_STRIPS, ORIG_FS_STRIPS,
     SANCTUMS, PRESTIGE_LADDER, SOLAR_RELIC_DEFS, UPGRADE_DEFS, ASTRAL_PERKS, TROPHY_DEFS, BOUNTY_POOL,
     getPrestigeThreshold, getPrestigeMilestone, getUpgCostAt, computeBulkBuy, getSanctumCost, getEffectiveVolatility,
-    csprngInt, drawOrbPrize, drawModifierOrb, getHelpers, buildLiveStrips, computeLiveExactMath, evaluateWaysGrid,
+    csprngInt, drawOrbPrize, drawModifierOrb, drawMysteryJackpotTier, getHelpers, buildLiveStrips, computeLiveExactMath, evaluateWaysGrid,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
