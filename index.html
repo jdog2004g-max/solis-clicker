@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solis Clicker — Sanctum of Solis Slot Incremental</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a1208'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23f6d378'/%3E%3Cpolygon points='16,6 19,16 16,26 13,16' fill='%23b82328'/%3E%3C/svg%3E" />
+  <meta name="description" content="Authentic slot-first incremental game built on the Sanctum of Solis 243-Ways Web Crypto CSPRNG engine with true slow-burn Prestige pacing, Relic Crafting, Temple Bounties, Pick-a-Relic Free Spins, and flying-orb Sun Vault Hold & Respin." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="clicker-app">
+    <!-- Permanent Shared SVG Gradients -->
+    <svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;" aria-hidden="true">
+      <defs>
+        <linearGradient id="gGoldSun" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff0a6"/><stop offset="48%" stop-color="#e5a933"/><stop offset="100%" stop-color="#8a560d"/></linearGradient>
+        <linearGradient id="gLapisSun" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3fa0d8"/><stop offset="100%" stop-color="#133a69"/></linearGradient>
+        <linearGradient id="gAnuObs" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3c4657"/><stop offset="55%" stop-color="#191e28"/><stop offset="100%" stop-color="#0b0e14"/></linearGradient>
+        <linearGradient id="gAnuGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffe794"/><stop offset="100%" stop-color="#a86d16"/></linearGradient>
+        <linearGradient id="gPhxRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff6e54"/><stop offset="60%" stop-color="#b82328"/><stop offset="100%" stop-color="#5c0d11"/></linearGradient>
+        <linearGradient id="gPhxGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff0a8"/><stop offset="100%" stop-color="#ba7a17"/></linearGradient>
+        <linearGradient id="gAnkGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff2b0"/><stop offset="50%" stop-color="#dba030"/><stop offset="100%" stop-color="#7d4f0a"/></linearGradient>
+        <linearGradient id="gAnkEm" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#69f2b5"/><stop offset="100%" stop-color="#0f6b43"/></linearGradient>
+        <linearGradient id="gWildGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff8cc"/><stop offset="45%" stop-color="#f5be41"/><stop offset="100%" stop-color="#9e5e0a"/></linearGradient>
+        <linearGradient id="gGoldenWild" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="35%" stop-color="#fff2a6"/><stop offset="70%" stop-color="#ffae24"/><stop offset="100%" stop-color="#b84a06"/></linearGradient>
+        <radialGradient id="gWildOrb" cx="40%" cy="35%" r="60%"><stop offset="0%" stop-color="#ffffff"/><stop offset="45%" stop-color="#ffd95c"/><stop offset="100%" stop-color="#d66c0c"/></radialGradient>
+        <linearGradient id="gScBlue" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3c8ff0"/><stop offset="100%" stop-color="#0c244a"/></linearGradient>
+        <linearGradient id="gScGreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2bd186"/><stop offset="100%" stop-color="#093b25"/></linearGradient>
+        <linearGradient id="gScRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f04a4f"/><stop offset="100%" stop-color="#4d0b0e"/></linearGradient>
+        <linearGradient id="gScPyr" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff0a6"/><stop offset="55%" stop-color="#d49328"/><stop offset="100%" stop-color="#78480a"/></linearGradient>
+        <radialGradient id="gOrbCore" cx="38%" cy="32%" r="65%"><stop offset="0%" stop-color="#fffbe0"/><stop offset="35%" stop-color="#ffcf4d"/><stop offset="72%" stop-color="#d67810"/><stop offset="100%" stop-color="#6e2904"/></radialGradient>
+        <linearGradient id="gTabA" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ff6e70"/><stop offset="100%" stop-color="#8a161b"/></linearGradient>
+        <linearGradient id="gTabK" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6eb8ff"/><stop offset="100%" stop-color="#153d73"/></linearGradient>
+        <linearGradient id="gTabQ" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#59e8a8"/><stop offset="100%" stop-color="#11593b"/></linearGradient>
+        <linearGradient id="gTabJ" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffc65c"/><stop offset="100%" stop-color="#8f4c09"/></linearGradient>
+        <linearGradient id="gTabT" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#57dce0"/><stop offset="100%" stop-color="#125c63"/></linearGradient>
+      </defs>
+    </svg>
+
+    <!-- Header -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="24" height="24">
+            <circle cx="20" cy="20" r="10" fill="#f6d378"/>
+            <g stroke="#f6d378" stroke-width="2.4" stroke-linecap="round">
+              <line x1="20" y1="3" x2="20" y2="7"/><line x1="20" y1="33" x2="20" y2="37"/>
+              <line x1="3" y1="20" x2="7" y2="20"/><line x1="33" y1="20" x2="37" y2="20"/>
+            </g>
+            <circle cx="20" cy="20" r="5" fill="#7d161b"/>
+          </svg>
+        </div>
+        <div class="brand-titles">
+          <h1>SOLIS CLICKER</h1>
+          <div id="sanctumHeaderSub" class="brand-sub">I. Sandstone Sanctum · 243-Ways CSPRNG Slot Incremental</div>
+        </div>
+      </div>
+
+      <div class="era-switcher" id="eraSwitcher" role="tablist" aria-label="Civilization Eras">
+        <button id="eraBtnEgypt" class="era-tab active" data-era="egypt" type="button">
+          <span class="era-tab-title">I. Egypt</span>
+          <span id="eraSubEgypt" class="era-tab-sub">5×3 Ways</span>
+        </button>
+        <button id="eraBtnGreece" class="era-tab locked" data-era="greece" type="button">
+          <span class="era-tab-title">II. Greece 🔒</span>
+          <span id="eraSubGreece" class="era-tab-sub">Egypt P4</span>
+        </button>
+        <button id="eraBtnRome" class="era-tab locked" data-era="rome" type="button">
+          <span class="era-tab-title">III. Rome 🔒</span>
+          <span id="eraSubRome" class="era-tab-sub">Greece P4</span>
+        </button>
+        <button id="eraBtnNorse" class="era-tab locked" data-era="norse" type="button">
+          <span class="era-tab-title">IV. Norse 🔒</span>
+          <span id="eraSubNorse" class="era-tab-sub">Rome P4</span>
+        </button>
+      </div>
+
+      <div class="top-actions">
+        <button id="btnFastBonus" class="pill-btn" type="button" style="display:none;" title="Toggle interactive or instant auto-resolved bonus rounds">Bonus: Interactive</button>
+        <button id="btnFxMode" class="pill-btn active" type="button" title="Toggle Full or Low visual effects for maximum FPS">FX: Full</button>
+        <button id="btnNotation" class="pill-btn" type="button" title="Switch K/M/B/T and Scientific notation">Format: K/M/B</button>
+        <button id="btnSound" class="pill-btn active" type="button" title="Toggle synthesized audio">SFX: On</button>
+      </div>
+    </header>
+
+    <!-- Main Dual-Pane Workspace -->
+    <main class="workspace-grid">
+      <!-- LEFT PANE: Hero Slot Cabinet & Controls -->
+      <section class="left-pane">
+        <!-- Resource & Live Slot Telemetry HUD -->
+        <div class="resource-hud">
+          <div class="res-box primary">
+            <span id="currencyLabel" class="res-label">Solar Credits</span>
+            <span id="creditsVal" class="res-val">0</span>
+            <span id="cpsVal" class="res-sub">+0.0/s · EV 3.84/spin</span>
+          </div>
+          <div class="res-box">
+            <span class="res-label">Spin Stake</span>
+            <span id="stakeVal" class="res-val">10.0 cr</span>
+            <span id="wildMultLbl" style="font-size:11px;color:#b8a68a;">Wilds: 1× · Medium Vol</span>
+          </div>
+          <div class="res-box">
+            <span class="res-label">Prestige Tier</span>
+            <span id="prestigeTierVal" class="res-val" style="color:#78c0ff;">Run I</span>
+            <span id="prestigeProgLbl" style="font-size:11px;color:#b8a68a;">0 / 7.50K</span>
+          </div>
+          <div class="res-box">
+            <span id="shardsLabel" class="res-label">Solar Shards</span>
+            <span id="shardsVal" class="res-val" style="color:#ffe484;">0</span>
+            <span id="shardMultLbl" style="font-size:11px;color:#b8a68a;">+0% Perm</span>
+          </div>
+        </div>
+
+        <!-- Hero Carved Temple Slot Cabinet Bezel -->
+        <div id="cabinetOuter" class="cabinet-outer">
+          <div id="eraAmbience" class="era-ambience" aria-hidden="true"></div>
+          <!-- Progressive Jackpots (Prestige I+; Super Jackpot unveils at Prestige V+) -->
+          <div id="jackpotStrip" class="jackpot-strip" aria-label="Progressive Jackpots">
+            <div id="jpCardSUPER" class="jp-card jp-super"><div class="jp-name">SOLIS SUPER</div><div id="jpValSUPER" class="jp-val">100K</div></div>
+            <div id="jpCardGRAND" class="jp-card jp-grand"><div class="jp-name">GRAND</div><div id="jpValGRAND" class="jp-val">25.0K</div></div>
+            <div id="jpCardMAJOR" class="jp-card jp-major"><div class="jp-name">MAJOR</div><div id="jpValMAJOR" class="jp-val">2.50K</div></div>
+            <div id="jpCardMINOR" class="jp-card jp-minor"><div class="jp-name">MINOR</div><div id="jpValMINOR" class="jp-val">500</div></div>
+            <div id="jpCardMINI"  class="jp-card jp-mini"><div class="jp-name">MINI</div><div id="jpValMINI" class="jp-val">150</div></div>
+          </div>
+
+          <!-- Sanctum Vessels (Authentic Random CSPRNG Pop or 3-Symbol Trigger — NO deterministic collection bar!) -->
+          <div id="vesselsStrip" class="vessels-strip" aria-label="Sanctum Vessels">
+            <div id="vesselB" class="vessel-card vessel-blue" title="Sapphire Relics randomly pop this Vessel via CSPRNG, or land 3+ Relics to guarantee Free Spins!">
+              <div class="vessel-icon" aria-hidden="true">
+                <svg viewBox="0 0 56 56" width="32" height="32">
+                  <path d="M18,12 L38,12 L34,19 C43,23 47,33 43,43 C39,50 17,50 13,43 C9,33 13,23 22,19 Z" fill="url(#gScBlue)" stroke="#9ad0ff" stroke-width="2.2"/>
+                  <polygon points="28,22 36,33 28,44 20,33" fill="#c7e6ff" opacity="0.88"/>
+                  <rect x="16" y="8" width="24" height="5" rx="2.5" fill="#f6d378"/>
+                </svg>
+              </div>
+              <div class="vessel-info">
+                <div class="vessel-top">
+                  <span class="vessel-title" id="vTitleB">SAPPHIRE 2×</span>
+                  <span class="vessel-badge" id="vBadgeB">1.5% POP</span>
+                </div>
+                <div class="vessel-sub" id="vSubB">Random Pop on Relic or 3+ Relics</div>
+              </div>
+            </div>
+
+            <div id="vesselG" class="vessel-card vessel-green" title="Emerald Relics randomly pop this Vessel via CSPRNG, or land 3+ Relics to guarantee Extra Spins & Surge!">
+              <div class="vessel-icon" aria-hidden="true">
+                <svg viewBox="0 0 56 56" width="32" height="32">
+                  <path d="M18,12 L38,12 L34,19 C43,23 47,33 43,43 C39,50 17,50 13,43 C9,33 13,23 22,19 Z" fill="url(#gScGreen)" stroke="#8cf5c6" stroke-width="2.2"/>
+                  <polygon points="28,22 36,33 28,44 20,33" fill="#c9ffe6" opacity="0.88"/>
+                  <rect x="16" y="8" width="24" height="5" rx="2.5" fill="#f6d378"/>
+                </svg>
+              </div>
+              <div class="vessel-info">
+                <div class="vessel-top">
+                  <span class="vessel-title" id="vTitleG">EMERALD +4</span>
+                  <span class="vessel-badge" id="vBadgeG">1.5% POP</span>
+                </div>
+                <div class="vessel-sub" id="vSubG">Random Pop on Relic or 3+ Relics</div>
+              </div>
+            </div>
+
+            <div id="vesselR" class="vessel-card vessel-red" title="Ruby Relics randomly pop this Vessel via CSPRNG, or land 3+ Relics to guarantee Wild Storm!">
+              <div class="vessel-icon" aria-hidden="true">
+                <svg viewBox="0 0 56 56" width="32" height="32">
+                  <path d="M18,12 L38,12 L34,19 C43,23 47,33 43,43 C39,50 17,50 13,43 C9,33 13,23 22,19 Z" fill="url(#gScRed)" stroke="#ff9c9e" stroke-width="2.2"/>
+                  <polygon points="28,22 36,33 28,44 20,33" fill="#ffd6d7" opacity="0.88"/>
+                  <rect x="16" y="8" width="24" height="5" rx="2.5" fill="#f6d378"/>
+                </svg>
+              </div>
+              <div class="vessel-info">
+                <div class="vessel-top">
+                  <span class="vessel-title" id="vTitleR">RUBY +1W</span>
+                  <span class="vessel-badge" id="vBadgeR">1.5% POP</span>
+                </div>
+                <div class="vessel-sub" id="vSubR">Random Pop on Relic or 3+ Relics</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cabinet-mode-strip">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <span id="modeBadge" class="mode-pill">BASE SANCTUM</span>
+              <span id="modeInfo" style="color:#d6c3a1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">243-Ways CSPRNG Slot · Medium Volatility · Build Hot Streaks!</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+              <span id="cascadeMultPill" class="cascade-mult-pill" style="display:none;">1.0× ZEUS</span>
+              <div id="modeRight" style="font-family:var(--font-mono);color:#ffe484;white-space:nowrap;">243 WAYS</div>
+            </div>
+          </div>
+
+          <!-- Dynamic 5×3 / 6×4 / 5×4 Hero Reel Grid -->
+          <div class="reels-viewport grid-5x3" id="reelsViewport">
+            <div id="suspenseBanner" class="suspense-banner"></div>
+            <div class="reel-col" id="reelCol0"><div class="reel-strip-track" id="reelTrack0"></div><span class="suspense-beam suspense-beam-l"></span><span class="suspense-beam suspense-beam-r"></span><span class="suspense-badge" id="suspBadge0"></span></div>
+            <div class="reel-col" id="reelCol1"><div class="reel-strip-track" id="reelTrack1"></div><span class="suspense-beam suspense-beam-l"></span><span class="suspense-beam suspense-beam-r"></span><span class="suspense-badge" id="suspBadge1"></span></div>
+            <div class="reel-col" id="reelCol2"><div class="reel-strip-track" id="reelTrack2"></div><span class="suspense-beam suspense-beam-l"></span><span class="suspense-beam suspense-beam-r"></span><span class="suspense-badge" id="suspBadge2"></span></div>
+            <div class="reel-col" id="reelCol3"><div class="reel-strip-track" id="reelTrack3"></div><span class="suspense-beam suspense-beam-l"></span><span class="suspense-beam suspense-beam-r"></span><span class="suspense-badge" id="suspBadge3"></span></div>
+            <div class="reel-col" id="reelCol4"><div class="reel-strip-track" id="reelTrack4"></div><span class="suspense-beam suspense-beam-l"></span><span class="suspense-beam suspense-beam-r"></span><span class="suspense-badge" id="suspBadge4"></span></div>
+            <div class="reel-col reel-col-extra" id="reelCol5"><div class="reel-strip-track" id="reelTrack5"></div><span class="suspense-beam suspense-beam-l"></span><span class="suspense-beam suspense-beam-r"></span><span class="suspense-badge" id="suspBadge5"></span></div>
+            <svg id="fxOverlaySvg" class="fx-overlay-svg" aria-hidden="true"></svg>
+            <div id="vaultOverlay" class="vault-grid-overlay vault-5x3" aria-label="Hold and Spin Bonus Grid"></div>
+          </div>
+
+          <!-- Celebration / Bonus / Pick-a-Relic / Prestige Reveal Overlay -->
+          <div id="cabinetOverlay" class="cabinet-overlay">
+            <div id="overlayCard" class="overlay-card">
+              <div id="ovKicker" class="overlay-kicker">SOLAR BONUS</div>
+              <h2 id="ovTitle" class="overlay-title">BIG WIN!</h2>
+              <div id="ovAmount" class="overlay-amount">+0</div>
+              <div id="ovSub" class="overlay-sub">Click or press Space</div>
+              <div id="ovCustomArea"></div>
+              <button id="ovBtn" class="overlay-cta" type="button">CONTINUE</button>
+            </div>
+          </div>
+
+          <!-- Casino Rolling Win Count-Up & Winning-Ways Callout Bar -->
+          <div id="winCalloutBar" class="win-callout-bar">
+            <div class="win-tally-box">
+              <span class="win-tally-lbl">WIN</span>
+              <span id="winTallyNum" class="win-tally-num">0</span>
+            </div>
+            <div id="winTickerMsg" class="win-ways-msg">Pull SPIN REELS or press Spacebar — zero-cost authentic CSPRNG slot spins!</div>
+            <div id="winTickerStops" class="win-stops-tag">STOPS: [—]</div>
+          </div>
+        </div>
+
+        <!-- Swappable Patron God Passive + Active Cooldown Bar -->
+        <div id="patronBar" class="patron-bar" aria-label="Patron God Selection and Active Blessing">
+          <div class="patron-left">
+            <span class="patron-kicker">PATRON GOD</span>
+            <div id="patronGodList" class="patron-gods-group" role="group" aria-label="Choose Patron God"></div>
+          </div>
+          <div class="patron-right">
+            <span id="patronPassiveReadout" class="patron-passive-txt">+15% Speed &amp; +20% Streak</span>
+            <button id="btnPatronActive" class="patron-active-btn ready" type="button" title="Trigger your Patron God's active Divine Blessing">
+              <span id="patronActiveTitle">SOLAR FLARE</span>
+              <span id="patronActiveTimer" class="patron-active-sub">READY</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Spin-Centric Control Deck: Volatility Selector, Hot-Streak & Buffs, Auto Smart Stops, SPIN -->
+        <div class="spin-deck">
+          <div class="deck-status-panel">
+            <div class="deck-head">
+              <span id="volStatusTitle" class="vol-status-title">VOLATILITY · MEDIUM</span>
+              <span id="totalMultReadout" style="font-family:var(--font-mono);color:#ffe484;">Total Mult: 1.00×</span>
+            </div>
+            <div class="deck-mid-row">
+              <div class="vol-toggle-group" role="group" aria-label="Slot Volatility Mode">
+                <button id="btnVolMedium" class="vol-btn active" data-vol="medium" type="button" title="Medium Volatility: Balanced strips, +15% 3/4-of-a-kind pays &amp; +20% Hot-Streak scaling">Medium</button>
+                <button id="btnVolHigh" class="vol-btn" data-vol="high" type="button" title="High Volatility: Carved Blank Stones replace low glyphs, +45% 4/5-of-a-kind pays &amp; +25% Wilds/Bonuses">High</button>
+                <button id="btnVolExtreme" class="vol-btn" data-vol="extreme" type="button" title="Extreme Volatility (Unlocks Prestige I): BONUS SYMBOLS ONLY in Base · ~2× Bonus Odds · 2.2× Bonus Payouts">Extreme 🔒</button>
+              </div>
+              <div class="buff-pills">
+                <span class="buff-chip" id="chipStreak">Hot Streak: 0</span>
+                <span class="buff-chip" id="chipTrophy">Trophies: +0%</span>
+                <span class="buff-chip" id="chipTribute" style="display:none;">Tribute: +0%</span>
+                <span class="buff-chip" id="chipPatronActive" style="display:none;">Patron Blessing!</span>
+                <span class="buff-chip" id="chipBountyBuff" style="display:none;">1.5× Blessing!</span>
+                <span class="buff-chip" id="chipGoldenBuff" style="display:none;">Golden Blessing!</span>
+                <span class="buff-chip" id="chipResonance" style="display:none;">3× Pop Surge!</span>
+              </div>
+            </div>
+            <div id="smartStopsRow" class="smart-stops-row" style="display:none;" aria-label="Auto-Play Smart Stops">
+              <span class="smart-stops-lbl">AUTO STOP:</span>
+              <button id="stopBonus" class="stop-pill" data-stop="onBonus" type="button" title="Pause Auto-Play after any Bonus Round completes">Bonus</button>
+              <button id="stopBigWin" class="stop-pill" data-stop="onBigWin" type="button" title="Pause Auto-Play on any Big Win (5%+ Prestige Goal)">Big Win</button>
+              <button id="stopPrestige" class="stop-pill" data-stop="onPrestige" type="button" title="Pause Auto-Play as soon as Prestige becomes ready">Prestige</button>
+            </div>
+          </div>
+
+          <div class="spin-controls">
+            <button id="btnAutoToggle" class="auto-toggle-btn" type="button" title="Toggle natural-pace Auto-Play">
+              <span id="autoBtnTitle">AUTO</span>
+              <span id="autoBtnSub" class="auto-sub">OFF</span>
+            </button>
+            <button id="btnSpin" class="mega-spin-btn" type="button" title="Spin the 5x3 slot reels (or press Space)">
+              <span id="spinBtnLabel">SPIN REELS</span>
+              <span id="spinBtnSub" class="mega-spin-sub">FREE · 243 WAYS</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT PANE: Upgrades + Bounties, Craft, Prestige, Math, Trophies, Stats -->
+      <aside class="right-pane" aria-label="Upgrades, Relic Crafting, Prestige Ladder and Math Inspector">
+        <nav class="shop-tabs" role="tablist">
+          <button id="tabUpgradesBtn" class="shop-tab-btn active" data-pane="paneUpgrades" type="button">Upgrades<span id="dotUpgrades" class="tab-dot"></span></button>
+          <button id="tabCraftBtn" class="shop-tab-btn" data-pane="paneCraft" type="button">Craft<span id="dotCraft" class="tab-dot"></span></button>
+          <button id="tabPrestigeBtn" class="shop-tab-btn" data-pane="panePrestige" type="button">Prestige<span id="dotPrestige" class="tab-dot"></span></button>
+          <button id="tabPantheonBtn" class="shop-tab-btn" data-pane="panePantheon" type="button">Pantheon<span id="dotPantheon" class="tab-dot"></span></button>
+          <button class="shop-tab-btn" data-pane="paneMath" type="button">Math</button>
+          <button class="shop-tab-btn" data-pane="paneStats" type="button">Stats</button>
+        </nav>
+
+        <div class="shop-body">
+          <!-- TAB 1: TEMPLE BOUNTY + BUY MULTIPLIER + UPGRADES -->
+          <div id="paneUpgrades" class="shop-pane active">
+            <div id="bountyCard" class="bounty-card">
+              <div class="bounty-top">
+                <span class="bounty-kicker">ACTIVE TEMPLE BOUNTY</span>
+                <span id="bountyReward" class="bounty-reward">+45 cr · 1.5× (15s)</span>
+              </div>
+              <div id="bountyTitle" class="bounty-text">Spin the reels 12 times</div>
+              <div class="bounty-bar-row">
+                <div class="bounty-track"><div id="bountyFill" class="bounty-fill"></div></div>
+                <span id="bountyProgText" style="font-family:var(--font-mono);font-size:11px;color:#d6c3a1;">0/12</span>
+                <button id="btnClaimBounty" class="buy-btn can-buy" type="button" style="display:none;min-width:68px;padding:4px 8px;">CLAIM</button>
+              </div>
+            </div>
+
+            <div class="buy-mode-bar">
+              <div class="buy-mode-btns" role="group" aria-label="Buy Quantity">
+                <button class="buy-mode-btn active" data-buymode="1" type="button">1×</button>
+                <button class="buy-mode-btn" data-buymode="5" type="button">5×</button>
+                <button class="buy-mode-btn" data-buymode="all" type="button">Max</button>
+              </div>
+              <button id="btnBuyAllAff" class="buy-all-aff-btn" type="button" disabled title="Buy all affordable upgrades (cheapest first)">Buy All Affordable</button>
+            </div>
+
+            <div id="upgradeList" class="upgrade-list"></div>
+          </div>
+
+          <!-- TAB 2: VOLATILITY TIERS & TACTICAL RELIC CRAFTING -->
+          <div id="paneCraft" class="shop-pane">
+            <div class="section-h">Slot Volatility Tier</div>
+            <div class="vol-card-grid">
+              <button id="volCardMedium" class="vol-card vol-medium active" data-vol="medium" type="button">
+                <div class="vol-card-head">
+                  <span class="vol-card-name" style="color:#82f0bf;">Medium</span>
+                  <span class="vol-card-tag">BALANCED</span>
+                </div>
+                <div class="vol-card-desc">Full 243-Ways strips · +15% 3/4-of-a-kind pays · +20% stronger Hot Streaks.</div>
+              </button>
+              <button id="volCardHigh" class="vol-card vol-high" data-vol="high" type="button">
+                <div class="vol-card-head">
+                  <span class="vol-card-name" style="color:#ffe484;">High</span>
+                  <span class="vol-card-tag">BLANK STONES</span>
+                </div>
+                <div class="vol-card-desc">Blank Stones replace low J/10 glyphs · +45% 4/5-of-a-kind pays · +25% Wilds &amp; Bonuses.</div>
+              </button>
+              <button id="volCardExtreme" class="vol-card vol-extreme" data-vol="extreme" type="button">
+                <div class="vol-card-head">
+                  <span class="vol-card-name" style="color:#ff8a8d;">Extreme</span>
+                  <span id="volExtremeBadge" class="vol-card-tag">PRESTIGE I</span>
+                </div>
+                <div class="vol-card-desc"><strong>BONUS SYMBOLS ONLY</strong> in Base (Orbs &amp; Relics) · ~2× Bonus Odds · <strong>2.2× Bonus Payouts</strong> (full symbols restored in Free Spins!).</div>
+              </button>
+            </div>
+
+            <div class="section-h">Targeted 5-Reel Strip Crafting</div>
+            <p style="margin:0 0 8px;font-size:12px;color:#d6c3a1;">
+              Choose <strong>WHICH virtual reel</strong> gets each crafted Wild, Sun Orb, or Bonus Relic! All placements recalculate exact combinatorial RTP live.
+            </p>
+            <div id="craftBody" class="upgrade-list"></div>
+          </div>
+
+          <!-- TAB 3: CREDITS + MILESTONE GATE PRESTIGE, ERA WONDERS, SANCTUMS & PERKS -->
+          <div id="panePrestige" class="shop-pane">
+            <div id="eraWonderBanner" class="era-wonder-banner" style="display:none;"></div>
+            <div class="section-h">Era Ascension &amp; Mastery</div>
+            <div class="prestige-hero">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                <span id="ascTierHeading" style="font-family:var(--font-display);font-size:14px;font-weight:700;color:#ffe694;">ASCEND TO PRESTIGE I</span>
+                <span id="ascPendingBadge" style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:#78c0ff;">+0 Shards</span>
+              </div>
+              <div id="ascNextUnlockBox" class="prestige-unlock-box"></div>
+              <div id="gateCreditsRow" class="gate-row"><span>Credits Target</span><span id="gateCreditsVal" style="font-family:var(--font-mono);">0 / 7.50K</span></div>
+              <div class="progress-bar-track"><div id="ascProgFill" class="progress-bar-fill"></div></div>
+              <div id="gateFeatRow" class="gate-row"><span id="gateFeatLabel">Milestone Gate</span><span id="gateFeatVal" style="font-family:var(--font-mono);">0 / 3</span></div>
+              <div class="progress-bar-track"><div id="ascFeatFill" class="progress-bar-fill"></div></div>
+              <p id="ascDesc" style="margin:6px 0 9px;font-size:11px;color:#d6c3a1;">
+                Resets Credits, basic upgrades &amp; Sanctum unlock (re-unlockable at 40% Prestige discount). Keeps unlocked Bonuses, Trophies, Relics &amp; Shards — and boosts Base Stake by 1.85×!
+              </p>
+              <button id="btnAscend" class="buy-btn" type="button" style="width:100%;" disabled>Complete Credits &amp; Milestone Gate</button>
+            </div>
+
+            <div class="section-h">Bonus Unlock &amp; Mastery Ladder</div>
+            <div id="prestigeLadder" class="ladder-list"></div>
+
+            <div id="masteryRelicsSection" style="display:none;">
+              <div class="section-h">Prestige V+ Solar Relics (Mastery)</div>
+              <div id="solarRelicsList" class="upgrade-list" style="margin-bottom:12px;"></div>
+            </div>
+
+            <div class="section-h">Temple Sanctums (Re-Unlock Each Run · -40% Discount)</div>
+            <div id="sanctumList" class="upgrade-list" style="margin-bottom:12px;"></div>
+
+            <div class="section-h">Astral Shard Perks</div>
+            <div id="astralList" class="upgrade-list"></div>
+          </div>
+
+          <!-- TAB 4: SHARED PANTHEON SKILL TREE & CIVILIZATION WONDERS -->
+          <div id="panePantheon" class="shop-pane">
+            <div class="pantheon-hero">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="font-family:var(--font-display);font-size:13px;font-weight:800;color:#ffe694;">SHARED PANTHEON TREE</span>
+                <span id="pantheonPtsVal" style="font-family:var(--font-mono);font-size:12px;font-weight:800;color:#78c0ff;">0 Pantheon Pts</span>
+              </div>
+              <p style="margin:4px 0 0;font-size:11px;color:#d6c3a1;">
+                Every Prestige in <strong>Egypt</strong>, <strong>Greece</strong>, <strong>Rome</strong>, or <strong>Norse</strong> awards Pantheon Points! Spend them on permanent cross-Era blessings.
+              </p>
+            </div>
+
+            <div class="section-h">Civilization Wonders (All-Era Monuments)</div>
+            <div id="wondersList" class="wonders-list"></div>
+
+            <div class="section-h">Branching Pantheon Constellations</div>
+            <div id="pantheonTree" class="pantheon-tree"></div>
+          </div>
+
+          <!-- TAB 5: LIVE CSPRNG MATH & REEL STRIP INSPECTOR -->
+          <div id="paneMath" class="shop-pane">
+            <p style="margin:0 0 9px;font-size:12px;color:#d6c3a1;">
+              Recomputed in real time from your active Era’s live customized Web Crypto CSPRNG reel strips and Volatility Tier (Medium / High / Extreme).
+            </p>
+            <div class="kpi-grid">
+              <div class="kpi-card"><div class="kpi-label">Live Strip RTP (Raw)</div><div id="mLiveRtp" class="kpi-val" style="color:#52e3a4;">38.35%</div></div>
+              <div class="kpi-card"><div class="kpi-label">Expected Yield / Spin</div><div id="mEvSpin" class="kpi-val">3.84 cr</div></div>
+              <div class="kpi-card"><div id="mHrOddsLbl" class="kpi-label">Sun Vault Odds</div><div id="mHrOdds" class="kpi-val">Prestige I</div></div>
+              <div class="kpi-card"><div id="mFsOddsLbl" class="kpi-label">Free Spins Odds</div><div id="mFsOdds" class="kpi-val">Prestige II</div></div>
+            </div>
+
+            <div class="section-h">Live Customized Base Reel Strips</div>
+            <table class="data-table" style="margin-bottom:12px;">
+              <thead>
+                <tr><th>Reel</th><th class="num">Len</th><th id="mTopColHdr" class="num">TOP</th><th class="num">W</th><th class="num">GW</th><th id="mOrbColHdr" class="num">ORB</th><th class="num">Scat</th><th class="num">BLK</th></tr>
+              </thead>
+              <tbody id="mStripBody"></tbody>
+            </table>
+
+            <div class="section-h">25,000-Spin Live CSPRNG Verifier</div>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+              <button id="btnRunVerify" class="buy-btn can-buy" type="button" style="min-width:155px;">Run 25k Live Check</button>
+              <span id="mcVerifyStatus" style="font-family:var(--font-mono);font-size:12px;color:#b8a68a;">Idle</span>
+            </div>
+            <div id="mcVerifyOut" style="display:none;padding:9px 11px;border-radius:9px;background:rgba(12,9,6,0.8);border:1px solid var(--border-stone);font-family:var(--font-mono);font-size:11px;line-height:1.55;"></div>
+          </div>
+
+          <!-- TAB 6: STATS, TROPHIES & SAVE -->
+          <div id="paneStats" class="shop-pane">
+            <div class="subtab-bar">
+              <button id="subStatsBtn" class="subtab-btn active" type="button">Era Stats &amp; Save</button>
+              <button id="subTrophiesBtn" class="subtab-btn" type="button">Trophies (<span id="trophySubBadge">0</span>)</button>
+            </div>
+            <div id="subStatsView">
+              <div class="kpi-grid">
+                <div class="kpi-card"><div class="kpi-label">Lifetime Era Currency</div><div id="stLifetime" class="kpi-val">0</div></div>
+                <div class="kpi-card"><div class="kpi-label">Current Run Currency</div><div id="stRun" class="kpi-val">0</div></div>
+                <div class="kpi-card"><div class="kpi-label">Total Era Spins</div><div id="stSpins" class="kpi-val">0</div></div>
+                <div class="kpi-card"><div class="kpi-label">Best Hot Streak</div><div id="stStreak" class="kpi-val">0</div></div>
+                <div class="kpi-card"><div class="kpi-label">Big Wins (5%+ Goal)</div><div id="stBigWins" class="kpi-val">0</div></div>
+                <div class="kpi-card"><div class="kpi-label">Free Spins Triggered</div><div id="stPops" class="kpi-val">0</div></div>
+                <div class="kpi-card"><div class="kpi-label">Hold Bonuses / Grands</div><div id="stVaults" class="kpi-val">0 / 0</div></div>
+                <div class="kpi-card"><div class="kpi-label">Bounties Completed</div><div id="stBounties" class="kpi-val">0</div></div>
+                <div class="kpi-card"><div class="kpi-label">Biggest Single Win</div><div id="stBiggest" class="kpi-val">0</div></div>
+                <div class="kpi-card"><div class="kpi-label">Prestiges / Mastery</div><div id="stAsc" class="kpi-val">0</div></div>
+              </div>
+              <div class="section-h">Session Earnings Trend</div>
+              <div class="session-chart-box">
+                <div class="session-chart-head">
+                  <span style="font-size:11px;color:#b8a68a;">Rolling Run Currency (last 30 samples)</span>
+                  <span id="sessionRateSub" style="font-family:var(--font-mono);font-size:11px;color:#52e3a4;">+0/s</span>
+                </div>
+                <svg id="sessionChartSvg" class="session-chart-svg" viewBox="0 0 320 68" preserveAspectRatio="none" aria-label="Session Earnings Sparkline"></svg>
+              </div>
+              <div class="section-h">Big Hits &amp; Bonus History (Last 20)</div>
+              <div id="bigHitsList" class="big-hits-list"></div>
+              <div class="section-h">Save Management</div>
+              <div style="display:grid;gap:8px;">
+                <button id="btnExportSave" class="pill-btn" type="button" style="justify-content:center;">Export Save JSON</button>
+                <button id="btnImportSave" class="pill-btn" type="button" style="justify-content:center;">Import Save JSON</button>
+                <button id="btnHardReset" class="pill-btn" type="button" style="justify-content:center;border-color:rgba(255,110,112,0.5);color:#ffb0b3;">Hard Reset All Progress</button>
+              </div>
+            </div>
+            <div id="subTrophiesView" style="display:none;">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;">
+                <span>Unlocked: <strong id="trophyCount" style="color:#ffe484;">0 / 26</strong></span>
+                <span>Permanent Bonus: <strong id="trophyBonusVal" style="color:#52e3a4;">+0%</strong></span>
+              </div>
+              <div id="trophyGrid" class="trophy-grid"></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Offline Progress Modal -->
+    <div id="offlineModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Offline Progress Summary">
+      <div class="modal-card" style="text-align:center;">
+        <div class="overlay-kicker">SANCTUM IDLE REPORT</div>
+        <h2 class="overlay-title" style="margin-bottom:4px;">WELCOME BACK!</h2>
+        <div id="offTime" style="font-size:13px;color:#b8a68a;margin-bottom:8px;">Away for 0m</div>
+        <div id="offEarned" class="overlay-amount">+0</div>
+        <div id="offDetail" class="overlay-sub">Your Auto-Play cabinet kept spinning while you were away.</div>
+        <button id="btnClaimOffline" class="overlay-cta" type="button">CLAIM CREDITS</button>
+      </div>
+    </div>
+
+    <!-- Import Save JSON Modal -->
+    <div id="importModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Import Save JSON">
+      <div class="modal-card">
+        <div class="overlay-kicker">SAVE TRANSFER</div>
+        <h2 class="overlay-title" style="font-size:20px;margin-bottom:8px;">IMPORT SAVE JSON</h2>
+        <textarea id="importTextarea" rows="5" placeholder="Paste exported Solis Clicker save JSON here..." style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border-gold);background:#0f0c09;color:#f3e6cc;font-family:var(--font-mono);font-size:12px;resize:vertical;margin-bottom:10px;"></textarea>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button id="btnCancelImport" class="pill-btn" type="button">Cancel</button>
+          <button id="btnConfirmImport" class="overlay-cta" type="button" style="padding:6px 16px;">LOAD SAVE</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="symPopover" class="sym-popover" role="tooltip" aria-hidden="true"></div>
+    <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+  </div>
+
+  <script src="math.js"></script>
+  <script src="eras.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

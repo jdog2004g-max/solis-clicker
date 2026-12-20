@@ -1,0 +1,6162 @@
+(() => {
+  'use strict';
+
+  const M = window.SolisMath;
+  const E = window.SolisEras;
+  const {
+    REGULAR_SYMS, REG_SET, isScatterSym, isWildSym, VOLATILITY_MODES,
+    ERA_ORDER, ERA_META, ERA_WONDERS, PANTHEON_NODES, PATRON_GODS, getPantheonBonuses, drawModifierOrb,
+    BIT_B, BIT_G, BIT_R, FEATURE_INFO, SYM_META,
+    BASE_STAKE, AUTO_INTERVALS_MS, MOTOR_STEPS,
+    SCATTER_FS_INIT, SCATTER_FS_RETRIG, POP_INIT_FS, MID_POP_EXTRA_SPINS,
+    JACKPOTS, ORB_TABLE, SANCTUMS, PRESTIGE_LADDER, SOLAR_RELIC_DEFS,
+    UPGRADE_DEFS, ASTRAL_PERKS, TROPHY_DEFS, BOUNTY_POOL,
+    getPrestigeThreshold, getPrestigeMilestone, computeBulkBuy, getSanctumCost, getEffectiveVolatility,
+    csprngInt, drawOrbPrize, getHelpers, buildLiveStrips, computeLiveExactMath, evaluateWaysGrid,
+  } = M;
+
+  /* =========================================================================
+     1. MULTI-ERA STATE PERSISTENCE, V3 MIGRATION & FORMATTING
+     ========================================================================= */
+  const STORAGE_KEY = 'solis_clicker_v3_save';
+
+  function defaultEraState(id) {
+    const cfg = E.getEraConfig(id);
+    const upg = {};
+    cfg.upgrades.forEach((u) => { upg[u.id] = 0; });
+    const ast = {};
+    ASTRAL_PERKS.forEach((a) => { ast[a.id] = 0; });
+    const relics = {};
+    SOLAR_RELIC_DEFS.forEach((r) => { relics[r.id] = false; });
+
+    return {
+      credits: 0,
+      runCredits: 0,
+      lifetimeCredits: 0,
+      shards: 0,
+      totalShardsEarned: 0,
+      ascensions: 0,
+      sanctumUnlocked: 0,
+      highestSanctumEver: 0,
+      activeSanctum: 0,
+      autoPlayOn: false,
+      fastBonusOn: false,
+      volatility: 'medium',
+      patronGod: (PATRON_GODS[id] && PATRON_GODS[id][0]?.id) || 'ra',
+      upg,
+      astral: ast,
+      solarRelics: relics,
+      craft: { wilds: [], orbs: [], relics: [] },
+      progMults: { MINI: 0, MINOR: 0, MAJOR: 0, GRAND: 0, SUPER: 0 },
+      runFeats: {
+        hotStreaks3: 0, vaults: 0, sapphireFs: 0, doubleSanctums: 0, tripleSanctums: 0,
+        cascades3: 0, freeSpins: 0, wheels: 0, labyrinths: 0, duels5x: 0, races: 0, clusters8: 0,
+      },
+      bounty: { id: cfg.bounties[0].id, prog: 0 },
+      stats: {
+        spins: 0, bestStreak: 0, bigWins: 0, megaWins: 0,
+        highVolSpins: 0, extremeBonuses: 0,
+        vesselPops: 0, triplePops: 0, vaults: 0, grands: 0, scarabs: 0,
+        bounties: 0, biggestWin: 0,
+      },
+    };
+  }
+
+  function hydrateEraState(id, p) {
+    const def = defaultEraState(id);
+    const cfg = E.getEraConfig(id);
+    if (!p || typeof p !== 'object') return def;
+    const upg = { ...def.upg, ...(p.upg || {}) };
+    if (!upg.hotStreak && p.upg?.solarCharge) upg.hotStreak = Math.min(8, p.upg.solarCharge);
+    const astral = { ...def.astral, ...(p.astral || {}) };
+    if (!astral.aStreak && p.astral?.aFlare) astral.aStreak = Math.min(5, p.astral.aFlare);
+    let vol = p.volatility || (p.doctrine === 'jackpot' ? 'high' : 'medium');
+    if (vol === 'extreme' && (p.ascensions || 0) < 1) vol = 'high';
+    if (vol !== 'medium' && vol !== 'high' && vol !== 'extreme') vol = 'medium';
+    const validBounty = p.bounty && p.bounty.id && cfg.bounties.some((b) => b.id === p.bounty.id);
+    const eraGods = PATRON_GODS[id] || [];
+    const validPatron = eraGods.some((g) => g.id === p.patronGod) ? p.patronGod : def.patronGod;
+    return {
+      ...def,
+      ...p,
+      credits: typeof p.credits === 'number' ? p.credits : 0,
+      runCredits: typeof p.runCredits === 'number' ? p.runCredits : (typeof p.credits === 'number' ? p.credits : 0),
+      lifetimeCredits: typeof p.lifetimeCredits === 'number' ? p.lifetimeCredits : (typeof p.credits === 'number' ? p.credits : 0),
+      volatility: vol,
+      patronGod: validPatron,
+      upg,
+      astral,
+      solarRelics: { ...def.solarRelics, ...(p.solarRelics || {}) },
+      craft: {
+        wilds: Array.isArray(p.craft?.wilds) ? p.craft.wilds.slice() : [],
+        orbs: Array.isArray(p.craft?.orbs) ? p.craft.orbs.slice() : [],
+        relics: Array.isArray(p.craft?.relics) ? p.craft.relics.slice() : [],
+      },
+      progMults: { ...def.progMults, ...(p.progMults || {}) },
+      runFeats: { ...def.runFeats, ...(p.runFeats || {}) },
+      bounty: validBounty ? { ...p.bounty } : { ...def.bounty },
+      stats: { ...def.stats, ...(p.stats || {}) },
+    };
+  }
+
+  function defaultRootState() {
+    return {
+      version: 5,
+      activeEra: 'egypt',
+      unlockedEras: { egypt: true, greece: false, rome: false, norse: false },
+      wonders: { egypt: false, greece: false, rome: false, norse: false },
+      pantheon: { points: 0, totalPoints: 0, nodes: {} },
+      trophies: {},
+      autoStops: { onBonus: false, onBigWin: false, onPrestige: false },
+      bigHits: [],
+      scientific: false,
+      soundOn: true,
+      lowFx: false,
+      buyMode: '1',
+      eras: {
+        egypt: defaultEraState('egypt'),
+        greece: defaultEraState('greece'),
+        rome: defaultEraState('rome'),
+        norse: defaultEraState('norse'),
+      },
+      lastSavedAt: Date.now(),
+    };
+  }
+
+  function hydrateRootState(p) {
+    const def = defaultRootState();
+    if (!p || typeof p !== 'object') return def;
+
+    // Seamless migration from single-era v3 Egypt saves!
+    if (!p.eras && typeof p.credits === 'number') {
+      const egypt = hydrateEraState('egypt', p);
+      const retroPts = Math.max(0, (egypt.ascensions || 0) * 2);
+      const out = {
+        ...def,
+        scientific: Boolean(p.scientific),
+        soundOn: p.soundOn !== false,
+        buyMode: p.buyMode || '1',
+        trophies: { ...(p.trophies || {}) },
+        pantheon: { points: retroPts, totalPoints: retroPts, nodes: {} },
+        eras: {
+          egypt,
+          greece: defaultEraState('greece'),
+          rome: defaultEraState('rome'),
+          norse: defaultEraState('norse'),
+        },
+        lastSavedAt: p.lastSavedAt || Date.now(),
+      };
+      return out;
+    }
+
+    const eras = {
+      egypt: hydrateEraState('egypt', p.eras?.egypt),
+      greece: hydrateEraState('greece', p.eras?.greece),
+      rome: hydrateEraState('rome', p.eras?.rome),
+      norse: hydrateEraState('norse', p.eras?.norse),
+    };
+    const wonders = {
+      egypt: Boolean(p.wonders?.egypt),
+      greece: Boolean(p.wonders?.greece),
+      rome: Boolean(p.wonders?.rome),
+      norse: Boolean(p.wonders?.norse),
+    };
+    const unlockedEras = {
+      egypt: true,
+      greece: Boolean(p.unlockedEras?.greece || wonders.egypt),
+      rome: Boolean(p.unlockedEras?.rome || wonders.greece),
+      norse: Boolean(p.unlockedEras?.norse || wonders.rome),
+    };
+    const activeEra = (ERA_ORDER.includes(p.activeEra) && unlockedEras[p.activeEra]) ? p.activeEra : 'egypt';
+    const pan = p.pantheon || {};
+    const stops = p.autoStops || {};
+    return {
+      ...def,
+      version: 5,
+      activeEra,
+      unlockedEras,
+      wonders,
+      pantheon: {
+        points: typeof pan.points === 'number' ? pan.points : 0,
+        totalPoints: typeof pan.totalPoints === 'number' ? pan.totalPoints : (typeof pan.points === 'number' ? pan.points : 0),
+        nodes: { ...(pan.nodes || {}) },
+      },
+      trophies: { ...(p.trophies || {}) },
+      autoStops: {
+        onBonus: Boolean(stops.onBonus),
+        onBigWin: Boolean(stops.onBigWin),
+        onPrestige: Boolean(stops.onPrestige),
+      },
+      bigHits: Array.isArray(p.bigHits) ? p.bigHits.slice(0, 20) : [],
+      scientific: Boolean(p.scientific),
+      soundOn: p.soundOn !== false,
+      lowFx: Boolean(p.lowFx),
+      buyMode: (p.buyMode === '5' || p.buyMode === 'all') ? p.buyMode : '1',
+      eras,
+      lastSavedAt: p.lastSavedAt || Date.now(),
+    };
+  }
+
+  function loadRootState() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) return hydrateRootState(JSON.parse(raw));
+    } catch {}
+    return defaultRootState();
+  }
+
+  let rootState = loadRootState();
+  let state = rootState.eras[rootState.activeEra];
+
+  let saveDebounceTimer = null;
+  function saveState() {
+    if (saveDebounceTimer) { clearTimeout(saveDebounceTimer); saveDebounceTimer = null; }
+    rootState.lastSavedAt = Date.now();
+    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(rootState)); } catch {}
+  }
+  function scheduleSaveState(delayMs = 420) {
+    if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = setTimeout(saveState, delayMs);
+  }
+
+  const SUFFIXES = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+  function fmtNum(n, decimals = 2) {
+    if (!Number.isFinite(n)) return '0';
+    const neg = n < 0;
+    const v = Math.abs(n);
+    if (v < 1000) {
+      const str = (decimals === 0 || v >= 100) ? Math.round(v).toString() : v >= 10 ? v.toFixed(1) : v.toFixed(decimals);
+      return (neg ? '-' : '') + str;
+    }
+    if (rootState.scientific) return (neg ? '-' : '') + v.toExponential(2).replace('+', '');
+    const tier = Math.min(SUFFIXES.length - 1, Math.floor(Math.log10(v) / 3));
+    const scaled = v / Math.pow(1000, tier);
+    const d = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
+    return (neg ? '-' : '') + scaled.toFixed(d) + SUFFIXES[tier];
+  }
+
+  /* =========================================================================
+     2. ERA-AWARE ECONOMY, PANTHEON BONUSES, PASSIVE TRIBUTE & STRIPS
+     ========================================================================= */
+  const eraId = () => rootState.activeEra;
+  const eraMeta = () => ERA_META[rootState.activeEra];
+  const eraCfg = () => E.getEraConfig(rootState.activeEra);
+  const getMeta = () => ({ pantheonNodes: rootState.pantheon.nodes, wonders: rootState.wonders });
+  const getPB = () => getPantheonBonuses(rootState.pantheon.nodes, rootState.wonders);
+  function getActivePatron(id = eraId(), erSt = state) {
+    const list = PATRON_GODS[id] || PATRON_GODS.egypt;
+    return list.find((g) => g.id === erSt?.patronGod) || list[0];
+  }
+  function isPatronActiveKind(kind) {
+    return typeof runtime !== 'undefined' && runtime.patronActiveUntil > performance.now() && runtime.patronActiveKind === kind;
+  }
+  function getEffectivePopPermille(h) {
+    const now = performance.now();
+    const patron = getActivePatron();
+    const passivePop = patron.passive?.popScale || 1;
+    const activePop = isPatronActiveKind('popBoost') ? 2.5 : 1;
+    const surgeMult = (typeof runtime !== 'undefined' && runtime.resonanceBuffUntil > now) ? 3.0 : 1.0;
+    return Math.min(600, Math.round(h.basePopPermille * passivePop * activePop * surgeMult));
+  }
+  function getEffectiveHoldHitPermille(h) {
+    return Math.min(280, h.holdHitPermille + (isPatronActiveKind('holdBoost') ? 20 : 0));
+  }
+  const eraHelpers = () => {
+    const id = eraId();
+    const h = id === 'egypt' ? getHelpers(state, getMeta()) : E.getEraHelpers(id, state, getMeta());
+    const p = getActivePatron(id, state).passive || {};
+    if (p.duelAdd && typeof h.duelBonusAdd === 'number') h.duelBonusAdd += p.duelAdd;
+    if (p.streakScale && typeof h.cascadeStep === 'number') h.cascadeStep *= p.streakScale;
+    if (p.streakScale && typeof h.runeSpotScale === 'number') h.runeSpotScale *= p.streakScale;
+    return h;
+  };
+
+  const hasP1 = () => state.ascensions >= 1;
+  const hasP2 = () => state.ascensions >= 2;
+  const hasP3 = () => state.ascensions >= 3;
+  const hasP4 = () => state.ascensions >= 4;
+  const hasMastery = () => state.ascensions >= 5;
+  const hasSunVault = hasP1;
+  const hasSapphire = hasP2;
+  const hasEmerald = hasP3;
+  const hasRuby = hasP4;
+
+  const unlockedVesselKeys = () => {
+    const k = [];
+    if (hasP2()) k.push('B');
+    if (hasP3()) k.push('G');
+    if (hasP4()) k.push('R');
+    return k;
+  };
+
+  const activeVolatility = () => getEffectiveVolatility(state);
+
+  function getAstralCost(def) { return Math.round(def.baseCost * Math.pow(def.growth, state.astral[def.id] || 0)); }
+  function getEffAutoLevel(erSt = state) {
+    const base = (erSt.upg.autoSpin || 0) + (erSt.astral.aSpark || 0) + (getPB().eternalQol ? 1 : 0);
+    return Math.min(5, base);
+  }
+  function getEffMotorLevel(erSt = state) { return Math.min(4, (erSt.upg.reelMotor || 0) + (erSt.astral.aSpark || 0)); }
+  function getAutoIntervalMs(erSt = state) { return AUTO_INTERVALS_MS[getEffAutoLevel(erSt)]; }
+  function getMotorMult(erSt = state) {
+    const speedBoost = (erSt === state ? (getActivePatron().passive?.speedMult || 1) : 1);
+    return MOTOR_STEPS[getEffMotorLevel(erSt)] * speedBoost;
+  }
+  function isFastBonusUnlocked() { return (hasP2() && (state.upg.fastBonus || 0) >= 1) || getPB().eternalQol; }
+
+  function getHotStreakMult(streak) {
+    const lv = state.upg.hotStreak || 0;
+    const patronStreak = getActivePatron().passive?.streakScale || 1;
+    const streakPerk = (1 + (state.astral.aStreak || 0) * 0.15) * getPB().streakCascadeScale * patronStreak;
+    const volScale = activeVolatility() === 'medium' ? 1.2 : 1.0;
+    if (streak <= 1) return 1;
+    if (streak === 2) return 1 + (0.12 + lv * 0.03) * volScale * streakPerk;
+    if (streak === 3) return 1 + (0.26 + lv * 0.06) * volScale * streakPerk;
+    if (streak === 4) return 1 + (0.44 + lv * 0.10) * volScale * streakPerk;
+    return 1 + (0.65 + lv * 0.16) * volScale * streakPerk;
+  }
+
+  function getTrophyCount() { return Object.keys(rootState.trophies).length; }
+  function getTrophyMult() { return 1 + getTrophyCount() * 0.04; }
+
+  function getTributeBonusPct() {
+    const pb = getPB();
+    let inactiveUnlocked = 0;
+    for (const id of ERA_ORDER) {
+      if (id !== eraId() && rootState.unlockedEras[id]) inactiveUnlocked++;
+    }
+    let wondersBuilt = 0;
+    for (const id of ERA_ORDER) if (rootState.wonders[id]) wondersBuilt++;
+    const rawPct = inactiveUnlocked * 15 + wondersBuilt * 10;
+    return Math.round(rawPct * pb.tributeScale);
+  }
+  function getTributeMult() { return 1 + getTributeBonusPct() / 100; }
+
+  function getShardMult(erSt = state) { return 1 + (erSt.totalShardsEarned || 0) * 0.15; }
+  function getSanctumMult(id = eraId(), erSt = state) {
+    const list = E.getEraConfig(id).sanctums;
+    return list[erSt.activeSanctum]?.mult || 1;
+  }
+  function getPrestigeStakeMult(erSt = state) { return Math.pow(1.85, erSt.ascensions || 0); }
+  function getStakeBase(erSt = state) {
+    const pb = getPB();
+    const sundialBoost = erSt.solarRelics?.rSunDial ? 1.25 : 1.0;
+    return BASE_STAKE * getPrestigeStakeMult(erSt) * Math.pow(1.26, erSt.upg?.lever || 0) * sundialBoost * pb.stakeMult;
+  }
+  function getGlobalPermMult(id = eraId(), erSt = state) {
+    const momentumMult = 1 + (erSt.astral?.aStreak || 0) * 0.15;
+    return getSanctumMult(id, erSt) * getShardMult(erSt) * getTrophyMult() * momentumMult * getTributeMult();
+  }
+  function getLiveActiveMult() {
+    const now = performance.now();
+    let m = getGlobalPermMult();
+    if (runtime.bountyBuffUntil > now) m *= 1.5;
+    if (runtime.goldenBuffUntil > now) m *= 2.5;
+    if (isPatronActiveKind('waysBoost')) m *= 2.0;
+    return m;
+  }
+  function getEffectiveStake() { return getStakeBase() * getLiveActiveMult(); }
+
+  function getEraThreshold(id = eraId(), asc = state.ascensions) {
+    return id === 'egypt' ? getPrestigeThreshold(asc) : E.getEraPrestigeThreshold(id, asc);
+  }
+  function getEraMilestone(id = eraId(), asc = state.ascensions, feats = state.runFeats) {
+    return id === 'egypt' ? getPrestigeMilestone(asc, feats) : E.getEraPrestigeMilestone(id, asc, feats);
+  }
+  function getPrestigeWinPct(amount) {
+    return (amount / Math.max(1, getEraThreshold())) * 100;
+  }
+  function getPendingShards() {
+    const thresh = getEraThreshold();
+    if (state.runCredits < thresh) return 0;
+    return Math.max(3, Math.floor(3 * Math.pow(state.runCredits / thresh, 0.42) * (1 + state.ascensions * 0.45)));
+  }
+  function getPendingPantheonPts() {
+    return 2 + state.ascensions;
+  }
+  function isPrestigeReady() {
+    const thresh = getEraThreshold();
+    const gate = getEraMilestone();
+    return state.runCredits >= thresh && gate.cur >= gate.req;
+  }
+  function canBuildWonder(id) {
+    return !rootState.wonders[id] && rootState.unlockedEras[id] && (rootState.eras[id].ascensions || 0) >= ERA_WONDERS[id].reqAsc;
+  }
+
+  function getUnspentCraftTokens() {
+    const wildLeft = Math.max(0, (state.upg.addWilds || 0) - state.craft.wilds.length);
+    const orbLeft = hasP1() ? Math.max(0, (state.upg.addOrbs || 0) - state.craft.orbs.length) : 0;
+    const relLeft = hasP2() ? Math.max(0, (state.upg.addRelics || 0) - state.craft.relics.length) : 0;
+    return { wildLeft, orbLeft, relLeft, total: wildLeft + orbLeft + relLeft };
+  }
+
+  let LIVE_BASE_STRIPS = [];
+  let LIVE_FS_STRIPS = [];
+  let LIVE_MATH = null;
+  const ERA_EV_CACHE = { egypt: 0.3835, greece: 0.56, rome: 0.65, norse: 0.54 };
+  let eraMathJobSeq = 0;
+  let eraMathDebounceTimer = null;
+
+  function scheduleAsyncEraMath(targetEraId, immediate = false) {
+    eraMathJobSeq++;
+    const jobId = eraMathJobSeq;
+    if (eraMathDebounceTimer) { clearTimeout(eraMathDebounceTimer); eraMathDebounceTimer = null; }
+
+    const startSampling = () => {
+      eraMathDebounceTimer = null;
+      if (jobId !== eraMathJobSeq || eraId() !== targetEraId) return;
+      const stripsB = LIVE_BASE_STRIPS;
+      const stripsF = LIVE_FS_STRIPS;
+      const stSnap = state;
+      const metaSnap = getMeta();
+      const TOTAL = 1200, CHUNK = 200;
+      let done = 0, sumRet = 0, hrHits = 0, fsHits = 0, spHits = 0;
+
+      function runChunk() {
+        if (jobId !== eraMathJobSeq || eraId() !== targetEraId) return;
+        const n = Math.min(CHUNK, TOTAL - done);
+        const res = E.runEraSample(targetEraId, stSnap, stripsB, stripsF, metaSnap, n);
+        done += n;
+        sumRet += (res.rawRtp || 0) * n;
+        hrHits += res.hrHits || 0;
+        fsHits += res.fsHits || 0;
+        spHits += res.spHits || 0;
+
+        if (done < TOTAL) {
+          setTimeout(runChunk, 0);
+          return;
+        }
+        const rawRtp = sumRet / TOTAL;
+        LIVE_MATH = {
+          rawRtp,
+          refBaseWays: rawRtp * 0.6,
+          hrOneIn: hrHits > 0 ? TOTAL / hrHits : Infinity,
+          fsOneIn: fsHits > 0 ? TOTAL / fsHits : Infinity,
+          spOneIn: spHits > 0 ? TOTAL / spHits : Infinity,
+        };
+        ERA_EV_CACHE[targetEraId] = rawRtp || ERA_EV_CACHE[targetEraId];
+        if (typeof updateHud === 'function') updateHud();
+        if (typeof runtime !== 'undefined' && runtime.activeTab === 'paneMath' && typeof renderLiveMathTab === 'function') {
+          renderLiveMathTab();
+        }
+      }
+      setTimeout(runChunk, 0);
+    };
+
+    eraMathDebounceTimer = setTimeout(startSampling, immediate ? 16 : 240);
+  }
+
+  function rebuildLiveStripsAndMath(opts = {}) {
+    const id = eraId();
+    const meta = getMeta();
+    if (id === 'egypt') {
+      eraMathJobSeq++;
+      if (eraMathDebounceTimer) { clearTimeout(eraMathDebounceTimer); eraMathDebounceTimer = null; }
+      const built = buildLiveStrips(state, meta);
+      LIVE_BASE_STRIPS = built.base;
+      LIVE_FS_STRIPS = built.fs;
+      LIVE_MATH = computeLiveExactMath(state, LIVE_BASE_STRIPS, LIVE_FS_STRIPS, meta);
+      ERA_EV_CACHE[id] = LIVE_MATH.rawRtp || 0.4;
+    } else {
+      const built = E.buildEraStrips(id, state, meta);
+      LIVE_BASE_STRIPS = built.base;
+      LIVE_FS_STRIPS = built.fs;
+      if (!LIVE_MATH || opts.eraSwitch) {
+        const cached = ERA_EV_CACHE[id] || 0.56;
+        LIVE_MATH = { rawRtp: cached, refBaseWays: cached * 0.6, hrOneIn: Infinity, fsOneIn: Infinity, spOneIn: Infinity };
+      }
+      scheduleAsyncEraMath(id, Boolean(opts.immediate));
+    }
+  }
+
+  function getPassiveRateForEra(id) {
+    if (!rootState.unlockedEras[id] || id === eraId()) return 0;
+    const erSt = rootState.eras[id];
+    const pb = getPB();
+    const interval = getAutoIntervalMs(erSt);
+    const spinsPerSec = Math.max(0.28, interval ? (1000 / interval) * 0.55 : 0.28);
+    const ev = ERA_EV_CACHE[id] || 0.45;
+    return spinsPerSec * getStakeBase(erSt) * getGlobalPermMult(id, erSt) * ev * 0.5 * pb.tributeScale;
+  }
+
+  /* =========================================================================
+     3. BESPOKE SVG ARTWORK (EGYPT + GREECE + ROME) & AUDIO ENGINE
+     ========================================================================= */
+  function getEgyptSymbolSVG(sym, wildMult = 1) {
+    switch (sym) {
+      case 'SUN':
+        return `<svg viewBox="0 0 100 100"><g fill="#f2bc4b" opacity="0.9"><polygon points="50,3 55,18 45,18"/><polygon points="24,10 35,22 27,26"/><polygon points="76,10 73,26 65,22"/><polygon points="10,28 24,33 19,40"/><polygon points="90,28 81,40 76,33"/></g><path d="M22,28 Q50,12 78,28 L88,78 Q72,84 64,76 L62,48 L38,48 L36,76 Q28,84 12,78 Z" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><g stroke="url(#gLapisSun)" stroke-width="3.2" stroke-linecap="round"><line x1="25" y1="36" x2="75" y2="36"/><line x1="21" y1="46" x2="36" y2="46"/><line x1="64" y1="46" x2="79" y2="46"/><line x1="18" y1="56" x2="35" y2="56"/><line x1="65" y1="56" x2="82" y2="56"/><line x1="16" y1="66" x2="34" y2="66"/><line x1="66" y1="66" x2="84" y2="66"/></g><path d="M35,38 Q50,32 65,38 L63,68 Q50,82 37,68 Z" fill="url(#gGoldSun)" stroke="#6e440a" stroke-width="1.8"/><circle cx="50" cy="28" r="5" fill="#d9323a" stroke="#fff0b0" stroke-width="1.5"/><path d="M40,51 Q44,48 48,51 Q44,54 40,51 Z" fill="#13253a"/><circle cx="44" cy="51" r="1.5" fill="#78e8ff"/><path d="M52,51 Q56,48 60,51 Q56,54 52,51 Z" fill="#13253a"/><circle cx="56" cy="51" r="1.5" fill="#78e8ff"/><path d="M45,76 L55,76 L53,94 L47,94 Z" fill="url(#gLapisSun)" stroke="#f6d378" stroke-width="1.5"/></svg>`;
+      case 'ANU':
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="54" r="39" fill="#101b2e" stroke="url(#gAnuGold)" stroke-width="3"/><path d="M35,42 L29,8 L45,30 Z" fill="url(#gAnuObs)" stroke="url(#gAnuGold)" stroke-width="2"/><path d="M53,34 L63,8 L65,40 Z" fill="url(#gAnuObs)" stroke="url(#gAnuGold)" stroke-width="2"/><path d="M32,42 Q48,28 65,42 L84,54 L80,62 L61,60 L66,85 L32,85 Z" fill="url(#gAnuObs)" stroke="url(#gAnuGold)" stroke-width="2"/><path d="M30,72 Q49,82 68,72 L70,86 Q49,94 28,86 Z" fill="url(#gAnuGold)"/><path d="M33,78 Q49,86 65,78" fill="none" stroke="#2d72c9" stroke-width="3"/><polygon points="52,47 61,45 58,52 50,51" fill="#63c2ff"/><circle cx="55.5" cy="48.5" r="1.8" fill="#ffffff"/></svg>`;
+      case 'PHX':
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="30" r="16" fill="url(#gPhxGold)" stroke="#fff3c2" stroke-width="1.5"/><path d="M50,48 C34,32 14,24 6,34 C12,48 22,58 38,62 L50,56 Z" fill="url(#gPhxRed)" stroke="url(#gPhxGold)" stroke-width="2"/><path d="M50,48 C66,32 86,24 94,34 C88,48 78,58 62,62 L50,56 Z" fill="url(#gPhxRed)" stroke="url(#gPhxGold)" stroke-width="2"/><path d="M16,38 L38,50 M18,47 L38,55 M84,38 L62,50 M82,47 L62,55" stroke="#ffd875" stroke-width="1.8"/><path d="M41,42 Q50,34 59,42 L56,74 L64,90 L50,82 L36,90 L44,74 Z" fill="url(#gPhxGold)" stroke="#693b08" stroke-width="1.8"/><circle cx="50" cy="54" r="5" fill="#d92b32" stroke="#fff2b5" stroke-width="1.4"/></svg>`;
+      case 'ANK':
+        return `<svg viewBox="0 0 100 100"><path d="M50,10 C32,10 26,28 36,44 L44,54 L56,54 L64,44 C74,28 68,10 50,10 Z M50,20 C59,20 60,31 54,41 L50,46 L46,41 C40,31 41,20 50,20 Z" fill="url(#gAnkGold)" stroke="#5c3605" stroke-width="2" fill-rule="evenodd"/><rect x="20" y="50" width="60" height="12" rx="4" fill="url(#gAnkGold)" stroke="#5c3605" stroke-width="2"/><path d="M43,54 L57,54 L60,92 L40,92 Z" fill="url(#gAnkGold)" stroke="#5c3605" stroke-width="2"/><polygon points="50,44 60,56 50,68 40,56" fill="url(#gAnkEm)" stroke="#fff3bf" stroke-width="1.8"/></svg>`;
+      case 'W': {
+        const wLbl = wildMult > 1 ? `WILD ${wildMult}×` : 'WILD';
+        return `<svg viewBox="0 0 100 100"><path d="M50,42 C32,20 12,18 6,34 C12,50 26,56 42,54 Z" fill="url(#gWildGold)" stroke="#593204" stroke-width="2"/><path d="M50,42 C68,20 88,18 94,34 C88,50 74,56 58,54 Z" fill="url(#gWildGold)" stroke="#593204" stroke-width="2"/><circle cx="50" cy="18" r="11" fill="url(#gWildOrb)" stroke="#fff8cc" stroke-width="1.5"/><ellipse cx="50" cy="50" rx="18" ry="22" fill="#175c48" stroke="url(#gWildGold)" stroke-width="3"/><line x1="50" y1="36" x2="50" y2="71" stroke="#f6d378" stroke-width="2"/><rect x="10" y="68" width="80" height="24" rx="6" fill="#211204" stroke="#ffe484" stroke-width="2"/><text x="50" y="85" text-anchor="middle" fill="#ffe794" font-family="Georgia,serif" font-weight="800" font-size="13">${wLbl}</text></svg>`;
+      }
+      case 'GW': {
+        const gwLbl = `GOLD ${(wildMult * 2).toFixed(0)}×`;
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="44" fill="rgba(255,214,82,0.18)" stroke="#fff2a6" stroke-width="2" stroke-dasharray="5 3"/><path d="M50,42 C30,16 10,14 4,32 C10,50 26,56 42,54 Z" fill="url(#gGoldenWild)" stroke="#7a3e04" stroke-width="2"/><path d="M50,42 C70,16 90,14 96,32 C90,50 74,56 58,54 Z" fill="url(#gGoldenWild)" stroke="#7a3e04" stroke-width="2"/><circle cx="50" cy="16" r="12" fill="#ffffff" stroke="#ffe478" stroke-width="2.5"/><ellipse cx="50" cy="49" rx="18" ry="22" fill="url(#gGoldenWild)" stroke="#fff9d6" stroke-width="2.8"/><rect x="8" y="68" width="84" height="24" rx="6" fill="#3a1604" stroke="#fff6b8" stroke-width="2.2"/><text x="50" y="85" text-anchor="middle" fill="#fff6c4" font-family="Georgia,serif" font-weight="800" font-size="13">${gwLbl}</text></svg>`;
+      }
+      case 'SC_B':
+      case 'SC_G':
+      case 'SC_R': {
+        const cfg = {
+          SC_B: { bg: 'url(#gScBlue)',  rim: '#8ccaff', gem: '#cceaff', pill: '#0b2245', lbl: 'MULT' },
+          SC_G: { bg: 'url(#gScGreen)', rim: '#78f5be', gem: '#ccffe6', pill: '#073622', lbl: 'SURGE' },
+          SC_R: { bg: 'url(#gScRed)',   rim: '#ff9699', gem: '#ffd6d7', pill: '#45090c', lbl: 'WILDS' },
+        }[sym];
+        return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="${cfg.bg}" stroke="${cfg.rim}" stroke-width="2.8"/><polygon points="50,14 63,31 50,48 37,31" fill="${cfg.gem}" stroke="#fff" stroke-width="1.2"/><polygon points="18,68 82,68 72,54 28,54" fill="url(#gScPyr)" stroke="#4f2d04" stroke-width="1.5"/><polygon points="27,54 73,54 64,42 36,42" fill="url(#gScPyr)" stroke="#4f2d04" stroke-width="1.5"/><rect x="10" y="70" width="80" height="21" rx="5" fill="${cfg.pill}" stroke="${cfg.rim}" stroke-width="1.8"/><text x="50" y="85" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-weight="800" font-size="13">${cfg.lbl}</text></svg>`;
+      }
+      case 'ORB':
+        return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="40" fill="none" stroke="#ffbd3d" stroke-width="2.5" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="34" fill="url(#gOrbCore)" stroke="#fff0b0" stroke-width="2.5"/><ellipse cx="40" cy="34" rx="10" ry="6" fill="#fff" opacity="0.35" transform="rotate(-24 40 34)"/></svg>`;
+      case 'BLANK':
+        return `<svg viewBox="0 0 100 100"><polygon points="22,14 78,14 86,22 86,78 78,86 22,86 14,78 14,22" fill="#18130e" stroke="#473824" stroke-width="2"/><polygon points="28,22 72,22 78,28 78,72 72,78 28,78 22,72 22,28" fill="#120e0a" stroke="#302518" stroke-width="1.4"/><polygon points="50,34 62,50 50,66 38,50" fill="none" stroke="#59462d" stroke-width="1.8" opacity="0.65"/><circle cx="50" cy="50" r="3" fill="#59462d" opacity="0.55"/></svg>`;
+      default: {
+        const st = { A: ['A','#f5a578'], K: ['K','#9cc9ff'], Q: ['Q','#89f0c2'], J: ['J','#ffe099'], T: ['10','#96ecef'] }[sym] || [sym,'#ffe6a3'];
+        return `<svg viewBox="0 0 100 100"><polygon points="22,12 78,12 88,22 88,78 78,88 22,88 12,78 12,22" fill="#231c14" stroke="#9e742d" stroke-width="2.5"/><polygon points="26,18 74,18 82,26 82,74 74,82 26,82 18,74 18,26" fill="url(#gTab${sym})" stroke="${st[1]}" stroke-width="1.6"/><text x="50" y="64" text-anchor="middle" fill="#fff7e2" stroke="#1f1407" stroke-width="2.5" paint-order="stroke" font-family="Georgia,serif" font-weight="800" font-size="${sym === 'T' ? '36' : '44'}">${st[0]}</text></svg>`;
+      }
+    }
+  }
+
+  const SVG_CACHE = new Map();
+  function getSymbolSVG(sym, wildMult = 1, duelMult = null) {
+    const id = eraId();
+    const key = `${id}|${sym}|${wildMult}|${duelMult || ''}`;
+    let cached = SVG_CACHE.get(key);
+    if (cached !== undefined) return cached;
+    cached = id === 'egypt' ? getEgyptSymbolSVG(sym, wildMult) : E.getEraSymbolSVG(id, sym, wildMult, duelMult);
+    if (SVG_CACHE.size > 420) SVG_CACHE.clear();
+    SVG_CACHE.set(key, cached);
+    return cached;
+  }
+
+  class CasinoAudio {
+    constructor() { this.ctx = null; this.on = rootState.soundOn; }
+    unlock() {
+      if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ctx = new AC(); }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    }
+    t(f, d, type = 'sine', g = 0.14, delay = 0, fe = null) {
+      if (!this.on || !this.ctx) return;
+      const now = this.ctx.currentTime + delay;
+      const o = this.ctx.createOscillator(), gn = this.ctx.createGain();
+      o.type = type; o.frequency.setValueAtTime(f, now);
+      if (fe) o.frequency.exponentialRampToValueAtTime(Math.max(20, fe), now + d);
+      gn.gain.setValueAtTime(0.0001, now);
+      gn.gain.exponentialRampToValueAtTime(g * 0.45, now + 0.008);
+      gn.gain.exponentialRampToValueAtTime(0.0001, now + d);
+      o.connect(gn); gn.connect(this.ctx.destination);
+      o.start(now); o.stop(now + d + 0.02);
+    }
+    leverPull() { this.unlock(); this.t(210, 0.09, 'sawtooth', 0.11, 0, 120); this.t(380, 0.06, 'triangle', 0.1, 0.04, 520); }
+    reelWhirrTick(activeCount = 5) { const f = 260 + activeCount * 28 + csprngInt(40); this.t(f, 0.024, 'triangle', 0.036, 0, f * 0.72); }
+    reelStop(c, sp) { this.t(112 - c * 5, 0.11, 'triangle', 0.19, 0, 46); if (sp) this.t(560 + c * 80, 0.24, 'sine', 0.2, 0.02); }
+    cascadePop(step) { const f = 440 * Math.pow(1.12, Math.min(8, step)); this.t(f, 0.16, 'triangle', 0.18, 0, f * 1.35); this.t(f * 1.5, 0.14, 'sine', 0.13, 0.04); }
+    lightningStrike(step = 1) {
+      const pitch = Math.pow(1.09, Math.min(8, Math.max(0, step - 1)));
+      this.t(1480 * pitch, 0.075, 'sawtooth', 0.15, 0, 320);
+      this.t(2150 * pitch, 0.06, 'square', 0.075, 0.015, 780);
+      this.t(96 * Math.min(1.35, pitch), 0.24, 'triangle', 0.22, 0.01, 42);
+      this.t(520 * pitch, 0.16, 'sine', 0.12, 0.055, 740 * pitch);
+    }
+    cascadeLand() {
+      this.t(165, 0.085, 'triangle', 0.13, 0, 68);
+      this.t(410, 0.055, 'sine', 0.07, 0.015, 290);
+    }
+    duelClash() { this.t(820, 0.09, 'sawtooth', 0.16, 0, 240); this.t(1240, 0.14, 'triangle', 0.15, 0.03, 620); }
+    suspenseBeat(stage, prog, kind) {
+      const bf = (kind === 'orb' ? 118 : 136) * (1 + (stage - 1) * 0.14 + prog * 0.34);
+      this.t(bf, 0.13, 'triangle', 0.22, 0, bf * 0.62);
+      this.t((kind === 'orb' ? 540 : 660) * (1 + prog * 0.55), 0.14, 'sine', 0.12, 0.015);
+    }
+    nearMissSigh() { this.t(440, 0.26, 'sine', 0.12, 0, 210); }
+    vesselShimmer() { this.t(480, 0.34, 'sine', 0.14, 0, 880); this.t(720, 0.34, 'triangle', 0.09, 0.04, 1180); }
+    sealCrack() { this.t(190, 0.14, 'sawtooth', 0.16, 0, 82); this.t(784, 0.28, 'triangle', 0.18, 0.04); this.t(1046.5, 0.32, 'sine', 0.18, 0.1); }
+    coinTick(p) { this.t(740 + p * 420, 0.045, 'triangle', 0.09); }
+    win(tier, streak = 1) {
+      const pitchShift = Math.pow(1.06, Math.min(8, Math.max(0, streak - 1)));
+      const notes = tier >= 2
+        ? [392, 523.25, 659.25, 783.99, 1046.5, 1318.5, 1568]
+        : tier === 1 ? [440, 554.37, 659.25, 880, 1108.7]
+        : [523.25, 659.25, 783.99];
+      notes.forEach((f, i) => this.t(f * pitchShift, tier >= 1 ? 0.34 : 0.18, 'triangle', 0.16, i * 0.055));
+    }
+    vesselPop() { this.t(115, 0.36, 'triangle', 0.26, 0, 52); [523, 659, 784, 1046, 1318].forEach((f, i) => this.t(f, 0.32, 'sine', 0.18, 0.03 + i * 0.045)); }
+    upgrade() { this.t(523.25, 0.11, 'triangle', 0.16, 0); this.t(783.99, 0.16, 'sine', 0.16, 0.06); }
+    scarab() { [659, 880, 1174, 1568].forEach((f, i) => this.t(f, 0.22, 'sine', 0.18, i * 0.045)); }
+    ascend() { [130, 196, 261, 392, 523, 784, 1046, 1318].forEach((f, i) => this.t(f, 0.56, 'triangle', 0.19, i * 0.065)); }
+  }
+  const sfx = new CasinoAudio();
+
+  /* =========================================================================
+     4. DOM REFERENCES & LIVE RUNTIME STATE
+     ========================================================================= */
+  const $ = (id) => document.getElementById(id);
+
+  const dom = {
+    app: $('app'), sanctumHeaderSub: $('sanctumHeaderSub'),
+    eraBtns: { egypt: $('eraBtnEgypt'), greece: $('eraBtnGreece'), rome: $('eraBtnRome'), norse: $('eraBtnNorse') },
+    eraSubs: { egypt: $('eraSubEgypt'), greece: $('eraSubGreece'), rome: $('eraSubRome'), norse: $('eraSubNorse') },
+    btnFastBonus: $('btnFastBonus'), btnFxMode: $('btnFxMode'), btnNotation: $('btnNotation'), btnSound: $('btnSound'),
+    currencyLabel: $('currencyLabel'), shardsLabel: $('shardsLabel'),
+    creditsVal: $('creditsVal'), cpsVal: $('cpsVal'), stakeVal: $('stakeVal'), wildMultLbl: $('wildMultLbl'),
+    prestigeTierVal: $('prestigeTierVal'), prestigeProgLbl: $('prestigeProgLbl'),
+    shardsVal: $('shardsVal'), shardMultLbl: $('shardMultLbl'),
+
+    jackpotStrip: $('jackpotStrip'),
+    jpCards: { SUPER: $('jpCardSUPER'), GRAND: $('jpCardGRAND'), MAJOR: $('jpCardMAJOR'), MINOR: $('jpCardMINOR'), MINI: $('jpCardMINI') },
+    jpVals:  { SUPER: $('jpValSUPER'),  GRAND: $('jpValGRAND'),  MAJOR: $('jpValMAJOR'),  MINOR: $('jpValMINOR'),  MINI: $('jpValMINI') },
+
+    vesselsStrip: $('vesselsStrip'),
+    vessels: { B: $('vesselB'), G: $('vesselG'), R: $('vesselR') },
+    vTitles: { B: $('vTitleB'), G: $('vTitleG'), R: $('vTitleR') },
+    vBadges: { B: $('vBadgeB'), G: $('vBadgeG'), R: $('vBadgeR') },
+    vSubs:   { B: $('vSubB'),   G: $('vSubG'),   R: $('vSubR') },
+
+    cabinetOuter: $('cabinetOuter'), eraAmbience: $('eraAmbience'),
+    modeBadge: $('modeBadge'), cascadeMultPill: $('cascadeMultPill'), modeInfo: $('modeInfo'), modeRight: $('modeRight'),
+    reelsViewport: $('reelsViewport'), fxOverlaySvg: $('fxOverlaySvg'), suspenseBanner: $('suspenseBanner'),
+    symPopover: $('symPopover'),
+    reelCols: [0, 1, 2, 3, 4, 5].map((i) => $('reelCol' + i)),
+    reelTracks: [0, 1, 2, 3, 4, 5].map((i) => $('reelTrack' + i)),
+    suspBadges: [0, 1, 2, 3, 4, 5].map((i) => $('suspBadge' + i)),
+    vaultOverlay: $('vaultOverlay'),
+    cabinetOverlay: $('cabinetOverlay'), overlayCard: $('overlayCard'),
+    ovKicker: $('ovKicker'), ovTitle: $('ovTitle'), ovAmount: $('ovAmount'), ovSub: $('ovSub'),
+    ovCustomArea: $('ovCustomArea'), ovBtn: $('ovBtn'),
+    winCalloutBar: $('winCalloutBar'), winTallyNum: $('winTallyNum'),
+    winTickerMsg: $('winTickerMsg'), winTickerStops: $('winTickerStops'),
+
+    patronBar: $('patronBar'), patronGodList: $('patronGodList'), patronPassiveReadout: $('patronPassiveReadout'),
+    btnPatronActive: $('btnPatronActive'), patronActiveTitle: $('patronActiveTitle'), patronActiveTimer: $('patronActiveTimer'),
+    volStatusTitle: $('volStatusTitle'), totalMultReadout: $('totalMultReadout'),
+    chipStreak: $('chipStreak'), chipTrophy: $('chipTrophy'), chipTribute: $('chipTribute'),
+    chipPatronActive: $('chipPatronActive'),
+    chipBountyBuff: $('chipBountyBuff'), chipGoldenBuff: $('chipGoldenBuff'), chipResonance: $('chipResonance'),
+    smartStopsRow: $('smartStopsRow'), stopBonus: $('stopBonus'), stopBigWin: $('stopBigWin'), stopPrestige: $('stopPrestige'),
+    btnVolMedium: $('btnVolMedium'), btnVolHigh: $('btnVolHigh'), btnVolExtreme: $('btnVolExtreme'),
+    btnAutoToggle: $('btnAutoToggle'), autoBtnSub: $('autoBtnSub'),
+    btnSpin: $('btnSpin'), spinBtnLabel: $('spinBtnLabel'), spinBtnSub: $('spinBtnSub'),
+
+    tabUpgradesBtn: $('tabUpgradesBtn'), dotUpgrades: $('dotUpgrades'),
+    tabCraftBtn: $('tabCraftBtn'), dotCraft: $('dotCraft'),
+    tabPrestigeBtn: $('tabPrestigeBtn'), dotPrestige: $('dotPrestige'),
+    tabPantheonBtn: $('tabPantheonBtn'), dotPantheon: $('dotPantheon'),
+
+    bountyCard: $('bountyCard'), bountyReward: $('bountyReward'), bountyTitle: $('bountyTitle'),
+    bountyFill: $('bountyFill'), bountyProgText: $('bountyProgText'), btnClaimBounty: $('btnClaimBounty'),
+    btnBuyAllAff: $('btnBuyAllAff'), upgradeList: $('upgradeList'),
+
+    volCardMedium: $('volCardMedium'), volCardHigh: $('volCardHigh'), volCardExtreme: $('volCardExtreme'),
+    volExtremeBadge: $('volExtremeBadge'), craftBody: $('craftBody'),
+
+    eraWonderBanner: $('eraWonderBanner'),
+    ascTierHeading: $('ascTierHeading'), ascPendingBadge: $('ascPendingBadge'),
+    ascNextUnlockBox: $('ascNextUnlockBox'),
+    gateCreditsRow: $('gateCreditsRow'), gateCreditsVal: $('gateCreditsVal'), ascProgFill: $('ascProgFill'),
+    gateFeatRow: $('gateFeatRow'), gateFeatLabel: $('gateFeatLabel'), gateFeatVal: $('gateFeatVal'), ascFeatFill: $('ascFeatFill'),
+    btnAscend: $('btnAscend'), prestigeLadder: $('prestigeLadder'),
+    masteryRelicsSection: $('masteryRelicsSection'), solarRelicsList: $('solarRelicsList'),
+    sanctumList: $('sanctumList'), astralList: $('astralList'),
+
+    pantheonPtsVal: $('pantheonPtsVal'), wondersList: $('wondersList'), pantheonTree: $('pantheonTree'),
+
+    mLiveRtp: $('mLiveRtp'), mEvSpin: $('mEvSpin'), mHrOddsLbl: $('mHrOddsLbl'), mHrOdds: $('mHrOdds'),
+    mFsOddsLbl: $('mFsOddsLbl'), mFsOdds: $('mFsOdds'), mTopColHdr: $('mTopColHdr'), mOrbColHdr: $('mOrbColHdr'),
+    mStripBody: $('mStripBody'), btnRunVerify: $('btnRunVerify'), mcVerifyStatus: $('mcVerifyStatus'), mcVerifyOut: $('mcVerifyOut'),
+
+    subStatsBtn: $('subStatsBtn'), subTrophiesBtn: $('subTrophiesBtn'),
+    subStatsView: $('subStatsView'), subTrophiesView: $('subTrophiesView'), trophySubBadge: $('trophySubBadge'),
+    trophyCount: $('trophyCount'), trophyBonusVal: $('trophyBonusVal'), trophyGrid: $('trophyGrid'),
+    stLifetime: $('stLifetime'), stRun: $('stRun'), stSpins: $('stSpins'), stStreak: $('stStreak'),
+    stBigWins: $('stBigWins'), stPops: $('stPops'), stVaults: $('stVaults'), stBounties: $('stBounties'),
+    stBiggest: $('stBiggest'), stAsc: $('stAsc'),
+    sessionChartSvg: $('sessionChartSvg'), sessionRateSub: $('sessionRateSub'), bigHitsList: $('bigHitsList'),
+    btnExportSave: $('btnExportSave'), btnHardReset: $('btnHardReset'),
+
+    offlineModal: $('offlineModal'), offTime: $('offTime'), offEarned: $('offEarned'),
+    offDetail: $('offDetail'), btnClaimOffline: $('btnClaimOffline'), toastStack: $('toastStack'),
+  };
+
+  function makeInitialGridForEra(id) {
+    if (id === 'greece') {
+      return [
+        ['LYRE', 'ZEUS', 'HELM', 'LAUREL'],
+        ['ATHENA', 'W_G', 'AMPHORA', 'PEGASUS'],
+        ['POSEIDON', 'ZEUS', 'LYRE', 'OMEGA'],
+        ['PEGASUS', 'W_G', 'ATHENA', 'HELM'],
+        ['AMPHORA', 'ZEUS', 'POSEIDON', 'LAUREL'],
+        ['HELM', 'LYRE', 'ATHENA', 'OMEGA'],
+      ];
+    }
+    if (id === 'rome') {
+      return [
+        ['SHIELD', 'CAESAR', 'CHARIOT', 'SWORD'],
+        ['GLAD', 'W_R', 'LION', 'WREATH'],
+        ['EAGLE', 'CAESAR', 'SHIELD', 'COIN_LOW'],
+        ['LION', 'W_R', 'GLAD', 'SWORD'],
+        ['CHARIOT', 'CAESAR', 'EAGLE', 'WREATH'],
+      ];
+    }
+    if (id === 'norse') {
+      return [
+        ['RUNE_F', 'ODIN', 'VALKYRIE', 'AXE', 'RUNE_U'],
+        ['THOR', 'W_N', 'WOLF', 'HELM_N', 'RUNE_T'],
+        ['RAVEN', 'ODIN', 'MJOLNIR', 'RUNE_A', 'SHIELD_N'],
+        ['WOLF', 'W_N', 'THOR', 'AXE', 'RUNE_F'],
+        ['VALKYRIE', 'ODIN', 'RAVEN', 'RUNE_U', 'HELM_N'],
+        ['MJOLNIR', 'THOR', 'SHIELD_N', 'RUNE_T', 'RUNE_A'],
+      ];
+    }
+    return [
+      ['A', 'SUN', 'ANK'],
+      ['ANU', 'W', 'PHX'],
+      ['K', 'SUN', 'Q'],
+      ['ANK', 'W', 'A'],
+      ['PHX', 'SUN', 'K'],
+    ];
+  }
+
+  const runtime = {
+    phase: 'IDLE',
+    slamBoost: 1,
+    hotStreak: 0,
+    bountyBuffUntil: 0,
+    goldenBuffUntil: 0,
+    resonanceBuffUntil: 0,
+    patronActiveUntil: 0,
+    patronCooldownUntil: 0,
+    patronActiveKind: null,
+    patronActiveGodId: null,
+    activeFeatureMask: 0,
+    activeRuneSpots: null,
+    wasPrestigeReady: false,
+    sessionPoints: [],
+    lastChartSampleAt: 0,
+    displayCredits: state.credits,
+    currentGrid: makeInitialGridForEra(rootState.activeEra),
+    recentEarnings: [],
+    activeTab: 'paneUpgrades',
+    statsSubTab: 'stats',
+    mcRunning: false,
+    lastSpinEndAt: 0,
+    lastSaveAt: performance.now(),
+    lastTickAt: performance.now(),
+    overlayResolver: null,
+    overlayTimer: null,
+    overlayAllowBackdrop: true,
+    nextScarabAt: performance.now() + 45000,
+    activeScarabEl: null,
+    ascConfirmUntil: 0,
+    resetConfirmUntil: 0,
+    pendingOfflineCredits: 0,
+    countUpToken: 0,
+  };
+
+  /* =========================================================================
+     5. ROLLING BALANCE HUD, VISUAL FX, TROPHIES & TEMPLE BOUNTIES
+     ========================================================================= */
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  function getCellHeight() {
+    const col = dom.reelCols[0];
+    const rows = eraMeta().rows;
+    return col && col.clientHeight ? col.clientHeight / rows : (rows === 5 ? 68 : rows === 4 ? 88 : 124);
+  }
+  function getViewportCenter() {
+    const r = dom.reelsViewport.getBoundingClientRect();
+    return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.45 };
+  }
+
+  function setText(el, str) {
+    if (el && el.textContent !== str) el.textContent = str;
+  }
+
+  let rollingCreditsRaf = 0;
+  function requestRollingCreditsUpdate() {
+    if (document.hidden) {
+      runtime.displayCredits = state.credits;
+      setText(dom.creditsVal, fmtNum(runtime.displayCredits));
+      return;
+    }
+    if (Math.abs(state.credits - runtime.displayCredits) < 0.05) {
+      runtime.displayCredits = state.credits;
+      setText(dom.creditsVal, fmtNum(runtime.displayCredits));
+      return;
+    }
+    if (rollingCreditsRaf) return;
+    function step() {
+      rollingCreditsRaf = 0;
+      const diff = state.credits - runtime.displayCredits;
+      if (Math.abs(diff) < 0.05 || document.hidden) {
+        runtime.displayCredits = state.credits;
+        setText(dom.creditsVal, fmtNum(runtime.displayCredits));
+        return;
+      }
+      runtime.displayCredits += diff * 0.24;
+      setText(dom.creditsVal, fmtNum(runtime.displayCredits));
+      rollingCreditsRaf = requestAnimationFrame(step);
+    }
+    rollingCreditsRaf = requestAnimationFrame(step);
+  }
+
+  function startRollingCreditsLoop() {
+    runtime.displayCredits = state.credits;
+    setText(dom.creditsVal, fmtNum(runtime.displayCredits));
+  }
+
+  function applyFxModeUI() {
+    const low = Boolean(rootState.lowFx);
+    if (dom.app) dom.app.classList.toggle('low-fx', low);
+    if (dom.btnFxMode) {
+      dom.btnFxMode.textContent = low ? 'FX: Low' : 'FX: Full';
+      dom.btnFxMode.classList.toggle('active', !low);
+    }
+  }
+
+  let activeFxParticles = 0;
+  function getParticleBudget() {
+    return rootState.lowFx ? 10 : 48;
+  }
+
+  function spawnFloatPopup(x, y, text, cls = '') {
+    if (document.hidden) return;
+    const el = document.createElement('div');
+    el.className = 'float-popup' + (cls ? ' ' + cls : '');
+    el.textContent = text;
+    el.style.left = `${x + (csprngInt(32) - 16)}px`;
+    el.style.top = `${y + (csprngInt(16) - 8)}px`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1160);
+  }
+
+  function spawnParticleBurst(x, y, color = '#ffe07d', count = 12) {
+    if (document.hidden) return;
+    const cap = Math.min(rootState.lowFx ? Math.ceil(count * 0.35) : count, Math.max(0, getParticleBudget() - activeFxParticles));
+    for (let i = 0; i < cap; i++) {
+      activeFxParticles++;
+      const p = document.createElement('div');
+      p.className = 'burst-particle';
+      p.style.left = `${x}px`; p.style.top = `${y}px`;
+      p.style.background = color;
+      if (!rootState.lowFx) p.style.boxShadow = `0 0 8px ${color}`;
+      const angle = (csprngInt(360) * Math.PI) / 180;
+      const dist = 36 + csprngInt(80);
+      document.body.appendChild(p);
+      requestAnimationFrame(() => {
+        p.style.transform = `translate(${(Math.cos(angle) * dist).toFixed(1)}px, ${(Math.sin(angle) * dist - 14).toFixed(1)}px) scale(0.25)`;
+        p.style.opacity = '0';
+      });
+      setTimeout(() => { p.remove(); activeFxParticles = Math.max(0, activeFxParticles - 1); }, 740);
+    }
+  }
+
+  function spawnCoinShower(count = 26) {
+    if (document.hidden) return;
+    const desired = rootState.lowFx ? Math.min(8, Math.ceil(count * 0.25)) : count;
+    const cap = Math.min(desired, Math.max(0, getParticleBudget() - activeFxParticles));
+    if (cap <= 0) return;
+    const pt = getViewportCenter();
+    for (let i = 0; i < cap; i++) {
+      activeFxParticles++;
+      const c = document.createElement('div');
+      c.className = 'coin-particle';
+      const sx = pt.x + (csprngInt(160) - 80), sy = pt.y + (csprngInt(40) - 20);
+      c.style.left = `${sx}px`; c.style.top = `${sy}px`;
+      document.body.appendChild(c);
+      const dx = (csprngInt(360) - 180), dy = -120 - csprngInt(140), fallY = 140 + csprngInt(160), delay = csprngInt(240);
+      setTimeout(() => {
+        c.style.transform = `translate(${dx}px, ${dy}px) rotate(${csprngInt(360)}deg) scale(1.1)`;
+        setTimeout(() => {
+          c.style.transform = `translate(${(dx * 1.25).toFixed(0)}px, ${fallY}px) rotate(${360 + csprngInt(360)}deg) scale(0.5)`;
+          c.style.opacity = '0';
+        }, 320);
+      }, delay);
+      setTimeout(() => { c.remove(); activeFxParticles = Math.max(0, activeFxParticles - 1); }, delay + 1020);
+    }
+  }
+
+  function triggerCabinetShake() {
+    if (rootState.lowFx || document.hidden) return;
+    dom.cabinetOuter.classList.remove('cabinet-shake');
+    void dom.cabinetOuter.offsetWidth;
+    dom.cabinetOuter.classList.add('cabinet-shake');
+    setTimeout(() => dom.cabinetOuter.classList.remove('cabinet-shake'), 400);
+  }
+
+  function showToast(title, body = '') {
+    const el = document.createElement('div');
+    el.className = 'toast-item';
+    el.innerHTML = `<strong style="color:#ffe89e;">${title}</strong>${body ? `<div style="margin-top:2px;color:#d6c3a1;">${body}</div>` : ''}`;
+    dom.toastStack.appendChild(el);
+    while (dom.toastStack.children.length > 4) dom.toastStack.firstChild.remove();
+    setTimeout(() => {
+      el.style.opacity = '0'; el.style.transition = 'opacity 0.25s';
+      setTimeout(() => el.remove(), 260);
+    }, 3800);
+  }
+
+  function animateWinCountUp(targetAmount, durationMs = 580) {
+    const tok = ++runtime.countUpToken;
+    if (targetAmount <= 0) {
+      dom.winTallyNum.textContent = '0';
+      dom.winCalloutBar.classList.remove('has-win');
+      return Promise.resolve();
+    }
+    dom.winCalloutBar.classList.add('has-win');
+    const start = performance.now();
+    let lastTick = 0;
+    return new Promise((resolve) => {
+      function step(now) {
+        if (tok !== runtime.countUpToken) { resolve(); return; }
+        const t = Math.min(1, (now - start) / durationMs);
+        const eased = 1 - Math.pow(1 - t, 3);
+        dom.winTallyNum.textContent = `+${fmtNum(targetAmount * eased)}`;
+        if (now - lastTick > 75 && t < 0.96) { lastTick = now; sfx.coinTick(t); }
+        if (t < 1) requestAnimationFrame(step);
+        else { dom.winTallyNum.textContent = `+${fmtNum(targetAmount)}`; resolve(); }
+      }
+      requestAnimationFrame(step);
+    });
+  }
+
+  function awardCredits(amount, opts = {}) {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    state.credits += amount;
+    state.runCredits += amount;
+    state.lifetimeCredits += amount;
+    if (!opts.skipBiggest && amount > state.stats.biggestWin) state.stats.biggestWin = amount;
+    runtime.recentEarnings.push({ t: performance.now(), amt: amount });
+    if (opts.popup) {
+      const pt = opts.x != null ? { x: opts.x, y: opts.y } : getViewportCenter();
+      spawnFloatPopup(pt.x, pt.y, opts.popupText || `+${fmtNum(amount)}`, opts.popupCls || '');
+    }
+    requestRollingCreditsUpdate();
+    checkTrophies();
+  }
+
+  function checkTrophies() {
+    let unlockedAny = false;
+    for (const t of TROPHY_DEFS) {
+      if (!rootState.trophies[t.id] && t.check(state)) {
+        rootState.trophies[t.id] = true;
+        unlockedAny = true;
+        showToast(`Trophy Unlocked: ${t.name}`, `${t.desc} (+4% All-Era Permanent Bonus!)`);
+        sfx.upgrade();
+      }
+    }
+    if (unlockedAny) { renderTrophies(); updateHud(); }
+  }
+
+  /* =========================================================================
+     6. ERA-AWARE ACTIVE TEMPLE BOUNTIES
+     ========================================================================= */
+  function getActiveBountyDef() {
+    const pool = eraCfg().bounties;
+    let def = pool.find((b) => b.id === state.bounty?.id);
+    if (!def || def.minP > state.ascensions) {
+      const eligible = pool.filter((b) => b.minP <= state.ascensions);
+      def = eligible[0] || pool[0];
+      state.bounty = { id: def.id, prog: 0 };
+    }
+    return def;
+  }
+
+  function getBountyCreditReward(def) {
+    const refWays = LIVE_MATH ? (LIVE_MATH.refBaseWays || LIVE_MATH.baseWays || 0.38) : 0.38;
+    const baseEv = getStakeBase() * getGlobalPermMult() * refWays;
+    const mult = Math.max(4, Math.min(8, Math.round(def.multEv || 6)));
+    return Math.max(40 * getGlobalPermMult(), baseEv * mult);
+  }
+
+  function advanceBounty(type, amt = 1) {
+    const def = getActiveBountyDef();
+    if (def.type !== type || state.bounty.prog >= def.goal) return;
+    state.bounty.prog = Math.min(def.goal, state.bounty.prog + amt);
+    if (state.bounty.prog >= def.goal) {
+      showToast('BOUNTY COMPLETE!', `Claim "${def.text}" in the Upgrades tab!`);
+      sfx.upgrade();
+    }
+    renderBountyCard();
+    updateTabNotificationDots();
+  }
+
+  function claimBounty() {
+    const def = getActiveBountyDef();
+    if (state.bounty.prog < def.goal) return;
+    const rewardCr = getBountyCreditReward(def);
+    const pool = eraCfg().bounties;
+    sfx.unlock(); sfx.scarab();
+    state.stats.bounties = (state.stats.bounties || 0) + 1;
+    awardCredits(rewardCr, { popup: true, popupText: `BOUNTY +${fmtNum(rewardCr)}!`, popupCls: 'big', skipBiggest: true });
+    runtime.bountyBuffUntil = performance.now() + 15000;
+    const eligible = pool.filter((b) => b.minP <= state.ascensions && b.id !== def.id);
+    const next = eligible.length ? eligible[csprngInt(eligible.length)] : def;
+    state.bounty = { id: next.id, prog: 0 };
+    showToast('Bounty Claimed!', `+${fmtNum(rewardCr)} ${eraMeta().currencyShort} & 1.5× Blessing for 15s!`);
+    checkTrophies();
+    renderBountyCard();
+    updateHud();
+    updateSpinDeckUI();
+    refreshShopAffordability();
+    saveState();
+  }
+
+  function renderBountyCard() {
+    const def = getActiveBountyDef();
+    const done = state.bounty.prog >= def.goal;
+    const rewardCr = getBountyCreditReward(def);
+    dom.bountyCard.classList.toggle('claimable', done);
+    dom.bountyTitle.textContent = def.text;
+    dom.bountyReward.textContent = `+${fmtNum(rewardCr, 0)} ${eraMeta().currencyShort} · 1.5× (15s)`;
+    dom.bountyFill.style.width = `${Math.min(100, (state.bounty.prog / def.goal) * 100).toFixed(1)}%`;
+    dom.bountyProgText.textContent = `${state.bounty.prog}/${def.goal}`;
+    dom.btnClaimBounty.style.display = done ? 'inline-block' : 'none';
+  }
+
+  /* =========================================================================
+     7. OVERLAYS, PRESTIGE-GOAL BIG WIN TIERS & EGYPT PICK-A-RELIC
+     ========================================================================= */
+  function dismissCabinetOverlay(force = false) {
+    if (!runtime.overlayResolver) return;
+    if (!force && !runtime.overlayAllowBackdrop) return;
+    const res = runtime.overlayResolver;
+    runtime.overlayResolver = null;
+    if (runtime.overlayTimer) { clearTimeout(runtime.overlayTimer); runtime.overlayTimer = null; }
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    res();
+  }
+
+  function showCabinetOverlay({ kicker, title, amount, sub, btnText = 'CONTINUE', autoMs = 2300, tierCls = '', forceShow = false }) {
+    if (state.fastBonusOn && !forceShow) return Promise.resolve();
+    runtime.overlayAllowBackdrop = true;
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+    dom.overlayCard.className = 'overlay-card' + (tierCls ? ' ' + tierCls : '');
+    dom.ovKicker.textContent = kicker;
+    dom.ovTitle.textContent = title;
+    dom.ovAmount.textContent = amount;
+    dom.ovAmount.style.display = amount ? 'block' : 'none';
+    dom.ovSub.textContent = sub;
+    dom.ovBtn.textContent = btnText;
+    dom.cabinetOverlay.classList.remove('no-backdrop-dismiss');
+    dom.cabinetOverlay.classList.add('active');
+    return new Promise((resolve) => {
+      runtime.overlayResolver = resolve;
+      if (autoMs > 0) runtime.overlayTimer = setTimeout(() => dismissCabinetOverlay(true), autoMs);
+    });
+  }
+
+  async function runPickARelicMiniGame(maskTitle) {
+    const prismBoost = state.solarRelics.rTrinity ? 1.25 : 1.0;
+    const extraSpins = Math.round(3 * prismBoost);
+    const extraMult = state.solarRelics.rTrinity ? 1.25 : 1.0;
+    const options = [
+      { id: 'spins', title: `+${extraSpins} FREE SPINS`, desc: 'More bonus spins', addSpins: extraSpins, addMult: 0, addWilds: 0 },
+      { id: 'mult',  title: `+${extraMult}× BONUS MULT`, desc: 'Stacks on all wins', addSpins: 0, addMult: extraMult, addWilds: 0 },
+      { id: 'wild',  title: '+1 WILD STRIKE', desc: 'Guaranteed Wild/spin', addSpins: 0, addMult: 0, addWilds: 1 },
+    ];
+    for (let i = options.length - 1; i > 0; i--) {
+      const j = csprngInt(i + 1);
+      const tmp = options[i]; options[i] = options[j]; options[j] = tmp;
+    }
+    if (state.fastBonusOn) return options[0];
+
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-reveal';
+    dom.ovKicker.textContent = 'PICK-A-RELIC CHAMBER';
+    dom.ovTitle.textContent = maskTitle;
+    dom.ovAmount.style.display = 'none';
+    dom.ovSub.textContent = 'Crack 1 of 3 Ancient Stone Seals to empower your Free Spins!';
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    const sealSVG = `<svg viewBox="0 0 64 64" width="46" height="46" aria-hidden="true">
+      <polygon points="32,4 58,18 58,46 32,60 6,46 6,18" fill="#2c2012" stroke="#f6d378" stroke-width="3"/>
+      <polygon points="32,12 49,22 49,42 32,52 15,42 15,22" fill="#463218" stroke="#ffe484" stroke-width="1.6"/>
+      <circle cx="32" cy="32" r="9" fill="#f6d378" opacity="0.85"/>
+    </svg>`;
+
+    dom.ovCustomArea.innerHTML = `<div class="pick-seal-grid">${options.map((_, i) => `
+      <button class="seal-btn" data-seal="${i}" type="button">
+        ${sealSVG}
+        <span class="seal-title">SEAL ${['I', 'II', 'III'][i]}</span>
+        <span class="seal-desc">Click to Crack</span>
+      </button>`).join('')}</div>`;
+
+    return new Promise((resolve) => {
+      const btns = Array.from(dom.ovCustomArea.querySelectorAll('.seal-btn'));
+      let picked = false;
+      btns.forEach((btn) => {
+        btn.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          if (picked) return;
+          picked = true;
+          const idx = Number(btn.dataset.seal);
+          const chosen = options[idx];
+          sfx.sealCrack();
+          const r = btn.getBoundingClientRect();
+          spawnParticleBurst(r.left + r.width / 2, r.top + r.height / 2, '#ffe484', 20);
+          btns.forEach((b, bi) => {
+            b.disabled = true;
+            const o = options[bi];
+            b.classList.toggle('chosen', bi === idx);
+            b.classList.toggle('unpicked', bi !== idx);
+            b.querySelector('.seal-title').textContent = o.title;
+            b.querySelector('.seal-desc').textContent = bi === idx ? 'WON!' : o.desc;
+          });
+          dom.ovSub.textContent = `Seal cracked! Granted ${chosen.title} for this entire Free Spins bonus!`;
+          await sleep(1100);
+          dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+          dom.ovCustomArea.innerHTML = '';
+          dom.ovBtn.style.display = 'inline-block';
+          resolve(chosen);
+        });
+      });
+    });
+  }
+
+  /* ----- Big Hits History, Session Sparkline & Auto-Play Smart Stops ----- */
+  function recordBigHit(kind, title, amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const meta = eraMeta();
+    const entry = {
+      era: eraId(),
+      eraName: meta.roman,
+      kind,
+      title,
+      amount,
+      pct: getPrestigeWinPct(amount),
+      short: meta.currencyShort,
+      ts: Date.now(),
+    };
+    if (!Array.isArray(rootState.bigHits)) rootState.bigHits = [];
+    rootState.bigHits.unshift(entry);
+    if (rootState.bigHits.length > 20) rootState.bigHits.length = 20;
+    if (runtime.activeTab === 'paneStats' && runtime.statsSubTab === 'stats') renderSessionChartAndHistory();
+  }
+
+  function sampleSessionPoint(force = false) {
+    const now = performance.now();
+    if (!force && now - runtime.lastChartSampleAt < 2800) return;
+    runtime.lastChartSampleAt = now;
+    runtime.sessionPoints.push(state.runCredits);
+    if (runtime.sessionPoints.length > 30) runtime.sessionPoints.shift();
+  }
+
+  function updateSmartStopsUI() {
+    const s = rootState.autoStops || {};
+    if (dom.stopBonus) dom.stopBonus.classList.toggle('active', Boolean(s.onBonus));
+    if (dom.stopBigWin) dom.stopBigWin.classList.toggle('active', Boolean(s.onBigWin));
+    if (dom.stopPrestige) dom.stopPrestige.classList.toggle('active', Boolean(s.onPrestige));
+  }
+
+  function checkAutoSmartStop(key, reasonText) {
+    if (!state.autoPlayOn || !rootState.autoStops || !rootState.autoStops[key]) return;
+    state.autoPlayOn = false;
+    updateSpinDeckUI();
+    saveState();
+    showToast('Auto-Play Smart Stop', reasonText);
+  }
+
+  function getModifierOrbSVG(mod) {
+    if (mod === 'COLLECT') {
+      return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="40" fill="rgba(168,85,247,0.22)" stroke="#e8b8ff" stroke-width="2.6" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="32" fill="#4c1d95" stroke="#f0abfc" stroke-width="2.6"/><path d="M50,24 L62,48 L50,72 L38,48 Z" fill="#f5d0fe" stroke="#ffffff" stroke-width="1.6"/><circle cx="50" cy="48" r="7" fill="#ffffff"/></svg>`;
+    }
+    if (mod === 'DOUBLE') {
+      return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="40" fill="rgba(56,189,248,0.22)" stroke="#7dd3fc" stroke-width="2.6" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="32" fill="#0c4a6e" stroke="#bae6fd" stroke-width="2.6"/><text x="50" y="59" text-anchor="middle" fill="#e0f2fe" font-family="Georgia,serif" font-weight="900" font-size="34">2×</text></svg>`;
+    }
+    return `<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="40" fill="rgba(52,211,153,0.22)" stroke="#6ee7b7" stroke-width="2.6" stroke-dasharray="6 4"/><circle cx="50" cy="48" r="32" fill="#065f46" stroke="#a7f3d0" stroke-width="2.6"/><path d="M50,64 C32,52 28,36 39,30 C45,27 50,32 50,36 C50,32 55,27 61,30 C72,36 68,52 50,64 Z" fill="#6ee7b7" stroke="#ffffff" stroke-width="1.8"/></svg>`;
+  }
+
+  function applyHoldModifierOrb(mo, lockedMap, stake, h, livesState) {
+    const entries = Object.entries(lockedMap);
+    const stdEntries = entries.filter(([, x]) => !x.mod && !x.isTrident && (!x.role || x.role === 'COIN'));
+    const boostedKeys = new Set();
+    if (mo.mod === 'COLLECT') {
+      const pool = stdEntries.length ? stdEntries : entries;
+      const sum = pool.reduce((a, [, x]) => a + (x.val || 0), 0) * 0.6;
+      for (const [ek] of pool) boostedKeys.add(ek);
+      const val = Math.max(stake * h.orbCrownMult * 3, sum);
+      return {
+        item: { val, tier: null, mod: 'COLLECT' },
+        boostedKeys,
+        toastTitle: 'COLLECTOR ORB!',
+        toastMsg: `Absorbed 60% of ${pool.length} locked orbs (+${fmtNum(val)})!`,
+      };
+    }
+    if (mo.mod === 'DOUBLE') {
+      const candidates = stdEntries.filter(([, x]) => !x.tier);
+      const pool = candidates.length ? candidates : stdEntries.length ? stdEntries : entries;
+      const picks = Math.min(pool.length, 2);
+      const shuffled = pool.slice();
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = csprngInt(i + 1);
+        const tmp = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = tmp;
+      }
+      for (let i = 0; i < picks; i++) {
+        shuffled[i][1].val = (shuffled[i][1].val || 0) * 2;
+        boostedKeys.add(shuffled[i][0]);
+      }
+      return {
+        item: { val: stake * h.orbCrownMult * 2.5, tier: null, mod: 'DOUBLE' },
+        boostedKeys,
+        toastTitle: 'DOUBLER ORB (2×)!',
+        toastMsg: `Doubled ${picks} locked orbs on the board!`,
+      };
+    }
+    livesState.maxLives = Math.min(5, livesState.maxLives + 1);
+    return {
+      item: { val: stake * h.orbCrownMult * 3, tier: null, mod: 'LIFE' },
+      boostedKeys,
+      toastTitle: '+1 MAX LIFE ORB!',
+      toastMsg: `Max Respins permanently increased to ${livesState.maxLives} for this bonus!`,
+    };
+  }
+
+  function recordPrestigeTierWin(amount, opts = {}) {
+    const pct = getPrestigeWinPct(amount);
+    const jpTitle = eraId() === 'greece' ? 'OLYMPIAN JACKPOT WIN!'
+      : eraId() === 'rome' ? 'IMPERIAL JACKPOT WIN!'
+      : eraId() === 'norse' ? 'VALHALLA JACKPOT WIN!'
+      : 'SOLAR JACKPOT WIN!';
+    let hit = null;
+    if (pct >= 35) {
+      state.stats.bigWins++; state.stats.megaWins++;
+      advanceBounty('bigWins', 1);
+      hit = { tier: 'jackpot', pct, label: jpTitle, tierCls: 'tier-jackpot' };
+    } else if (pct >= 15) {
+      state.stats.bigWins++; state.stats.megaWins++;
+      advanceBounty('bigWins', 1);
+      hit = { tier: 'mega', pct, label: 'MEGA WIN!', tierCls: 'tier-mega' };
+    } else if (pct >= 5) {
+      state.stats.bigWins++;
+      advanceBounty('bigWins', 1);
+      hit = { tier: 'big', pct, label: 'BIG WIN!', tierCls: '' };
+    }
+    if (hit) {
+      if (!opts.skipHistory) recordBigHit(hit.tier, opts.title || hit.label, amount);
+      checkAutoSmartStop('onBigWin', `${hit.label} (+${fmtNum(amount)} ${eraMeta().currencyShort}, ${hit.pct.toFixed(1)}% Goal)!`);
+    }
+    return hit;
+  }
+
+  async function maybeCelebrateTieredWin(amount) {
+    const hit = recordPrestigeTierWin(amount);
+    if (!hit) return;
+    const pctStr = `${hit.pct.toFixed(1)}% OF PRESTIGE GOAL`;
+    const cur = eraMeta().currencyName;
+    if (hit.tier === 'jackpot') {
+      sfx.win(2, runtime.hotStreak); triggerCabinetShake(); spawnCoinShower(54);
+      await showCabinetOverlay({
+        kicker: pctStr, title: hit.label,
+        amount: `+${fmtNum(amount)}`, sub: `Monumental leap of ${cur} toward your next Prestige!`,
+        btnText: 'COLLECT', autoMs: 2400, tierCls: 'tier-jackpot', forceShow: true,
+      });
+    } else if (hit.tier === 'mega') {
+      sfx.win(2, runtime.hotStreak); triggerCabinetShake(); spawnCoinShower(36);
+      await showCabinetOverlay({
+        kicker: pctStr, title: 'MEGA WIN!',
+        amount: `+${fmtNum(amount)}`, sub: `Massive burst of ${cur} toward your Prestige Goal!`,
+        btnText: 'COLLECT', autoMs: 2100, tierCls: 'tier-mega', forceShow: true,
+      });
+    } else {
+      sfx.win(1, runtime.hotStreak); spawnCoinShower(22);
+      await showCabinetOverlay({
+        kicker: pctStr, title: 'BIG WIN!',
+        amount: `+${fmtNum(amount)}`, sub: `Strong hit pushing your Prestige Goal forward!`,
+        btnText: 'NICE!', autoMs: 1850, forceShow: true,
+      });
+    }
+  }
+
+  async function animateRelicOrbsToVessels(coloredScatters, poppedMask = 0) {
+    if (!coloredScatters.length) return;
+    const { cols, rows } = eraMeta();
+    const vpRect = dom.reelsViewport.getBoundingClientRect();
+    const colW = vpRect.width / cols, rowH = vpRect.height / rows;
+    const orbs = [];
+    for (const sc of coloredScatters) {
+      const info = FEATURE_INFO[sc.key], targetEl = dom.vessels[sc.key];
+      if (!info || !targetEl || !targetEl.classList.contains('revealed')) continue;
+      const tRect = targetEl.getBoundingClientRect();
+      const orb = document.createElement('div');
+      orb.className = `flying-orb ${info.flyClass}`;
+      orb.style.left = `${vpRect.left + (sc.col + 0.5) * colW}px`;
+      orb.style.top = `${vpRect.top + (sc.row + 0.5) * rowH}px`;
+      document.body.appendChild(orb);
+      orbs.push({ orb, endX: tRect.left + tRect.width * 0.5, endY: tRect.top + tRect.height * 0.5, key: sc.key, info });
+    }
+    if (!orbs.length) return;
+    requestAnimationFrame(() => {
+      for (const o of orbs) {
+        o.orb.style.left = `${o.endX}px`; o.orb.style.top = `${o.endY}px`;
+        o.orb.style.transform = 'translate(-50%, -50%) scale(0.55)';
+      }
+    });
+    await sleep(430);
+    const hitKeys = [...new Set(orbs.map((o) => o.key))];
+    for (const o of orbs) {
+      o.orb.remove();
+      spawnParticleBurst(o.endX, o.endY, o.info.color, (poppedMask & o.info.bit) ? 18 : 8);
+    }
+    if (!state.fastBonusOn) {
+      sfx.vesselShimmer();
+      hitKeys.forEach((k) => dom.vessels[k].classList.add('vessel-shimmer'));
+      await sleep(poppedMask ? 440 : 300);
+      hitKeys.forEach((k) => dom.vessels[k].classList.remove('vessel-shimmer'));
+    }
+  }
+
+  /* =========================================================================
+     8. DYNAMIC 5×3 / 6×4 / 5×4 REEL RENDERING & CLOSE-CALL SUSPENSE
+     ========================================================================= */
+  function sampleStops(strips) { return strips.map((st) => csprngInt(st.length)); }
+  function buildGrid(strips, stops) {
+    const { cols, rows } = eraMeta();
+    const grid = new Array(cols);
+    for (let c = 0; c < cols; c++) {
+      const st = strips[c], L = st.length, s = stops[c];
+      const col = new Array(rows);
+      for (let r = 0; r < rows; r++) col[r] = st[(s + r) % L];
+      grid[c] = col;
+    }
+    return grid;
+  }
+
+  function drawActiveOrbPrize() {
+    if (eraId() === 'egypt') return drawOrbPrize(hasMastery());
+    return E.drawEraOrbPrize(eraId(), hasMastery());
+  }
+
+  function getOrbCreditValue(prize, stake) {
+    const h = eraHelpers();
+    const jpTable = eraCfg().jackpots;
+    const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
+    const patronOrbMult = (getActivePatron().passive?.orbMult || 1) * (isPatronActiveKind('holdBoost') ? 1.3 : 1);
+    if (prize.tier) {
+      const baseSeed = jpTable[prize.tier].seed * (prize.tier === 'GRAND' || prize.tier === 'SUPER' ? superSeedBoost : 1.0);
+      return (baseSeed + (state.progMults[prize.tier] || 0)) * h.jackpotMult * stake * patronOrbMult;
+    }
+    return prize.mult * h.orbCrownMult * stake * patronOrbMult;
+  }
+
+  function getOrbLabelText(prize, stake) {
+    return prize.tier ? prize.tier : fmtNum(getOrbCreditValue(prize, stake), 0);
+  }
+
+  function formatWaysCallout(wins, streakMult = 1, prefix = '') {
+    if (!wins.length) return '';
+    const symMeta = eraCfg().symMeta;
+    const sorted = [...wins].sort((a, b) => b.payout - a.payout).slice(0, 2);
+    const parts = sorted.map((w) => {
+      const duelTag = w.duelMultTotal && w.duelMultTotal > 1.01 ? ` · DUEL ${w.duelMultTotal.toFixed(1)}×` : '';
+      return `${w.count}× ${(symMeta[w.sym] || w.sym).toUpperCase()} (${Math.round(w.effWays)}W${duelTag})`;
+    });
+    const tags = [];
+    if (prefix) tags.push(prefix);
+    if (streakMult > 1.001) tags.push(`Streak ${streakMult.toFixed(2)}×`);
+    return parts.join('  ·  ') + (tags.length ? `  [${tags.join(' + ')}]` : '');
+  }
+
+  function makeCellHTML(sym, orbPrize, wildMult, stake, extraCls = '', duelMult = null, duelReveal = false, runeSpot = 0) {
+    const orbSym = eraCfg().orbSym;
+    let badge = '';
+    if (sym === orbSym && orbPrize) {
+      const tierCls = orbPrize.tier ? ` tier-${orbPrize.tier.toLowerCase()}` : '';
+      badge = `<span class="orb-label-badge${tierCls}">${getOrbLabelText(orbPrize, stake)}</span>`;
+    }
+    if (duelMult) {
+      badge += `<span class="duel-mult-badge${duelReveal ? ' duel-pop-reveal' : ''}">${duelMult}×</span>`;
+    }
+    let runeCls = '';
+    if (runeSpot >= 2) {
+      runeCls = runeSpot >= 8 ? ' rune-spot-cell rune-spot-high' : ' rune-spot-cell';
+      badge += `<span class="rune-spot-badge">${runeSpot}×</span>`;
+    }
+    const gwCls = (sym === 'GW' || sym === 'GW_G' || sym === 'GW_R' || sym === 'GW_N') ? ' golden-wild-cell' : '';
+    const blkCls = sym === 'BLANK' ? ' blank-cell' : '';
+    return `<div class="sym-cell ${extraCls}${gwCls}${blkCls}${runeCls}" data-sym="${sym}"><div class="sym-cell-inner">${getSymbolSVG(sym, wildMult, duelMult)}${badge}</div></div>`;
+  }
+
+  function renderStaticGrid(grid, orbPrizes, wildMult, stake, opts = {}) {
+    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null } = opts;
+    const { cols, rows } = eraMeta();
+    for (let c = 0; c < cols; c++) {
+      const track = dom.reelTracks[c];
+      track.classList.remove('fast-blur');
+      track.style.transform = 'translate3d(0,0,0)';
+      let html = '';
+      for (let r = 0; r < rows; r++) {
+        const sym = grid[c][r], key = `${c},${r}`, clsList = [];
+        if (strikeMask && strikeMask[c]?.[r]) clsList.push('cascade-strike');
+        else if (shatterMask && shatterMask[c]?.[r]) clsList.push('cascade-shatter');
+        else if (anyWin && winCellMask) clsList.push(winCellMask[c][r] ? 'win-hit' : 'win-dim');
+        if (rubySet && rubySet.has(key)) clsList.push('ruby-strike');
+        if (surgeSet && surgeSet.has(key)) clsList.push('emerald-surge');
+        if (stickyMap && stickyMap[key]) clsList.push('sticky-duel-cell');
+        const dm = duelMults ? duelMults[key] : (stickyMap && stickyMap[key] ? stickyMap[key].mult : null);
+        const rev = Boolean(revealDuelSet && revealDuelSet.has(key));
+        const rSpot = runeSpots && runeSpots[c] ? (runeSpots[c][r] || 0) : 0;
+        html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, clsList.join(' '), dm, rev, rSpot);
+      }
+      track.innerHTML = html;
+    }
+  }
+
+  /* ----- Era Ambience, Cascade Multiplier Pill, Lightning Bolts & Rome Duel FX ----- */
+  function rebuildEraAmbience() {
+    if (!dom.eraAmbience) return;
+    const id = eraId();
+    const count = 14;
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const left = ((i * 7.3 + (i % 3) * 4.1) % 94) + 3;
+      const top = id === 'rome' ? (68 + (i % 5) * 7) : id === 'norse' ? (6 + (i * 11) % 38) : id === 'greece' ? (12 + (i * 19) % 74) : (20 + (i * 23) % 72);
+      const size = 3 + (i % 3) * 1.4;
+      const dur = (id === 'greece' ? 3.4 : id === 'rome' ? 4.4 : id === 'norse' ? 5.2 : 6.2) + (i % 5) * 0.75;
+      const delay = -((i * 0.85) % dur);
+      const sway = (i % 2 === 0 ? 1 : -1) * (10 + (i % 4) * 6);
+      html += `<span class="amb-mote amb-${id}" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;--dur:${dur.toFixed(2)}s;--delay:${delay.toFixed(2)}s;--sway:${sway}px;"></span>`;
+    }
+    dom.eraAmbience.innerHTML = html;
+    dom.eraAmbience.classList.toggle('amb-intense', runtime.hotStreak >= 2);
+  }
+
+  function setAmbienceIntensity(active) {
+    if (dom.eraAmbience) dom.eraAmbience.classList.toggle('amb-intense', Boolean(active));
+  }
+
+  function showCascadeMultPill(mult, label = 'ZEUS') {
+    if (!dom.cascadeMultPill) return;
+    dom.cascadeMultPill.style.display = 'inline-flex';
+    dom.cascadeMultPill.textContent = `${mult.toFixed(1)}× ${label}`;
+    dom.cascadeMultPill.classList.remove('pill-pop');
+    void dom.cascadeMultPill.offsetWidth;
+    dom.cascadeMultPill.classList.add('pill-pop');
+  }
+
+  function hideCascadeMultPill() {
+    if (!dom.cascadeMultPill) return;
+    dom.cascadeMultPill.style.display = 'none';
+    dom.cascadeMultPill.classList.remove('pill-pop');
+  }
+
+  function clearFxOverlay() {
+    if (dom.fxOverlaySvg) dom.fxOverlaySvg.innerHTML = '';
+  }
+
+  function getCellCenterInViewport(col, row) {
+    const colEl = dom.reelCols[col];
+    const cellH = getCellHeight();
+    const cx = colEl ? (colEl.offsetLeft + colEl.offsetWidth * 0.5) : ((col + 0.5) * 90);
+    const cy = (row + 0.5) * cellH + (colEl ? colEl.offsetTop : 0);
+    return { cx, cy };
+  }
+
+  function spawnGridWinPopup(coords, text, extraCls = '') {
+    if (!coords || !coords.length || !dom.reelsViewport) return;
+    let sx = 0, sy = 0;
+    for (const pt of coords) {
+      const { cx, cy } = getCellCenterInViewport(pt.col, pt.row);
+      sx += cx; sy += cy;
+    }
+    const cx = sx / coords.length;
+    const cy = Math.max(28, (sy / coords.length) - 8);
+    const el = document.createElement('div');
+    el.className = `grid-win-popup${extraCls ? ' ' + extraCls : ''}`;
+    el.textContent = text;
+    el.style.left = `${cx.toFixed(1)}px`;
+    el.style.top = `${cy.toFixed(1)}px`;
+    dom.reelsViewport.appendChild(el);
+    setTimeout(() => el.remove(), 920);
+  }
+
+  function spawnElectricSparks(vpX, vpY, count = 5) {
+    if (document.hidden || rootState.lowFx || !dom.reelsViewport) return;
+    const cap = Math.min(count, Math.max(0, getParticleBudget() - activeFxParticles));
+    if (cap <= 0) return;
+    const vr = dom.reelsViewport.getBoundingClientRect();
+    const gx = vr.left + vpX, gy = vr.top + vpY;
+    for (let i = 0; i < cap; i++) {
+      activeFxParticles++;
+      const sp = document.createElement('div');
+      sp.className = 'electric-spark';
+      sp.style.left = `${gx}px`;
+      sp.style.top = `${gy}px`;
+      document.body.appendChild(sp);
+      const ang = (Math.PI * 2 * i) / cap + (Math.random() - 0.5) * 0.65;
+      const dist = 26 + Math.random() * 42;
+      requestAnimationFrame(() => {
+        sp.style.transform = `translate3d(${(Math.cos(ang) * dist).toFixed(1)}px, ${(Math.sin(ang) * dist).toFixed(1)}px, 0) scale(0.2)`;
+        sp.style.opacity = '0';
+      });
+      setTimeout(() => { sp.remove(); activeFxParticles = Math.max(0, activeFxParticles - 1); }, 390);
+    }
+  }
+
+  function buildLightningPath(startX, startY, endX, endY, segs = 6) {
+    const pts = [`M ${startX.toFixed(1)} ${startY.toFixed(1)}`];
+    let branchD = '';
+    for (let i = 1; i < segs; i++) {
+      const f = i / segs;
+      const jitter = (Math.random() - 0.5) * 26;
+      const px = startX + (endX - startX) * f + jitter;
+      const py = startY + (endY - startY) * f;
+      pts.push(`L ${px.toFixed(1)} ${py.toFixed(1)}`);
+      if (i === Math.floor(segs * 0.55)) {
+        const bx = px + (jitter >= 0 ? 18 : -18) + (Math.random() - 0.5) * 10;
+        const by = py + 18 + Math.random() * 14;
+        branchD = `M ${px.toFixed(1)} ${py.toFixed(1)} L ${bx.toFixed(1)} ${by.toFixed(1)}`;
+      }
+    }
+    pts.push(`L ${endX.toFixed(1)} ${endY.toFixed(1)}`);
+    return { mainD: pts.join(' '), branchD };
+  }
+
+  function easeOutGravityBounce(t) {
+    if (t >= 1) return 1;
+    if (t < 0.78) {
+      const u = t / 0.78;
+      return u * u;
+    }
+    const u = (t - 0.78) / 0.22;
+    return 1 - Math.sin(u * Math.PI) * 0.055;
+  }
+
+  async function animateGreeceCascadeStep(stp, orbMap, wildMult, stake, streakMult, stepIdx, opts = {}) {
+    const { label = 'ZEUS' } = opts;
+    const { cols, rows } = eraMeta();
+    const cellH = getCellHeight();
+    const speedFactor = Math.min(1.45, Math.sqrt(getMotorMult()));
+
+    setAmbienceIntensity(true);
+
+    // Ensure every Pearl on current grid has an orb prize badge
+    if (hasP1()) {
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < rows; r++) {
+          const key = `${c},${r}`;
+          if (stp.grid[c][r] === 'PEARL' && !orbMap[key]) orbMap[key] = E.drawEraOrbPrize('greece', hasMastery());
+        }
+      }
+    }
+
+    // Collect every struck cell
+    const struck = [];
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        if (stp.shatterMask[c][r]) struck.push({ col: c, row: r });
+      }
+    }
+
+    // Phase 1: Render pre-shatter grid, strike every winning icon with jagged SVG lightning bolts
+    renderStaticGrid(stp.grid, orbMap, wildMult, stake, {
+      winCellMask: stp.shatterMask,
+      anyWin: true,
+      strikeMask: stp.shatterMask,
+    });
+
+    if (dom.fxOverlaySvg && dom.reelsViewport) {
+      const vpW = dom.reelsViewport.clientWidth || 540;
+      const vpH = dom.reelsViewport.clientHeight || (cellH * rows);
+      dom.fxOverlaySvg.setAttribute('viewBox', `0 0 ${vpW} ${vpH}`);
+      let svgHtml = '';
+      for (const pt of struck) {
+        const { cx, cy } = getCellCenterInViewport(pt.col, pt.row);
+        const startX = cx + (Math.random() - 0.5) * 34;
+        const segs = Math.max(4, Math.min(8, Math.round(cy / 42)));
+        const { mainD, branchD } = buildLightningPath(startX, -6, cx, cy, segs);
+        svgHtml += `<path class="lightning-bolt-outer" d="${mainD}"/>`;
+        svgHtml += `<path class="lightning-bolt-core" d="${mainD}"/>`;
+        if (branchD) {
+          svgHtml += `<path class="lightning-bolt-outer" style="stroke-width:4;" d="${branchD}"/>`;
+          svgHtml += `<path class="lightning-bolt-core" style="stroke-width:1.6;" d="${branchD}"/>`;
+        }
+        svgHtml += `<circle class="lightning-impact-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="18"/>`;
+        spawnElectricSparks(cx, cy, 4);
+      }
+      dom.fxOverlaySvg.innerHTML = svgHtml;
+    }
+
+    sfx.lightningStrike(stepIdx + 1);
+    showCascadeMultPill(stp.cascadeMult, label);
+    const stepDisplayWin = stp.stepWin * streakMult;
+    spawnGridWinPopup(struck, `+${fmtNum(stepDisplayWin)} Dr · ${stp.cascadeMult.toFixed(1)}×`);
+    dom.winTickerMsg.textContent = formatWaysCallout(stp.wins, streakMult, `CASCADE ×${stepIdx + 1} · ${stp.cascadeMult.toFixed(1)}× ${label}`);
+
+    await sleep(Math.round(230 / speedFactor));
+
+    // Phase 2: Vaporize struck icons so they visibly disappear leaving open gaps
+    for (const pt of struck) {
+      const cellEl = dom.reelTracks[pt.col]?.children[pt.row];
+      if (cellEl) {
+        cellEl.classList.remove('cascade-strike');
+        cellEl.classList.add('cascade-vaporize');
+      }
+    }
+    await sleep(Math.round(235 / speedFactor));
+    clearFxOverlay();
+
+    // Phase 3: Render post-gravity nextGrid and smoothly fall surviving + new symbols into place
+    const nextOrbs = {};
+    if (hasP1()) {
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < rows; r++) {
+          if (stp.nextGrid[c][r] === 'PEARL') {
+            const srcRow = r - stp.dropRows[c][r];
+            const prevKey = `${c},${srcRow}`;
+            nextOrbs[`${c},${r}`] = (srcRow >= 0 && orbMap[prevKey]) ? orbMap[prevKey] : E.drawEraOrbPrize('greece', hasMastery());
+          }
+        }
+      }
+    }
+    renderStaticGrid(stp.nextGrid, nextOrbs, wildMult, stake);
+
+    // Position every dropping cell at its exact pre-fall offset
+    const dropping = [];
+    for (let c = 0; c < cols; c++) {
+      const track = dom.reelTracks[c];
+      for (let r = 0; r < rows; r++) {
+        const dRows = stp.dropRows[c][r];
+        if (dRows > 0 && track.children[r]) {
+          const el = track.children[r];
+          const startY = -dRows * cellH;
+          el.style.transform = `translate3d(0, ${startY}px, 0)`;
+          dropping.push({ el, startY, delayMs: c * 22 });
+        }
+      }
+    }
+
+    if (dropping.length > 0) {
+      void dom.reelsViewport.offsetHeight;
+      const dropDur = Math.round(330 / speedFactor);
+      const t0 = performance.now();
+      await new Promise((resolve) => {
+        function frame(now) {
+          let allDone = true;
+          for (const item of dropping) {
+            const elapsed = now - t0 - item.delayMs;
+            if (elapsed <= 0) {
+              allDone = false;
+              continue;
+            }
+            const p = Math.min(1, elapsed / dropDur);
+            const eased = easeOutGravityBounce(p);
+            const curY = item.startY * (1 - eased);
+            item.el.style.transform = p >= 1 ? '' : `translate3d(0, ${curY.toFixed(1)}px, 0)`;
+            if (p < 1) allDone = false;
+          }
+          if (allDone) resolve();
+          else requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      });
+      sfx.cascadeLand();
+    }
+
+    showCascadeMultPill(stp.nextCascadeMult, label);
+    await sleep(Math.round(95 / speedFactor));
+    return nextOrbs;
+  }
+
+  async function animateNorseClusterStep(stp, orbMap, wildMult, stake, streakMult, stepIdx, opts = {}) {
+    const { label = 'RUNES' } = opts;
+    const { cols, rows } = eraMeta();
+    const cellH = getCellHeight();
+    const speedFactor = Math.min(1.45, Math.sqrt(getMotorMult()));
+
+    setAmbienceIntensity(true);
+
+    if (hasP1()) {
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < rows; r++) {
+          const key = `${c},${r}`;
+          if (stp.grid[c][r] === 'BIFROST' && !orbMap[key]) orbMap[key] = E.drawEraOrbPrize('norse', hasMastery());
+        }
+      }
+    }
+
+    const struck = [];
+    let peakSpot = 0;
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        if (stp.shatterMask[c][r]) struck.push({ col: c, row: r });
+        const sp = stp.afterSpots[c][r] || 0;
+        if (sp > peakSpot) peakSpot = sp;
+      }
+    }
+
+    renderStaticGrid(stp.grid, orbMap, wildMult, stake, {
+      winCellMask: stp.shatterMask,
+      anyWin: true,
+      strikeMask: stp.shatterMask,
+      runeSpots: stp.beforeSpots,
+    });
+
+    if (dom.fxOverlaySvg && dom.reelsViewport) {
+      const vpW = dom.reelsViewport.clientWidth || 540;
+      const vpH = dom.reelsViewport.clientHeight || (cellH * rows);
+      dom.fxOverlaySvg.setAttribute('viewBox', `0 0 ${vpW} ${vpH}`);
+      let svgHtml = '';
+      for (const pt of struck) {
+        const { cx, cy } = getCellCenterInViewport(pt.col, pt.row);
+        const startX = cx + (Math.random() - 0.5) * 32;
+        const segs = Math.max(4, Math.min(8, Math.round(cy / 42)));
+        const { mainD, branchD } = buildLightningPath(startX, -6, cx, cy, segs);
+        svgHtml += `<path class="lightning-bolt-outer" style="stroke:rgba(56,189,248,0.8);" d="${mainD}"/>`;
+        svgHtml += `<path class="lightning-bolt-core" style="stroke:#e0f7ff;" d="${mainD}"/>`;
+        if (branchD) {
+          svgHtml += `<path class="lightning-bolt-outer" style="stroke-width:3.6;stroke:rgba(125,211,252,0.75);" d="${branchD}"/>`;
+          svgHtml += `<path class="lightning-bolt-core" style="stroke-width:1.4;stroke:#ffffff;" d="${branchD}"/>`;
+        }
+        svgHtml += `<circle class="lightning-impact-ring" style="stroke:#7ce8ff;" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="16"/>`;
+        spawnElectricSparks(cx, cy, 3);
+      }
+      dom.fxOverlaySvg.innerHTML = svgHtml;
+    }
+
+    sfx.lightningStrike(stepIdx + 1);
+    if (peakSpot >= 2) showCascadeMultPill(peakSpot, label);
+    const stepDisplayWin = stp.stepWin * streakMult;
+    spawnGridWinPopup(struck, `+${fmtNum(stepDisplayWin)} Rn${peakSpot >= 2 ? ` · ${peakSpot}× RUNE` : ''}`);
+    const symMeta = eraCfg().symMeta;
+    const topW = [...stp.wins].sort((a, b) => b.payout - a.payout).slice(0, 2);
+    const msg = topW.map((w) => `${w.size}× ${(symMeta[w.sym] || w.sym).toUpperCase()}${w.spotMultSum > 1 ? ` (${w.spotMultSum}× RUNES)` : ''}`).join('  ·  ');
+    dom.winTickerMsg.textContent = `${msg}  [CLUSTER ×${stepIdx + 1}${streakMult > 1.001 ? ` + Streak ${streakMult.toFixed(2)}×` : ''}]`;
+
+    await sleep(Math.round(215 / speedFactor));
+
+    for (const pt of struck) {
+      const cellEl = dom.reelTracks[pt.col]?.children[pt.row];
+      if (cellEl) {
+        cellEl.classList.remove('cascade-strike');
+        cellEl.classList.add('cascade-vaporize');
+      }
+    }
+    await sleep(Math.round(215 / speedFactor));
+    clearFxOverlay();
+
+    const nextOrbs = {};
+    if (hasP1()) {
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < rows; r++) {
+          if (stp.nextGrid[c][r] === 'BIFROST') {
+            const srcRow = r - stp.dropRows[c][r];
+            const prevKey = `${c},${srcRow}`;
+            nextOrbs[`${c},${r}`] = (srcRow >= 0 && orbMap[prevKey]) ? orbMap[prevKey] : E.drawEraOrbPrize('norse', hasMastery());
+          }
+        }
+      }
+    }
+    renderStaticGrid(stp.nextGrid, nextOrbs, wildMult, stake, { runeSpots: stp.afterSpots });
+
+    const dropping = [];
+    for (let c = 0; c < cols; c++) {
+      const track = dom.reelTracks[c];
+      for (let r = 0; r < rows; r++) {
+        const dRows = stp.dropRows[c][r];
+        if (dRows > 0 && track.children[r]) {
+          const el = track.children[r];
+          const startY = -dRows * cellH;
+          el.style.transform = `translate3d(0, ${startY}px, 0)`;
+          dropping.push({ el, startY, delayMs: c * 20 });
+        }
+      }
+    }
+
+    if (dropping.length > 0) {
+      void dom.reelsViewport.offsetHeight;
+      const dropDur = Math.round(310 / speedFactor);
+      const t0 = performance.now();
+      await new Promise((resolve) => {
+        function frame(now) {
+          let allDone = true;
+          for (const item of dropping) {
+            const elapsed = now - t0 - item.delayMs;
+            if (elapsed <= 0) { allDone = false; continue; }
+            const p = Math.min(1, elapsed / dropDur);
+            const eased = easeOutGravityBounce(p);
+            const curY = item.startY * (1 - eased);
+            item.el.style.transform = p >= 1 ? '' : `translate3d(0, ${curY.toFixed(1)}px, 0)`;
+            if (p < 1) allDone = false;
+          }
+          if (allDone) resolve();
+          else requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      });
+      sfx.cascadeLand();
+    }
+
+    await sleep(Math.round(85 / speedFactor));
+    return nextOrbs;
+  }
+
+  async function animateRomeDuelReveal(duelMults, grid, orbPrizes, wildMult, stake, opts = {}) {
+    const { stickyMap = null, winCellMask = null, anyWin = false, clashKeys = null, popupLabel = null } = opts;
+    const keys = clashKeys ? Array.from(clashKeys) : Object.keys(duelMults || {});
+    if (!keys.length) return;
+
+    const { rows } = eraMeta();
+    const cellH = getCellHeight();
+    setAmbienceIntensity(true);
+
+    const pts = [];
+    let maxMult = 0;
+    for (const k of keys) {
+      const [c, r] = k.split(',').map(Number);
+      pts.push({ col: c, row: r });
+      const m = (duelMults && duelMults[k]) || (stickyMap && stickyMap[k]?.mult) || 0;
+      if (m > maxMult) maxMult = m;
+    }
+
+    if (dom.fxOverlaySvg && dom.reelsViewport) {
+      const vpW = dom.reelsViewport.clientWidth || 540;
+      const vpH = dom.reelsViewport.clientHeight || (cellH * rows);
+      dom.fxOverlaySvg.setAttribute('viewBox', `0 0 ${vpW} ${vpH}`);
+      let svgHtml = '';
+      for (const pt of pts) {
+        const { cx, cy } = getCellCenterInViewport(pt.col, pt.row);
+        const s = 30;
+        svgHtml += `<path class="duel-blade" d="M ${(cx - s).toFixed(1)} ${(cy - s).toFixed(1)} L ${(cx + s).toFixed(1)} ${(cy + s).toFixed(1)}"/>`;
+        svgHtml += `<path class="duel-blade" style="animation-delay:0.04s;" d="M ${(cx + s).toFixed(1)} ${(cy - s).toFixed(1)} L ${(cx - s).toFixed(1)} ${(cy + s).toFixed(1)}"/>`;
+        svgHtml += `<polygon class="duel-clash-flash" points="${cx},${cy - 14} ${cx + 4},${cy - 4} ${cx + 14},${cy} ${cx + 4},${cy + 4} ${cx},${cy + 14} ${cx - 4},${cy + 4} ${cx - 14},${cy} ${cx - 4},${cy - 4}"/>`;
+      }
+      dom.fxOverlaySvg.innerHTML = svgHtml;
+    }
+
+    sfx.duelClash();
+    if (maxMult >= 5) triggerCabinetShake();
+    await sleep(Math.round(210 / Math.min(1.35, Math.sqrt(getMotorMult()))));
+
+    renderStaticGrid(grid, orbPrizes, wildMult, stake, {
+      winCellMask, anyWin, duelMults, stickyMap,
+      revealDuelSet: new Set(keys),
+    });
+
+    spawnGridWinPopup(pts, popupLabel || `GLADIATOR DUEL ${maxMult}×!`, 'rome-duel-pop');
+    await sleep(Math.round(270 / Math.min(1.35, Math.sqrt(getMotorMult()))));
+    clearFxOverlay();
+  }
+
+  /* ----- Interactive Hover / Tap Symbol Paytable Popover ----- */
+  let pinnedPopoverCell = null;
+
+  function getSymbolPopoverMeta(sym) {
+    const id = eraId();
+    const cfg = eraCfg();
+    const h = eraHelpers();
+    const name = cfg.symMeta[sym] || sym;
+    if (sym === 'BLANK') {
+      return { name, tag: 'VOLATILITY SPACER', note: 'Non-paying stone block added in High & Extreme Volatility to concentrate RTP into big hits and Bonuses.' };
+    }
+    if (sym === cfg.gWildSym) {
+      const note = id === 'rome'
+        ? `Mastery Golden Gladiator Wild! Always clashes in a Duel for 4×–10× boosted multipliers and substitutes for all regular symbols.`
+        : `Mastery 4th-Tier Golden Wild! Substitutes for all regular symbols with ${(h.wildMult * 2).toFixed(0)}× boosted Wild Multiplier.`;
+      return { name, tag: 'GOLDEN WILD · MASTERY', note };
+    }
+    if (sym === cfg.wildSym) {
+      const note = id === 'rome'
+        ? `Gladiator Duel Wild (Reels 2–5): Clashes with crossed swords to reveal a 2×–10× Duel Multiplier on every spin!`
+        : id === 'greece'
+          ? `Substitutes for all regular symbols with ${h.wildMult}× Wild Multiplier and shatters during Lightning Cascades.`
+          : id === 'norse'
+            ? `Valkyrie Rune Wild: Bridges adjacent orthogonal clusters on the 6×5 Valhalla board with ${h.wildMult}× Wild power!`
+            : `Substitutes for all regular symbols on Reels 2–4 with ${h.wildMult}× Wild Multiplier.`;
+      return { name, tag: 'WILD SYMBOL', note };
+    }
+    if (sym === cfg.orbSym) {
+      const bonusName = id === 'greece' ? 'Poseidon Pearl Collector' : id === 'rome' ? 'Caesar Triumph Hold & Win' : id === 'norse' ? 'Valhalla Hoard Hold & Spin' : 'Sun Vault Hold & Win';
+      return { name, tag: 'HOLD & WIN ORB', note: `Carries instant cash prizes, Progressive Jackpots, or special Collector/Doubler/+1 Life Modifier Orbs. Land 6+ to trigger ${bonusName}!` };
+    }
+    if (cfg.isScatter(sym)) {
+      if (id === 'egypt') {
+        const fKey = M.SC_TO_KEY[sym];
+        const info = FEATURE_INFO[fKey];
+        const desc = fKey === 'B' ? `Sapphire Free Spins (${h.blueMult.toFixed(1)}× all ways)`
+          : fKey === 'G' ? `Emerald Free Spins (+${h.greenSpins} extra spins)`
+          : `Ruby Free Spins (+${h.redStrikes} guaranteed Wild strikes/spin)`;
+        return { name: info ? info.name : name, tag: 'BONUS SCATTER', note: `3+ Scatters guarantee Free Spins (or random single-relic Vessel Pop!). Unlocks ${desc}.` };
+      }
+      if (sym === 'BOLT') return { name, tag: 'FREE SPINS SCATTER', note: `3+ Olympus Bolts (or random Vessel Pop) trigger ${h.baseFsSpins} Mount Olympus Free Spins with a NEVER-resetting Zeus Cascade Multiplier!` };
+      if (sym === 'ORACLE') return { name, tag: 'WHEEL SCATTER', note: 'Triggers the Oracle of Delphi Wheel of Fate for Jackpots, Drachma bursts, or Super 3× Olympus Free Spins!' };
+      if (sym === 'LABYRINTH') return { name, tag: 'PICK BONUS SCATTER', note: 'Triggers the Minotaur Labyrinth Pick Bonus — open marble doors for escalating Drachma prizes!' };
+      if (sym === 'ARENA') return { name, tag: 'FREE SPINS SCATTER', note: `3+ Colosseum Shields (or random Pop) trigger ${h.baseFsSpins} Colosseum Battle Free Spins with STICKY upgrading Gladiator Wilds!` };
+      if (sym === 'RACE') return { name, tag: 'RACE SCATTER', note: 'Triggers the Circus Maximus Chariot Jackpot Race — first chariot to 6 laps wins its Progressive Jackpot!' };
+      if (sym === 'RAGNAROK') return { name, tag: 'FREE SPINS SCATTER', note: `3+ Ragnarok Horns (or random Pop) trigger ${h.baseFsSpins} Ragnarok Free Spins where glowing Rune Multiplier Spots (up to ${h.maxRuneSpot || 32}×) NEVER reset!` };
+      if (sym === 'YGGDRASIL') return { name, tag: 'WHEEL SCATTER', note: 'Triggers the Yggdrasil Nine Realms Wheel for Jackpots, Runic Gold bursts, or Super Ragnarok Free Spins!' };
+      return { name, tag: 'BONUS SCATTER', note: 'Triggers a signature Era Bonus round when 3+ land or on a lucky Vessel Pop.' };
+    }
+    const idx = cfg.regSyms.indexOf(sym);
+    const tag = idx === 0 ? 'TOP PREMIUM' : idx > 0 && idx <= 3 ? 'HIGH PREMIUM' : 'STANDARD SYMBOL';
+    const note = id === 'greece'
+      ? `Pays left-to-right across 4,096 Ways. Winning icons are struck by lightning & trigger +${h.cascadeStep.toFixed(2)}× cascades!`
+      : id === 'rome'
+        ? 'Pays left-to-right across 1,024 Ways. Boosted massively when paired with Gladiator Duel Wilds!'
+        : id === 'norse'
+          ? `6×5 Cluster-Pays! Connect 5+ matching symbols orthogonally to shatter & charge Rune Multiplier Spots (2× → ${h.maxRuneSpot || 32}×)!`
+          : 'Pays left-to-right across 243 Ways (scaled by your live Stake, Sanctum & Hot Streak).';
+    return { name, tag, note };
+  }
+
+  function showSymbolPopover(sym, anchorEl) {
+    if (!dom.symPopover || !sym || runtime.phase !== 'IDLE') return;
+    if (dom.cabinetOverlay.classList.contains('active')) return;
+    const cfg = eraCfg();
+    const meta = eraMeta();
+    const h = eraHelpers();
+    const stake = getEffectiveStake();
+    const spec = getSymbolPopoverMeta(sym);
+    const pays = cfg.paytable ? cfg.paytable[sym] : null;
+    const isNorse = eraId() === 'norse';
+
+    let rowsHtml = '';
+    if (pays) {
+      const counts = Object.keys(pays).map(Number).sort((a, b) => b - a);
+      rowsHtml = `<div class="sym-pop-rows">${counts.map((cnt) => {
+        const boost = isNorse
+          ? (cnt >= 10 ? h.fiveKindBoost : cnt >= 7 ? h.fourKindBoost : h.lowKindBoost)
+          : (cnt >= 5 ? h.fiveKindBoost : cnt === 4 ? h.fourKindBoost : h.lowKindBoost);
+        const denom = isNorse ? M.BASE_COST : BASE_STAKE;
+        const mult = (pays[cnt] / denom) * h.payMult * boost;
+        const amt = mult * stake;
+        const lbl = isNorse ? `${cnt}+ cluster` : `${cnt}× of a kind`;
+        return `<div class="sym-pop-row"><span>${lbl}</span><strong>${fmtNum(amt)} ${meta.currencyShort} (${mult.toFixed(2)}×)</strong></div>`;
+      }).join('')}</div>`;
+    }
+
+    dom.symPopover.innerHTML = `
+      <div class="sym-pop-head">
+        <div class="sym-pop-icon">${getSymbolSVG(sym, h.wildMult)}</div>
+        <div>
+          <div class="sym-pop-name">${spec.name}</div>
+          <div class="sym-pop-tag">${spec.tag}</div>
+        </div>
+      </div>
+      ${rowsHtml}
+      <div class="sym-pop-note">${spec.note}</div>`;
+
+    dom.symPopover.classList.add('open');
+    dom.symPopover.setAttribute('aria-hidden', 'false');
+
+    const rect = anchorEl.getBoundingClientRect();
+    const popW = dom.symPopover.offsetWidth || 228;
+    const popH = dom.symPopover.offsetHeight || 150;
+    let left = rect.right + 10;
+    if (left + popW > window.innerWidth - 12) left = rect.left - popW - 10;
+    left = Math.max(12, Math.min(window.innerWidth - popW - 12, left));
+    let top = rect.top + (rect.height - popH) * 0.5;
+    top = Math.max(12, Math.min(window.innerHeight - popH - 12, top));
+    dom.symPopover.style.left = `${left.toFixed(1)}px`;
+    dom.symPopover.style.top = `${top.toFixed(1)}px`;
+  }
+
+  function hideSymbolPopover() {
+    pinnedPopoverCell = null;
+    if (!dom.symPopover) return;
+    dom.symPopover.classList.remove('open');
+    dom.symPopover.setAttribute('aria-hidden', 'true');
+  }
+
+  function clearSuspenseVisuals() {
+    dom.cabinetOuter.classList.remove('tension-scatter', 'tension-orb', 'tension-dual', 'tension-sun');
+    dom.suspenseBanner.className = 'suspense-banner';
+    dom.suspenseBanner.textContent = '';
+    for (let c = 0; c < 6; c++) {
+      dom.reelCols[c].classList.remove('reel-dimmed', 'suspense-active', 'suspense-scatter', 'suspense-orb', 'suspense-dual', 'suspense-sun');
+      dom.suspBadges[c].textContent = '';
+    }
+  }
+
+  function easeOutReelBounce(t) {
+    if (t >= 1) return 1;
+    if (t < 0.86) { const u = t / 0.86; return (1 - Math.pow(1 - u, 3)) * 1.007; }
+    const u = (t - 0.86) / 0.14;
+    return 1.007 - 0.007 * (1 - Math.pow(1 - u, 2));
+  }
+  function easeOutSuspense(t) {
+    if (t < 0.55) return (t / 0.55) * 0.74;
+    const u = (t - 0.55) / 0.45;
+    return 0.74 + 0.26 * (1 - Math.pow(1 - u, 3.6));
+  }
+
+  async function animateReelsToTarget(strips, stops, grid, orbPrizes, wildMult, stake, opts = {}) {
+    const { rubySet = null, surgeSet = null, duelMults = null, stickyMap = null, runeSpots = null } = opts;
+    clearSuspenseVisuals();
+
+    const cfg = eraCfg();
+    const { cols, rows } = eraMeta();
+    const cellH = getCellHeight();
+    const motorSpeed = getMotorMult();
+    const orbSym = cfg.orbSym, topSym = cfg.topSym;
+    const isSc = cfg.isScatter, isW = cfg.isWild;
+
+    const suspInfo = new Array(cols).fill(null);
+    let orbSoFar = 0, scSoFar = 0, topChain = 0, suspStage = 0;
+    for (let c = 0; c < cols; c++) {
+      const orbNeed = hasP1() && orbSoFar < 6 && (orbSoFar >= 4 || (c === 2 && orbSoFar >= 3));
+      const scNeed = hasP2() && scSoFar === 2;
+      const topTease = c >= 3 && topChain === c;
+
+      if (c > 0 && (orbNeed || scNeed || topTease)) {
+        suspStage++;
+        const kind = (orbNeed && scNeed) ? 'dual' : orbNeed ? 'orb' : scNeed ? 'scatter' : 'sun';
+        const needOrbs = 6 - orbSoFar;
+        const orbWord = eraId() === 'greece' ? 'PEARL' : eraId() === 'rome' ? 'COIN' : eraId() === 'norse' ? 'BIFROST' : 'SUN';
+        const bonusWord = eraId() === 'greece' ? 'POSEIDON' : eraId() === 'rome' ? 'CAESAR' : eraId() === 'norse' ? 'VALHALLA' : 'VAULT';
+        const badge = kind === 'dual' ? 'DOUBLE BONUS!'
+          : kind === 'orb' ? (needOrbs === 1 ? `1 ${orbWord} TO BONUS!` : `${needOrbs} TO ${bonusWord}!`)
+          : kind === 'scatter' ? '1 MORE TO BONUS!'
+          : `${c + 1}× ${topSym} TEASE!`;
+        const banner = kind === 'dual' ? 'DOUBLE BONUS CLOSE CALL!'
+          : kind === 'orb' ? (needOrbs === 1 ? `ONLY 1 MORE ${orbWord} TO TRIGGER ${bonusWord}!` : `${needOrbs} MORE ${orbWord}S FOR ${bonusWord}!`)
+          : kind === 'scatter' ? 'ONE MORE SCATTER GUARANTEES BONUS!'
+          : `${(cfg.symMeta[topSym] || topSym).toUpperCase()} BIG HIT INCOMING!`;
+        suspInfo[c] = { stage: suspStage, kind, badge, banner };
+      }
+
+      let hasTopOrW = false;
+      for (let r = 0; r < rows; r++) {
+        const s = grid[c][r];
+        if (s === orbSym) orbSoFar++;
+        else if (isSc(s)) scSoFar++;
+        if (s === topSym || isW(s)) hasTopOrW = true;
+      }
+      if (hasTopOrW && topChain === c) topChain++;
+    }
+
+    const extraRows = [9, 13, 17, 21, 25, 29];
+    const tracksMeta = [];
+
+    for (let c = 0; c < cols; c++) {
+      const isSusp = Boolean(suspInfo[c]);
+      const fillerCount = extraRows[c] + (isSusp ? 16 : 0);
+      const st = strips[c], L = st.length;
+      let html = '';
+
+      for (let r = 0; r < rows; r++) {
+        const sym = grid[c][r], key = `${c},${r}`, clsList = [];
+        if (rubySet && rubySet.has(key)) clsList.push('ruby-strike');
+        if (surgeSet && surgeSet.has(key)) clsList.push('emerald-surge');
+        if (stickyMap && stickyMap[key]) clsList.push('sticky-duel-cell');
+        const dm = duelMults ? duelMults[key] : (stickyMap && stickyMap[key] ? stickyMap[key].mult : null);
+        const rSpot = runeSpots && runeSpots[c] ? (runeSpots[c][r] || 0) : 0;
+        html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, clsList.join(' '), dm, false, rSpot);
+      }
+      const startOff = (stops[c] + rows) % L;
+      for (let k = 0; k < fillerCount; k++) {
+        const sym = st[(startOff + k) % L];
+        html += makeCellHTML(sym, sym === orbSym ? ORB_TABLE[1] : null, wildMult, stake);
+      }
+      for (let r = 0; r < rows; r++) {
+        const prevSym = (runtime.currentGrid[c] && runtime.currentGrid[c][r]) || topSym;
+        html += makeCellHTML(prevSym, prevSym === orbSym ? ORB_TABLE[1] : null, wildMult, stake);
+      }
+
+      const startY = -(fillerCount + rows) * cellH;
+      const track = dom.reelTracks[c];
+      track.innerHTML = html;
+      track.style.transform = `translate3d(0, ${startY}px, 0)`;
+      track.classList.add('fast-blur');
+
+      const baseDur = (640 + c * 200) / motorSpeed;
+      const suspExtra = isSusp ? ((1200 + suspInfo[c].stage * 260) / Math.min(1.3, motorSpeed)) : 0;
+
+      tracksMeta.push({
+        c, track, startY, progress: 0, durMs: baseDur + suspExtra,
+        stopped: false, isSusp, susp: suspInfo[c], suspLit: false, nextBeat: 0,
+      });
+    }
+
+    await new Promise((resolve) => {
+      let prevTime = performance.now();
+      let nextWhirrAt = prevTime + 55;
+
+      function frame(now) {
+        const dt = Math.min(50, now - prevTime);
+        prevTime = now;
+        let spinningCount = 0;
+
+        for (const m of tracksMeta) {
+          if (m.stopped) continue;
+          spinningCount++;
+
+          if (m.isSusp && !m.suspLit && (m.c === 0 || tracksMeta[m.c - 1].stopped)) {
+            m.suspLit = true;
+            const colEl = dom.reelCols[m.c];
+            colEl.classList.add('suspense-active', `suspense-${m.susp.kind}`);
+            dom.suspBadges[m.c].textContent = m.susp.badge;
+            dom.suspenseBanner.className = `suspense-banner active kind-${m.susp.kind}`;
+            dom.suspenseBanner.textContent = m.susp.banner;
+            dom.cabinetOuter.classList.remove('tension-scatter', 'tension-orb', 'tension-dual', 'tension-sun');
+            dom.cabinetOuter.classList.add(`tension-${m.susp.kind}`);
+
+            for (let pc = 0; pc < m.c; pc++) {
+              let hasTease = false;
+              const cells = dom.reelTracks[pc].children;
+              for (let r = 0; r < rows; r++) {
+                const s = grid[pc][r];
+                const matchOrb = (m.susp.kind === 'orb' || m.susp.kind === 'dual') && s === orbSym;
+                const matchSc = (m.susp.kind === 'scatter' || m.susp.kind === 'dual') && isSc(s);
+                const matchTop = m.susp.kind === 'sun' && (s === topSym || isW(s));
+                if (matchOrb || matchSc || matchTop) {
+                  hasTease = true;
+                  if (cells[r]) cells[r].classList.add('tease-lit');
+                }
+              }
+              if (!hasTease) dom.reelCols[pc].classList.add('reel-dimmed');
+            }
+          }
+
+          m.progress = Math.min(1, m.progress + (dt * runtime.slamBoost) / m.durMs);
+          if (m.suspLit && m.progress < 0.96 && now >= m.nextBeat) {
+            sfx.suspenseBeat(m.susp.stage, m.progress, m.susp.kind);
+            m.nextBeat = now + Math.max(92, 210 - m.progress * 115);
+          }
+
+          const eased = m.isSusp ? easeOutSuspense(m.progress) : easeOutReelBounce(m.progress);
+          const curY = m.startY * (1 - eased);
+          m.track.style.transform = `translate3d(0, ${curY.toFixed(1)}px, 0)`;
+          if (m.progress > (m.isSusp ? 0.55 : 0.68)) m.track.classList.remove('fast-blur');
+
+          if (m.progress >= 1) {
+            m.stopped = true;
+            m.track.style.transform = 'translate3d(0, 0, 0)';
+            m.track.classList.remove('fast-blur');
+            const landedSp = grid[m.c].some((s) => s === orbSym || isSc(s) || s === cfg.gWildSym);
+            sfx.reelStop(m.c, landedSp);
+            if (m.suspLit) {
+              dom.reelCols[m.c].classList.remove('suspense-active', 'suspense-scatter', 'suspense-orb', 'suspense-dual', 'suspense-sun');
+              dom.suspBadges[m.c].textContent = '';
+              const hitTarget = (m.susp.kind === 'orb' && grid[m.c].includes(orbSym))
+                || (m.susp.kind === 'scatter' && grid[m.c].some(isSc))
+                || (m.susp.kind === 'sun' && grid[m.c].some((s) => s === topSym || isW(s)))
+                || (m.susp.kind === 'dual' && grid[m.c].some((s) => s === orbSym || isSc(s)));
+              if (!hitTarget && m.c === cols - 1) sfx.nearMissSigh();
+            }
+          }
+        }
+
+        if (spinningCount > 0 && now >= nextWhirrAt) {
+          sfx.reelWhirrTick(spinningCount);
+          nextWhirrAt = now + (68 + (cols - spinningCount) * 8);
+        }
+
+        if (spinningCount === 0) resolve();
+        else requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    });
+
+    clearSuspenseVisuals();
+    runtime.currentGrid = grid.map((col) => [...col]);
+  }
+
+  /* =========================================================================
+     9A. EGYPT BONUSES: FLYING-ORB SUN VAULT & PICK-A-RELIC FREE SPINS
+     ========================================================================= */
+  function applyFeatureTransformsToGrid(grid, mask, extraWildStrikes = 0) {
+    const h = getHelpers(state, getMeta());
+    const surgeSet = new Set(), rubySet = new Set();
+    if (mask & BIT_G) {
+      const upgJ = (state.upg.vesselPower || 0) >= 3;
+      for (let c = 0; c < 5; c++) {
+        for (let r = 0; r < 3; r++) {
+          if (grid[c][r] === 'T') { grid[c][r] = 'ANK'; surgeSet.add(`${c},${r}`); }
+          else if (upgJ && grid[c][r] === 'J') { grid[c][r] = 'PHX'; surgeSet.add(`${c},${r}`); }
+        }
+      }
+    }
+    const strikes = Math.min(3, ((mask & BIT_R) ? h.redStrikes : 0) + extraWildStrikes);
+    if (strikes > 0) {
+      const reels = [1, 2, 3];
+      for (let i = reels.length - 1; i > 0; i--) {
+        const j = csprngInt(i + 1);
+        const tmp = reels[i]; reels[i] = reels[j]; reels[j] = tmp;
+      }
+      for (let i = 0; i < strikes; i++) {
+        const rc = reels[i], rr = csprngInt(3);
+        if (REG_SET.has(grid[rc][rr])) {
+          grid[rc][rr] = hasMastery() && csprngInt(4) === 0 ? 'GW' : 'W';
+          rubySet.add(`${rc},${rr}`);
+        }
+      }
+    }
+    return { surgeSet, rubySet };
+  }
+
+  function applyAstralTripleChain(mask) {
+    const rank = state.astral.aTriple || 0;
+    if (!rank) return mask;
+    const pChain = rank * 140;
+    let out = mask;
+    const bits = [];
+    if (hasSapphire()) bits.push(BIT_B);
+    if (hasEmerald()) bits.push(BIT_G);
+    if (hasRuby()) bits.push(BIT_R);
+    for (const bit of bits) {
+      if (!(out & bit) && csprngInt(1000) < pChain) out |= bit;
+    }
+    return out;
+  }
+
+  function maskToTitle(mask) {
+    if (mask === 7) return 'TRIPLE SANCTUM SUPER BONUS!';
+    const names = [];
+    if (mask & BIT_B) names.push('SAPPHIRE');
+    if (mask & BIT_G) names.push('EMERALD');
+    if (mask & BIT_R) names.push('RUBY');
+    return names.length === 2 ? `${names.join(' + ')} DOUBLE BONUS!` : `${names[0] || 'SOLAR'} FREE SPINS!`;
+  }
+
+  function simulateSunVaultFast(initOrbPrizes, stake) {
+    const h = eraHelpers();
+    const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
+    const locked = [];
+    const hitTiers = new Set();
+    for (const p of Object.values(initOrbPrizes)) {
+      locked.push({ val: getOrbCreditValue(p, stake), tier: p.tier || null });
+      if (p.tier) hitTiers.add(p.tier);
+    }
+    let maxLives = h.holdStartLives;
+    let lives = maxLives;
+    const hitPermille = getEffectiveHoldHitPermille(h);
+    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+    while (lives > 0 && locked.length < 15) {
+      const emp = 15 - locked.length;
+      let got = 0;
+      for (let i = 0; i < emp; i++) {
+        if (csprngInt(1000) < hitPermille) {
+          got++;
+          if (csprngInt(1000) < modPermille) {
+            const mo = drawModifierOrb(maxLives < 5);
+            const std = locked.filter((x) => !x.mod);
+            if (mo.mod === 'COLLECT') {
+              const sum = std.reduce((a, x) => a + x.val, 0) * 0.6;
+              locked.push({ val: Math.max(stake * h.orbCrownMult * 3, sum), tier: null, mod: 'COLLECT' });
+            } else if (mo.mod === 'DOUBLE') {
+              const picks = Math.min(std.length, 2);
+              for (let k = 0; k < picks; k++) std[csprngInt(std.length)].val *= 2;
+              locked.push({ val: stake * h.orbCrownMult * 2.5, tier: null, mod: 'DOUBLE' });
+            } else {
+              maxLives = Math.min(5, maxLives + 1);
+              locked.push({ val: stake * h.orbCrownMult * 3, tier: null, mod: 'LIFE' });
+            }
+          } else {
+            const p = drawOrbPrize(hasMastery());
+            locked.push({ val: getOrbCreditValue(p, stake), tier: p.tier || null });
+            if (p.tier) hitTiers.add(p.tier);
+          }
+        }
+      }
+      if (got > 0) lives = maxLives; else lives--;
+    }
+    let total = locked.reduce((a, x) => a + x.val, 0);
+    let hitGrand = false;
+    if (locked.length >= 15) {
+      hitGrand = true;
+      total += (JACKPOTS.GRAND.seed * superSeedBoost + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      hitTiers.add('GRAND');
+    }
+    for (const tier of hitTiers) state.progMults[tier] = 0;
+    state.stats.vaults++;
+    state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+    advanceBounty('vaults', 1);
+    if (hitGrand) state.stats.grands++;
+    return { total, lockedCount: locked.length, hitGrand };
+  }
+
+  async function runSunVaultBonus(grid, orbPrizes, stake) {
+    if (state.fastBonusOn) {
+      const res = simulateSunVaultFast(orbPrizes, stake);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', res.hitGrand ? 'Sun Vault 15/15 GRAND' : 'Sun Vault Hold & Spin', res.total);
+      awardCredits(res.total, { popup: true, popupText: res.hitGrand ? `GRAND +${fmtNum(res.total)}!` : `VAULT +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 500);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
+      if (res.hitGrand) showToast('15/15 GRAND JACKPOT!', `Won +${fmtNum(res.total)} in Sun Vault!`);
+      else if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Sun Vault awarded +${fmtNum(res.total)}!`);
+      checkAutoSmartStop('onBonus', `Sun Vault completed (+${fmtNum(res.total)} cr)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const h = eraHelpers();
+    const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
+    const locked = {};
+    const hitTiers = new Set();
+    for (const [k, p] of Object.entries(orbPrizes)) {
+      if (p.tier) hitTiers.add(p.tier);
+      locked[k] = { val: getOrbCreditValue(p, stake), tier: p.tier || null, mod: null };
+    }
+    const livesState = { maxLives: h.holdStartLives };
+    let lives = livesState.maxLives;
+    const hitPermille = getEffectiveHoldHitPermille(h);
+    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+
+    sfx.vesselPop(); triggerCabinetShake();
+    await showCabinetOverlay({
+      kicker: '6+ SUN ORBS LANDED', title: 'SUN VAULT HOLD & RESPIN',
+      amount: `${Object.keys(locked).length} / 15 LOCKED`,
+      sub: `${livesState.maxLives} Respins — watch for COLLECTOR, 2× DOUBLER & +1 LIFE Modifier Orbs! Fill 15/15 for GRAND!`,
+      btnText: 'ENTER VAULT', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    dom.modeBadge.textContent = 'SUN VAULT';
+    dom.modeInfo.textContent = `Respins Left: ${lives}/${livesState.maxLives} · Modifier Orbs active!`;
+    dom.modeRight.textContent = `${Object.keys(locked).length} / 15 ORBS`;
+    dom.vaultOverlay.classList.add('active');
+
+    const orbSvgHTML = getEgyptSymbolSVG('ORB');
+    const renderVaultStatic = (justLockedSet = null, boostedSet = null) => {
+      let html = '';
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 5; c++) {
+          const k = `${c},${r}`, item = locked[k];
+          if (item) {
+            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const jl = justLockedSet && justLockedSet.has(k) ? ' just-locked' : '';
+            const bf = boostedSet && boostedSet.has(k) ? ' mod-boost-flash' : '';
+            const art = item.mod ? getModifierOrbSVG(item.mod) : orbSvgHTML;
+            const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : '';
+            const lbl = item.tier ? item.tier : `${prefix}${fmtNum(item.val, 0)}`;
+            html += `<div class="vault-cell locked${modCls}${jl}${bf}">${art}<span class="orb-label-badge${tc}">${lbl}</span></div>`;
+          } else {
+            html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
+          }
+        }
+      }
+      dom.vaultOverlay.innerHTML = html;
+    };
+
+    renderVaultStatic();
+    await sleep(340);
+
+    const cellH = getCellHeight();
+
+    while (lives > 0 && Object.keys(locked).length < 15) {
+      const lockedCountNow = Object.keys(locked).length;
+      const isVaultSuspense = lives === 1 || lockedCountNow >= 13;
+      dom.modeInfo.textContent = isVaultSuspense
+        ? `FINAL TENSION! Respins: ${lives}/${livesState.maxLives} · ${15 - lockedCountNow} chamber${15 - lockedCountNow > 1 ? 's' : ''} to GRAND!`
+        : `Respins Left: ${lives}/${livesState.maxLives} · Spinning open Sun Vault chambers...`;
+
+      const cellTasks = [];
+      const newlyLocked = new Set();
+      const boostedSet = new Set();
+      let modToast = null;
+
+      for (let c = 0; c < 5; c++) {
+        for (let r = 0; r < 3; r++) {
+          const k = `${c},${r}`;
+          if (locked[k]) continue;
+          const cellEl = dom.vaultOverlay.querySelector(`[data-vcell="${k}"]`);
+          if (!cellEl) continue;
+
+          const didHit = csprngInt(1000) < hitPermille;
+          let item = null;
+          if (didHit) {
+            if (csprngInt(1000) < modPermille) {
+              const mo = drawModifierOrb(livesState.maxLives < 5);
+              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
+              item = applied.item;
+              for (const bk of applied.boostedKeys) boostedSet.add(bk);
+              modToast = [applied.toastTitle, applied.toastMsg];
+            } else {
+              const p = drawOrbPrize(hasMastery());
+              if (p.tier) hitTiers.add(p.tier);
+              item = { val: getOrbCreditValue(p, stake), tier: p.tier || null, mod: null };
+            }
+            locked[k] = item;
+            newlyLocked.add(k);
+          }
+
+          const fillerCnt = (isVaultSuspense ? 10 : 6) + c * 2;
+          let trackHtml = '';
+          if (didHit) {
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const art = item.mod ? getModifierOrbSVG(item.mod) : orbSvgHTML;
+            const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : '';
+            trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || `${prefix}${fmtNum(item.val, 0)}`}</span></div>`;
+          } else {
+            trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
+          }
+          for (let f = 0; f < fillerCnt; f++) {
+            const showOrb = (f % 2 === 0) || (isVaultSuspense && f === 1);
+            trackHtml += `<div class="vault-mini-item blur-orb">${showOrb ? orbSvgHTML : '<div class="vault-blank-glyph"></div>'}</div>`;
+          }
+
+          cellEl.classList.toggle('vault-suspense', isVaultSuspense);
+          cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
+          const trackEl = cellEl.firstElementChild;
+          const startY = -fillerCnt * cellH;
+          trackEl.style.transform = `translate3d(0, ${startY}px, 0)`;
+
+          const durMs = ((isVaultSuspense ? 780 : 480) + c * 110 + r * 35) / getMotorMult();
+          cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
+        }
+      }
+
+      await animateVaultTasks(cellTasks, isVaultSuspense);
+
+      if (newlyLocked.size > 0) {
+        lives = livesState.maxLives;
+        sfx.win(modToast ? 1 : 0, newlyLocked.size + 1);
+        triggerCabinetShake();
+        const pt = getViewportCenter();
+        spawnParticleBurst(pt.x, pt.y, modToast ? '#e8b8ff' : '#ffcf4d', 20);
+        if (modToast) showToast(modToast[0], modToast[1]);
+      } else {
+        lives--;
+        if (isVaultSuspense) sfx.nearMissSigh();
+        else sfx.reelStop(2, false);
+      }
+      renderVaultStatic(newlyLocked, boostedSet);
+      dom.modeRight.textContent = `${Object.keys(locked).length} / 15 ORBS`;
+      await sleep(Math.round(380 / getMotorMult()));
+    }
+
+    let total = Object.values(locked).reduce((a, x) => a + x.val, 0);
+
+    let hitGrand = false;
+    if (Object.keys(locked).length >= 15) {
+      hitGrand = true;
+      total += (JACKPOTS.GRAND.seed * superSeedBoost + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      hitTiers.add('GRAND');
+      dom.jpCards.GRAND.classList.add('jp-won');
+      setTimeout(() => dom.jpCards.GRAND.classList.remove('jp-won'), 3500);
+      showToast('15/15 GRAND JACKPOT!', `Sun Vault filled! Won +${fmtNum(total)}!`);
+    }
+
+    for (const tier of hitTiers) state.progMults[tier] = 0;
+    state.stats.vaults++;
+    state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+    advanceBounty('vaults', 1);
+    if (hitGrand) state.stats.grands++;
+
+    const hit = recordPrestigeTierWin(total, { skipHistory: true });
+    recordBigHit('bonus', hitGrand ? 'Sun Vault 15/15 GRAND' : 'Sun Vault Hold & Spin', total);
+    awardCredits(total, { popup: true, popupText: `VAULT +${fmtNum(total)}!`, popupCls: 'big' });
+    animateWinCountUp(total, 700);
+    sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : (hit?.tier === 'jackpot' ? 52 : 32));
+
+    const vKicker = hitGrand
+      ? `15/15 GRAND JACKPOT · ${getPrestigeWinPct(total).toFixed(1)}% OF PRESTIGE GOAL`
+      : (hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'SUN VAULT COMPLETE');
+    const vTierCls = (hitGrand || hit?.tier === 'jackpot') ? 'tier-jackpot' : 'tier-mega';
+
+    await showCabinetOverlay({
+      kicker: vKicker,
+      title: `${Object.keys(locked).length} ORBS COLLECTED`,
+      amount: `+${fmtNum(total)}`, sub: 'Solar Credits added to your Sanctum treasury!',
+      btnText: 'COLLECT', autoMs: 2400, tierCls: vTierCls,
+    });
+
+    dom.vaultOverlay.classList.remove('active');
+    checkAutoSmartStop('onBonus', `Sun Vault completed (+${fmtNum(total)} cr)!`);
+    updateHud();
+    return total;
+  }
+
+  function animateVaultTasks(cellTasks, isVaultSuspense) {
+    return new Promise((resolve) => {
+      let prevT = performance.now();
+      let nextTick = prevT + 60;
+      function frame(now) {
+        const dt = Math.min(50, now - prevT);
+        prevT = now;
+        let active = 0;
+        for (const t of cellTasks) {
+          if (t.stopped) continue;
+          active++;
+          t.progress = Math.min(1, t.progress + dt / t.durMs);
+          const eased = isVaultSuspense ? easeOutSuspense(t.progress) : easeOutReelBounce(t.progress);
+          t.trackEl.style.transform = `translate3d(0, ${(t.startY * (1 - eased)).toFixed(1)}px, 0)`;
+          if (t.progress >= 1) {
+            t.stopped = true;
+            t.trackEl.style.transform = 'translate3d(0, 0, 0)';
+            t.cellEl.classList.remove('vault-suspense');
+            if (t.didHit) {
+              t.cellEl.classList.add('locked', 'just-locked');
+              sfx.reelStop(t.col, true);
+            }
+          }
+        }
+        if (active > 0 && now >= nextTick) {
+          sfx.reelWhirrTick(Math.min(6, active));
+          nextTick = now + (isVaultSuspense ? 105 : 72);
+        }
+        if (active === 0) resolve();
+        else requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+
+  function recordFreeSpinMilestoneFeats(mask) {
+    if (mask & BIT_B) state.runFeats.sapphireFs = (state.runFeats.sapphireFs || 0) + 1;
+    const popCount = ((mask & BIT_B) ? 1 : 0) + ((mask & BIT_G) ? 1 : 0) + ((mask & BIT_R) ? 1 : 0);
+    if (popCount >= 2) {
+      state.runFeats.doubleSanctums = (state.runFeats.doubleSanctums || 0) + 1;
+      advanceBounty('doubleFs', 1);
+    }
+    if (mask === 7) state.runFeats.tripleSanctums = (state.runFeats.tripleSanctums || 0) + 1;
+    advanceBounty('freeSpins', 1);
+  }
+
+  function simulateFreeSpinsFast(initSpins, initMask, stake, seal) {
+    const h = getHelpers(state, getMeta());
+    let mask = initMask;
+    let spinsLeft = initSpins + ((mask & BIT_G) ? h.greenSpins : 0) + (seal?.addSpins || 0) + (h.pb?.extraFsSpins || 0);
+    let total = 0, guard = 0;
+    const bits = [];
+    if (hasSapphire()) bits.push(BIT_B);
+    if (hasEmerald()) bits.push(BIT_G);
+    if (hasRuby()) bits.push(BIT_R);
+
+    while (spinsLeft > 0 && guard < 250) {
+      spinsLeft--; guard++;
+      const stops = sampleStops(LIVE_FS_STRIPS);
+      const grid = buildGrid(LIVE_FS_STRIPS, stops);
+      applyFeatureTransformsToGrid(grid, mask, seal?.addWilds || 0);
+      const orbPrizes = {};
+      for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) if (grid[c][r] === 'ORB') orbPrizes[`${c},${r}`] = drawOrbPrize(hasMastery());
+      const mult = (((mask & BIT_B) ? h.blueMult : 1) + (seal?.addMult || 0)) * h.fsWaysBonusMult;
+      const ev = evaluateWaysGrid(grid, h.wildMult, mult, stake, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, h.extremeBonusMult);
+      total += ev.totalWin;
+      if (hasSunVault() && ev.orbCount >= 6) total += simulateSunVaultFast(orbPrizes, stake).total;
+      let nm = 0;
+      for (const bit of bits) if ((ev.scMask & bit) && !(mask & bit) && (ev.scCount >= 3 || csprngInt(1000) < h.fsUpgPermille)) nm |= bit;
+      if (ev.scCount >= 3) {
+        if (nm) { mask |= nm; state.stats.vesselPops++; if (mask === 7) state.stats.triplePops++; }
+        spinsLeft += SCATTER_FS_RETRIG[Math.min(5, ev.scCount)] + ((nm & BIT_G) ? h.greenSpins : 0);
+      } else if (nm) {
+        mask |= nm; state.stats.vesselPops++; if (mask === 7) state.stats.triplePops++;
+        for (const bit of bits) if (nm & bit) spinsLeft += (bit === BIT_G) ? h.greenSpins : MID_POP_EXTRA_SPINS;
+      }
+    }
+    recordFreeSpinMilestoneFeats(mask);
+    return { total, finalMask: mask, spinsPlayed: guard };
+  }
+
+  async function runFreeSpinsBonus(initSpins, initMask, title, stake) {
+    const h = getHelpers(state, getMeta());
+    const seal = await runPickARelicMiniGame(title);
+
+    if (state.fastBonusOn) {
+      const res = simulateFreeSpinsFast(initSpins, initMask, stake, seal);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', res.finalMask === 7 ? 'Triple Sanctum FS' : 'Sanctum Free Spins', res.total);
+      awardCredits(res.total, { popup: true, popupText: `${res.finalMask === 7 ? 'TRIPLE' : 'BONUS'} +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 600);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak); spawnCoinShower(34);
+      dom.winTickerMsg.textContent = `Fast Bonus (${res.spinsPlayed} FS · Seal: ${seal.title}): +${fmtNum(res.total)}!`;
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Free Spins awarded +${fmtNum(res.total)}!`);
+      checkAutoSmartStop('onBonus', `Sanctum Free Spins completed (+${fmtNum(res.total)} cr)!`);
+      updateHud();
+      return res.total;
+    }
+
+    let mask = initMask;
+    runtime.activeFeatureMask = mask;
+    let spinsLeft = initSpins + ((mask & BIT_G) ? h.greenSpins : 0) + (seal.addSpins || 0) + (h.pb?.extraFsSpins || 0);
+    let spinsPlayed = 0, bonusTotal = 0;
+
+    const describeMask = (m) => {
+      const p = [];
+      const mult = ((m & BIT_B) ? h.blueMult : 1) + (seal.addMult || 0);
+      if (mult > 1) p.push(`${mult.toFixed(1)}× Global Mult`);
+      if (m & BIT_G) p.push(`Emerald Surge (+${h.greenSpins} FS)`);
+      const wTotal = ((m & BIT_R) ? h.redStrikes : 0) + (seal.addWilds || 0);
+      if (wTotal > 0) p.push(`+${wTotal} Wild Strike${wTotal > 1 ? 's' : ''}/spin`);
+      p.push(`Seal: ${seal.title}`);
+      return p.join(' · ');
+    };
+
+    updateVesselsUI(); sfx.vesselPop(); triggerCabinetShake();
+    await showCabinetOverlay({
+      kicker: mask === 7 ? 'ALL THREE VESSELS SHATTERED!' : 'SANCTUM FREE SPINS',
+      title, amount: `${spinsLeft} FREE SPINS`, sub: describeMask(mask),
+      btnText: 'BEGIN BONUS', autoMs: 2100, tierCls: mask === 7 ? 'tier-jackpot' : 'tier-mega',
+    });
+
+    const bits = [];
+    if (hasSapphire()) bits.push(BIT_B);
+    if (hasEmerald()) bits.push(BIT_G);
+    if (hasRuby()) bits.push(BIT_R);
+
+    while (spinsLeft > 0 && spinsPlayed < 250) {
+      spinsLeft--; spinsPlayed++;
+      dom.modeBadge.textContent = mask === 7 ? 'TRIPLE SANCTUM' : 'FREE SPINS';
+      dom.modeInfo.textContent = describeMask(mask);
+      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+
+      const stops = sampleStops(LIVE_FS_STRIPS);
+      const grid = buildGrid(LIVE_FS_STRIPS, stops);
+      const { surgeSet, rubySet } = applyFeatureTransformsToGrid(grid, mask, seal.addWilds || 0);
+      const orbPrizes = {};
+      for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) if (grid[c][r] === 'ORB') orbPrizes[`${c},${r}`] = drawOrbPrize(hasMastery());
+
+      runtime.slamBoost = 1;
+      await animateReelsToTarget(LIVE_FS_STRIPS, stops, grid, orbPrizes, h.wildMult, stake, { rubySet, surgeSet });
+
+      const mult = (((mask & BIT_B) ? h.blueMult : 1) + (seal.addMult || 0)) * h.fsWaysBonusMult;
+      const ev = evaluateWaysGrid(grid, h.wildMult, mult, stake, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, h.extremeBonusMult);
+      renderStaticGrid(grid, orbPrizes, h.wildMult, stake, { winCellMask: ev.winCellMask, anyWin: ev.wins.length > 0, rubySet, surgeSet });
+
+      if (ev.totalWin > 0) {
+        bonusTotal += ev.totalWin;
+        const isBigFsSpin = getPrestigeWinPct(ev.totalWin) >= 5;
+        awardCredits(ev.totalWin, { popup: true, popupCls: isBigFsSpin ? 'big' : '' });
+        dom.winTickerMsg.textContent = formatWaysCallout(ev.wins) || `Bonus Scatter Pay +${fmtNum(ev.scPay)}`;
+        await animateWinCountUp(ev.totalWin, isBigFsSpin ? 650 : 380);
+        sfx.win(isBigFsSpin ? 1 : 0, spinsPlayed);
+      }
+
+      let nm = 0;
+      for (const bit of bits) if ((ev.scMask & bit) && !(mask & bit) && (ev.scCount >= 3 || csprngInt(1000) < h.fsUpgPermille)) nm |= bit;
+      if (ev.coloredScatters.length) await animateRelicOrbsToVessels(ev.coloredScatters, nm);
+
+      if (ev.scCount >= 3) {
+        if (nm) { mask |= nm; runtime.activeFeatureMask = mask; state.stats.vesselPops++; if (mask === 7) state.stats.triplePops++; sfx.vesselPop(); triggerCabinetShake(); updateVesselsUI(); }
+        const addSp = SCATTER_FS_RETRIG[Math.min(5, ev.scCount)] + ((nm & BIT_G) ? h.greenSpins : 0);
+        spinsLeft += addSp;
+        showToast(nm ? 'RETRIGGER + VESSEL POP!' : 'FREE SPINS RETRIGGER!', `+${addSp} Free Spins added!`);
+      } else if (nm) {
+        mask |= nm; runtime.activeFeatureMask = mask; state.stats.vesselPops++; if (mask === 7) state.stats.triplePops++;
+        let addSp = 0;
+        for (const bit of bits) if (nm & bit) addSp += (bit === BIT_G) ? h.greenSpins : MID_POP_EXTRA_SPINS;
+        spinsLeft += addSp;
+        sfx.vesselPop(); triggerCabinetShake(); updateVesselsUI();
+        showToast('MID-BONUS VESSEL POP!', `${maskToTitle(mask)} · +${addSp} Extra Spins!`);
+      }
+
+      if (hasSunVault() && ev.orbCount >= 6) bonusTotal += await runSunVaultBonus(grid, orbPrizes, stake);
+
+      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      updateHud();
+      await sleep(Math.round(380 / getMotorMult()));
+    }
+
+    recordFreeSpinMilestoneFeats(mask);
+    const fsHit = recordPrestigeTierWin(bonusTotal, { skipHistory: true });
+    recordBigHit('bonus', mask === 7 ? 'Triple Sanctum FS' : 'Sanctum Free Spins', bonusTotal);
+    runtime.activeFeatureMask = 0;
+    updateVesselsUI();
+    sfx.win(2, runtime.hotStreak); spawnCoinShower(fsHit?.tier === 'jackpot' ? 56 : 42);
+    const fsKicker = fsHit ? `${fsHit.label} · ${fsHit.pct.toFixed(1)}% OF PRESTIGE GOAL` : `${spinsPlayed} FREE SPINS COMPLETE`;
+    const fsTierCls = (mask === 7 || fsHit?.tier === 'jackpot') ? 'tier-jackpot' : 'tier-mega';
+    await showCabinetOverlay({
+      kicker: fsKicker, title: mask === 7 ? 'TRIPLE SANCTUM VICTORY!' : 'FREE SPINS COMPLETE',
+      amount: `+${fmtNum(bonusTotal)}`, sub: describeMask(mask),
+      btnText: 'RETURN TO SANCTUM', autoMs: 2500, tierCls: fsTierCls,
+    });
+    checkAutoSmartStop('onBonus', `Free Spins completed (+${fmtNum(bonusTotal)} cr)!`);
+    resetBaseModeHeader();
+    return bonusTotal;
+  }
+
+  /* =========================================================================
+     9B. ANCIENT GREECE BONUSES: POSEIDON COLLECTOR, OLYMPUS FS, WHEEL, MAZE
+     ========================================================================= */
+  async function runPoseidonCollectorBonus(initPearlCoords, stake) {
+    const h = eraHelpers();
+    const jp = E.GREECE_JACKPOTS;
+    const totalCells = 24;
+
+    if (state.fastBonusOn) {
+      const res = E.simPoseidonCollectorFast(initPearlCoords.length, h, stake, state.progMults);
+      for (const tier of res.hitTiers) state.progMults[tier] = 0;
+      state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+      if (res.hitGrand) state.stats.grands++;
+      advanceBounty('vaults', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', res.hitGrand ? 'Poseidon 24/24 GRAND' : 'Poseidon Collector', res.total);
+      awardCredits(res.total, { popup: true, popupText: `POSEIDON +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Poseidon Collector won +${fmtNum(res.total)} Dr!`);
+      checkAutoSmartStop('onBonus', `Poseidon Collector completed (+${fmtNum(res.total)} Dr)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const locked = {}; // "c,r" -> { val, tier, isTrident, mod }
+    const hitTiers = new Set();
+    for (const pt of initPearlCoords) {
+      const p = E.drawEraOrbPrize('greece', hasMastery());
+      if (p.tier) hitTiers.add(p.tier);
+      locked[`${pt.col},${pt.row}`] = { val: getOrbCreditValue(p, stake), tier: p.tier, isTrident: false, mod: null };
+    }
+
+    const livesState = { maxLives: h.holdStartLives };
+    let lives = livesState.maxLives;
+    const hitPermille = getEffectiveHoldHitPermille(h);
+    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+    const tridentPermille = 140 + (state.upg.vaultMastery || 0) * 30;
+    const pearlSvg = E.getEraSymbolSVG('greece', 'PEARL');
+    const tridentSvg = E.getEraSymbolSVG('greece', 'POSEIDON');
+
+    sfx.vesselPop(); triggerCabinetShake();
+    await showCabinetOverlay({
+      kicker: '6+ POSEIDON PEARLS LANDED', title: 'POSEIDON’S TRIDENT COLLECTOR',
+      amount: `${Object.keys(locked).length} / 24 LOCKED`,
+      sub: `${livesState.maxLives} Respins — Trident Collectors & COLLECTOR / 2× DOUBLER / +1 LIFE Modifier Orbs! Fill 24/24 for GRAND!`,
+      btnText: 'DIVE DEEP', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    dom.modeBadge.textContent = 'POSEIDON COLLECTOR';
+    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Tridents & Modifier Orbs active!`;
+    dom.modeRight.textContent = `${Object.keys(locked).length} / 24 PEARLS`;
+    dom.vaultOverlay.classList.add('active');
+
+    const renderBoard = (justLocked = null, boostedSet = null) => {
+      let html = '';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 6; c++) {
+          const k = `${c},${r}`, item = locked[k];
+          if (item) {
+            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
+            const bf = boostedSet && boostedSet.has(k) ? ' mod-boost-flash' : '';
+            const sp = item.isTrident ? ' trident-locked' : '';
+            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.isTrident ? tridentSvg : pearlSvg);
+            const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : (item.isTrident ? 'TRID ' : '');
+            const lbl = item.tier ? item.tier : `${prefix}${fmtNum(item.val, 0)}`;
+            html += `<div class="vault-cell locked${sp}${modCls}${jl}${bf}">${art}<span class="orb-label-badge${tc}">${lbl}</span></div>`;
+          } else {
+            html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
+          }
+        }
+      }
+      dom.vaultOverlay.innerHTML = html;
+    };
+
+    renderBoard();
+    await sleep(320);
+    const cellH = getCellHeight();
+
+    while (lives > 0 && Object.keys(locked).length < totalCells) {
+      const cntNow = Object.keys(locked).length;
+      const isSusp = lives === 1 || cntNow >= 21;
+      dom.modeInfo.textContent = isSusp
+        ? `FINAL TENSION! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to GRAND!`
+        : `Respins: ${lives}/${livesState.maxLives} · Flying Pearls, Tridents & Modifier Orbs...`;
+
+      const cellTasks = [];
+      const newlyLocked = new Set();
+      const boostedSet = new Set();
+      let tridentLanded = false;
+      let modToast = null;
+
+      for (let c = 0; c < 6; c++) {
+        for (let r = 0; r < 4; r++) {
+          const k = `${c},${r}`;
+          if (locked[k]) continue;
+          const cellEl = dom.vaultOverlay.querySelector(`[data-vcell="${k}"]`);
+          if (!cellEl) continue;
+
+          const didHit = csprngInt(1000) < hitPermille;
+          let item = null;
+          if (didHit) {
+            const roll = csprngInt(1000);
+            if (roll < modPermille) {
+              const mo = drawModifierOrb(livesState.maxLives < 5);
+              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
+              item = { ...applied.item, isTrident: false };
+              for (const bk of applied.boostedKeys) boostedSet.add(bk);
+              modToast = [applied.toastTitle, applied.toastMsg];
+            } else if (roll < modPermille + tridentPermille) {
+              tridentLanded = true;
+              const existing = Object.values(locked);
+              const scooped = existing.reduce((a, x) => a + x.val, 0) * 0.45;
+              const boosts = Math.min(existing.length, 3);
+              for (let b = 0; b < boosts; b++) existing[csprngInt(existing.length)].val *= 1.25;
+              item = { val: Math.max(stake * h.orbCrownMult * 2.5, scooped), tier: null, isTrident: true, mod: null };
+            } else {
+              const p = E.drawEraOrbPrize('greece', hasMastery());
+              if (p.tier) hitTiers.add(p.tier);
+              item = { val: getOrbCreditValue(p, stake), tier: p.tier, isTrident: false, mod: null };
+            }
+            locked[k] = item;
+            newlyLocked.add(k);
+          }
+
+          const fillerCnt = (isSusp ? 9 : 5) + c * 2;
+          let trackHtml = '';
+          if (didHit) {
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.isTrident ? tridentSvg : pearlSvg);
+            trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
+          } else {
+            trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
+          }
+          for (let f = 0; f < fillerCnt; f++) {
+            trackHtml += `<div class="vault-mini-item blur-orb">${f % 2 === 0 ? pearlSvg : '<div class="vault-blank-glyph"></div>'}</div>`;
+          }
+          cellEl.classList.toggle('vault-suspense', isSusp);
+          cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
+          const trackEl = cellEl.firstElementChild;
+          const startY = -fillerCnt * cellH;
+          trackEl.style.transform = `translate3d(0, ${startY}px, 0)`;
+          const durMs = ((isSusp ? 740 : 450) + c * 85 + r * 28) / getMotorMult();
+          cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
+        }
+      }
+
+      await animateVaultTasks(cellTasks, isSusp);
+
+      if (newlyLocked.size > 0) {
+        lives = livesState.maxLives;
+        sfx.win(tridentLanded || modToast ? 1 : 0, newlyLocked.size + 1);
+        triggerCabinetShake();
+        if (modToast) showToast(modToast[0], modToast[1]);
+        else if (tridentLanded) showToast('TRIDENT COLLECTOR!', 'Scooped 45% of all pearls & upgraded 3 pearls +25%!');
+      } else {
+        lives--;
+        if (isSusp) sfx.nearMissSigh();
+        else sfx.reelStop(2, false);
+      }
+      renderBoard(newlyLocked, boostedSet);
+      dom.modeRight.textContent = `${Object.keys(locked).length} / 24 PEARLS`;
+      await sleep(Math.round(350 / getMotorMult()));
+    }
+
+    let total = Object.values(locked).reduce((a, x) => a + x.val, 0);
+    const hitGrand = Object.keys(locked).length >= totalCells;
+    if (hitGrand) {
+      total += (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      hitTiers.add('GRAND');
+      showToast('24/24 OLYMPUS GRAND JACKPOT!', `Won +${fmtNum(total)} Dr!`);
+    }
+    for (const tier of hitTiers) state.progMults[tier] = 0;
+    state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+    if (hitGrand) state.stats.grands++;
+    advanceBounty('vaults', 1);
+
+    const hit = recordPrestigeTierWin(total, { skipHistory: true });
+    recordBigHit('bonus', hitGrand ? 'Poseidon 24/24 GRAND' : 'Poseidon Collector', total);
+    awardCredits(total, { popup: true, popupText: `POSEIDON +${fmtNum(total)}!`, popupCls: 'big' });
+    animateWinCountUp(total, 700);
+    sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : 36);
+
+    await showCabinetOverlay({
+      kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'POSEIDON COLLECTOR COMPLETE',
+      title: `${Object.keys(locked).length} PEARLS & TRIDENTS`,
+      amount: `+${fmtNum(total)} Dr`, sub: 'Greek Drachmas added to your Agora treasury!',
+      btnText: 'COLLECT', autoMs: 2400, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+    });
+    dom.vaultOverlay.classList.remove('active');
+    checkAutoSmartStop('onBonus', `Poseidon Collector completed (+${fmtNum(total)} Dr)!`);
+    updateHud();
+    return total;
+  }
+
+  async function runOlympusFreeSpins(stake, startMult = 1.0, title = 'MOUNT OLYMPUS LIGHTNING FREE SPINS') {
+    const h = eraHelpers();
+    if (state.fastBonusOn) {
+      const res = E.simOlympusFsFast(LIVE_FS_STRIPS, h, stake, state.progMults);
+      state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+      advanceBounty('freeSpins', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', 'Olympus Free Spins', res.total);
+      awardCredits(res.total, { popup: true, popupText: `OLYMPUS +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 600);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak); spawnCoinShower(36);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Olympus Free Spins won +${fmtNum(res.total)} Dr!`);
+      checkAutoSmartStop('onBonus', `Olympus Free Spins completed (+${fmtNum(res.total)} Dr)!`);
+      updateHud();
+      return res.total;
+    }
+
+    let spinsLeft = h.baseFsSpins;
+    let spinsPlayed = 0, bonusTotal = 0;
+    let globalMult = startMult;
+    runtime.activeFeatureMask = BIT_B;
+    updateVesselsUI();
+
+    sfx.vesselPop(); triggerCabinetShake();
+    await showCabinetOverlay({
+      kicker: 'ZEUS THUNDER UNLEASHED', title,
+      amount: `${spinsLeft} FREE SPINS`,
+      sub: `Persistent Global Cascade Multiplier (starts ${globalMult.toFixed(1)}×) climbs +${h.cascadeStep.toFixed(2)}× every cascade and NEVER resets!`,
+      btnText: 'UNLEASH LIGHTNING', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    showCascadeMultPill(globalMult, 'ZEUS FS');
+    while (spinsLeft > 0 && spinsPlayed < 120) {
+      spinsLeft--; spinsPlayed++;
+      dom.modeBadge.textContent = 'OLYMPUS FS';
+      dom.modeInfo.textContent = `Persistent Zeus Cascade Multiplier: ${globalMult.toFixed(1)}× (NEVER RESETS!)`;
+      dom.modeRight.textContent = `${spinsLeft} LEFT · ${globalMult.toFixed(1)}×`;
+
+      const stops = sampleStops(LIVE_FS_STRIPS);
+      const initGrid = buildGrid(LIVE_FS_STRIPS, stops);
+      let liveOrbs = {};
+      for (let c = 0; c < 6; c++) for (let r = 0; r < 4; r++) if (initGrid[c][r] === 'PEARL') liveOrbs[`${c},${r}`] = E.drawEraOrbPrize('greece', hasMastery());
+
+      runtime.slamBoost = 1;
+      await animateReelsToTarget(LIVE_FS_STRIPS, stops, initGrid, liveOrbs, h.wildMult, stake);
+
+      const casc = E.resolveGreeceCascades(LIVE_FS_STRIPS, stops, h, globalMult, stake * h.bonusPayMult, true);
+      globalMult = casc.endMult;
+
+      for (let si = 0; si < casc.steps.length; si++) {
+        liveOrbs = await animateGreeceCascadeStep(casc.steps[si], liveOrbs, h.wildMult, stake, 1, si, { label: 'ZEUS FS' });
+      }
+      renderStaticGrid(casc.finalGrid, liveOrbs, h.wildMult, stake);
+      runtime.currentGrid = casc.finalGrid.map((col) => [...col]);
+
+      if (casc.totalWin > 0) {
+        bonusTotal += casc.totalWin;
+        awardCredits(casc.totalWin, { popup: true, popupCls: getPrestigeWinPct(casc.totalWin) >= 5 ? 'big' : '' });
+        await animateWinCountUp(casc.totalWin, 420);
+        sfx.win(casc.cascadeCount >= 3 ? 1 : 0, casc.cascadeCount);
+      }
+      if (casc.boltCoords.length >= 3) {
+        spinsLeft += 4;
+        showToast('OLYMPUS RETRIGGER!', '+4 Lightning Free Spins added!');
+      }
+      if (hasP1() && casc.pearlCoords.length >= 6) {
+        bonusTotal += await runPoseidonCollectorBonus(casc.pearlCoords, stake);
+      }
+      dom.modeRight.textContent = `${spinsLeft} LEFT · ${globalMult.toFixed(1)}×`;
+      updateHud();
+      await sleep(Math.round(320 / getMotorMult()));
+    }
+    hideCascadeMultPill();
+
+    state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+    advanceBounty('freeSpins', 1);
+    runtime.activeFeatureMask = 0;
+    updateVesselsUI();
+
+    const hit = recordPrestigeTierWin(bonusTotal, { skipHistory: true });
+    recordBigHit('bonus', `Olympus FS (${globalMult.toFixed(1)}× Peak)`, bonusTotal);
+    sfx.win(2, runtime.hotStreak); spawnCoinShower(44);
+    await showCabinetOverlay({
+      kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : `${spinsPlayed} OLYMPUS SPINS COMPLETE`,
+      title: `PEAK ${globalMult.toFixed(1)}× ZEUS LIGHTNING!`,
+      amount: `+${fmtNum(bonusTotal)} Dr`, sub: 'Cascading thunder Drachmas added to your treasury!',
+      btnText: 'RETURN TO AGORA', autoMs: 2500, tierCls: hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+    });
+    checkAutoSmartStop('onBonus', `Olympus Free Spins completed (+${fmtNum(bonusTotal)} Dr)!`);
+    resetBaseModeHeader();
+    return bonusTotal;
+  }
+
+  async function runOracleWheelBonus(stake) {
+    const h = eraHelpers();
+    const jp = E.GREECE_JACKPOTS;
+    const segments = [
+      { label: '18× DRACHMAS',  angle: 30,  kind: 'cash', mult: 18 },
+      { label: 'MINI JACKPOT',  angle: 90,  kind: 'jp',   tier: 'MINI' },
+      { label: '35× DRACHMAS',  angle: 150, kind: 'cash', mult: 35 },
+      { label: 'MINOR JACKPOT', angle: 210, kind: 'jp',   tier: 'MINOR' },
+      { label: 'SUPER OLYMPUS FS', angle: 270, kind: 'fs' },
+      { label: 'MAJOR JACKPOT', angle: 330, kind: 'jp',   tier: 'MAJOR' },
+    ];
+    const weights = [28, 22, 18, 13, 13, 6];
+    const roll = csprngInt(100);
+    let acc = 0, pickIdx = 0;
+    for (let i = 0; i < weights.length; i++) { acc += weights[i]; if (roll < acc) { pickIdx = i; break; } }
+    const chosen = segments[pickIdx];
+
+    if (state.fastBonusOn) {
+      let won = 0;
+      if (chosen.kind === 'cash') won = chosen.mult * h.bonusPayMult * stake;
+      else if (chosen.kind === 'jp') { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * h.jackpotMult * stake; state.progMults[chosen.tier] = 0; }
+      else won = await runOlympusFreeSpins(stake, 3.0, 'ORACLE SUPER OLYMPUS FREE SPINS');
+      if (chosen.kind !== 'fs') awardCredits(won, { popup: true, popupText: `ORACLE +${fmtNum(won)}!`, popupCls: 'big' });
+      state.runFeats.wheels = (state.runFeats.wheels || 0) + 1;
+      advanceBounty('wheelBonus', 1);
+      updateHud();
+      return won;
+    }
+
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-reveal';
+    dom.ovKicker.textContent = 'ORACLE OF DELPHI · PRESTIGE III';
+    dom.ovTitle.textContent = 'WHEEL OF FATE';
+    dom.ovAmount.style.display = 'none';
+    dom.ovSub.textContent = 'Spin the Wheel of Fate for Jackpots, massive Drachmas, or Super 3× Olympus Free Spins!';
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    dom.ovCustomArea.innerHTML = `
+      <div class="wheel-wrap">
+        <div class="wheel-pointer"></div>
+        <div id="oracleWheelDisc" class="wheel-disc"><div class="wheel-hub">DELPHI<br>FATE</div></div>
+      </div>
+      <div style="font-size:11px;color:#b8d4f0;margin-bottom:10px;">Prizes: 18× · 35× · MINI · MINOR · MAJOR · SUPER 3× OLYMPUS FS</div>
+      <button id="btnSpinOracleWheel" class="overlay-cta" type="button">SPIN WHEEL OF FATE</button>`;
+
+    await new Promise((resolve) => {
+      const btn = $('btnSpinOracleWheel');
+      const disc = $('oracleWheelDisc');
+      btn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        btn.disabled = true;
+        sfx.vesselPop();
+        const targetRot = 1440 + (360 - chosen.angle);
+        disc.style.transform = `rotate(${targetRot}deg)`;
+        await sleep(2550);
+        sfx.win(2, 4); triggerCabinetShake(); spawnCoinShower(34);
+        dom.ovSub.textContent = `THE ORACLE DECREES: ${chosen.label}!`;
+        await sleep(1100);
+        dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+        dom.ovCustomArea.innerHTML = '';
+        dom.ovBtn.style.display = 'inline-block';
+        resolve();
+      });
+    });
+
+    state.runFeats.wheels = (state.runFeats.wheels || 0) + 1;
+    advanceBounty('wheelBonus', 1);
+
+    if (chosen.kind === 'fs') {
+      return await runOlympusFreeSpins(stake, 3.0, 'ORACLE SUPER OLYMPUS FREE SPINS');
+    }
+    let won = 0;
+    if (chosen.kind === 'cash') won = chosen.mult * h.bonusPayMult * stake;
+    else { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * h.jackpotMult * stake; state.progMults[chosen.tier] = 0; }
+    awardCredits(won, { popup: true, popupText: `${chosen.label} +${fmtNum(won)}!`, popupCls: 'big' });
+    recordBigHit('bonus', `Delphi Wheel: ${chosen.label}`, won);
+    animateWinCountUp(won, 620);
+    await maybeCelebrateTieredWin(won);
+    checkAutoSmartStop('onBonus', `Delphi Wheel completed (+${fmtNum(won)} Dr)!`);
+    updateHud();
+    return won;
+  }
+
+  async function runLabyrinthBonus(stake) {
+    const h = eraHelpers();
+    if (state.fastBonusOn) {
+      const res = E.simLabyrinthFast(h, stake);
+      state.runFeats.labyrinths = (state.runFeats.labyrinths || 0) + 1;
+      awardCredits(res.total, { popup: true, popupText: `LABYRINTH +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 580);
+      sfx.win(2, 3);
+      updateHud();
+      return res.total;
+    }
+
+    const multSteps = [8, 16, 30, 55, 110];
+    let floor = 0, bankMult = 0;
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-reveal';
+    dom.ovKicker.textContent = 'LABYRINTH OF CRETE · PRESTIGE IV';
+    dom.ovTitle.textContent = 'PUSH YOUR LUCK MAZE';
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    const total = await new Promise((resolve) => {
+      const renderFloor = () => {
+        const prizeMult = multSteps[floor];
+        const minotaurIdx = csprngInt(3);
+        dom.ovAmount.style.display = 'block';
+        dom.ovAmount.textContent = bankMult > 0 ? `BANKED: ${fmtNum(bankMult * h.bonusPayMult * stake)} Dr` : 'CHAMBER I OF V';
+        dom.ovSub.textContent = `Chamber ${floor + 1}/5 — Pick a safe corridor for +${prizeMult}× Drachmas! Dodge the Minotaur!`;
+        dom.ovCustomArea.innerHTML = `
+          <div class="pick-seal-grid">
+            ${[0, 1, 2].map((i) => `<button class="seal-btn" data-door="${i}" type="button">
+              <span class="seal-title">DOOR ${['I', 'II', 'III'][i]}</span>
+              <span class="seal-desc">Enter Corridor</span>
+            </button>`).join('')}
+          </div>
+          ${floor >= 1 ? `<button id="btnBankMaze" class="overlay-cta" type="button" style="margin-top:8px;">BANK ${fmtNum(bankMult * h.bonusPayMult * stake)} Dr &amp; EXIT</button>` : ''}`;
+
+        const bankBtn = $('btnBankMaze');
+        if (bankBtn) {
+          bankBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            sfx.win(2, 3);
+            resolve(bankMult * h.bonusPayMult * stake);
+          });
+        }
+
+        const doors = Array.from(dom.ovCustomArea.querySelectorAll('[data-door]'));
+        doors.forEach((btn) => {
+          btn.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            const pick = Number(btn.dataset.door);
+            doors.forEach((b) => { b.disabled = true; });
+            if (pick === minotaurIdx) {
+              sfx.nearMissSigh(); triggerCabinetShake();
+              btn.classList.add('unpicked');
+              btn.querySelector('.seal-title').textContent = 'MINOTAUR!';
+              btn.querySelector('.seal-desc').textContent = 'Salvage 25%';
+              dom.ovSub.textContent = 'The Minotaur roared! You escaped with 25% Golden Fleece salvage!';
+              await sleep(1100);
+              const salvage = Math.max(4, bankMult * 0.25) * h.bonusPayMult * stake;
+              resolve(salvage);
+            } else {
+              sfx.sealCrack();
+              bankMult += prizeMult;
+              btn.classList.add('chosen');
+              btn.querySelector('.seal-title').textContent = `+${prizeMult}× FLEECE!`;
+              btn.querySelector('.seal-desc').textContent = 'SAFE!';
+              await sleep(750);
+              floor++;
+              if (floor >= 5) {
+                sfx.win(2, 5); spawnCoinShower(48);
+                resolve(bankMult * h.bonusPayMult * stake);
+              } else {
+                renderFloor();
+              }
+            }
+          });
+        });
+      };
+      renderFloor();
+    });
+
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+
+    state.runFeats.labyrinths = (state.runFeats.labyrinths || 0) + 1;
+    awardCredits(total, { popup: true, popupText: `LABYRINTH +${fmtNum(total)}!`, popupCls: 'big' });
+    recordBigHit('bonus', 'Labyrinth of Crete', total);
+    animateWinCountUp(total, 650);
+    await maybeCelebrateTieredWin(total);
+    checkAutoSmartStop('onBonus', `Labyrinth completed (+${fmtNum(total)} Dr)!`);
+    updateHud();
+    return total;
+  }
+
+  /* =========================================================================
+     9C. ANCIENT ROME BONUSES: CAESAR TRIUMPH, COLOSSEUM FS, CHARIOT RACE
+     ========================================================================= */
+  async function runCaesarTriumphBonus(initCoords, stake) {
+    const h = eraHelpers();
+    const jp = E.ROME_JACKPOTS;
+    const totalCells = 20;
+
+    if (state.fastBonusOn) {
+      const res = E.simCaesarTriumphFast(initCoords.length, h, stake, state.progMults);
+      for (const tier of res.hitTiers) state.progMults[tier] = 0;
+      state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+      if (res.hitGrand) state.stats.grands++;
+      advanceBounty('vaults', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', res.hitGrand ? 'Caesar 20/20 GRAND' : 'Caesar’s Triumph', res.total);
+      awardCredits(res.total, { popup: true, popupText: `TRIUMPH +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Caesar’s Triumph won +${fmtNum(res.total)} Dn!`);
+      checkAutoSmartStop('onBonus', `Caesar’s Triumph completed (+${fmtNum(res.total)} Dn)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const locked = {}; // "c,r" -> { val, tier, role, mod }
+    const hitTiers = new Set();
+    for (const pt of initCoords) {
+      const p = E.drawEraOrbPrize('rome', hasMastery());
+      if (p.tier) hitTiers.add(p.tier);
+      locked[`${pt.col},${pt.row}`] = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'COIN', mod: null };
+    }
+
+    const livesState = { maxLives: h.holdStartLives };
+    let lives = livesState.maxLives;
+    const hitPermille = getEffectiveHoldHitPermille(h);
+    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+    const specialPermille = 150 + (state.upg.vaultMastery || 0) * 30;
+    const coinSvg = E.getEraSymbolSVG('rome', 'DENARIUS');
+    const caesarSvg = E.getEraSymbolSVG('rome', 'CAESAR');
+    const gladSvg = E.getEraSymbolSVG('rome', 'GLAD');
+
+    sfx.vesselPop(); triggerCabinetShake();
+    await showCabinetOverlay({
+      kicker: '6+ IMPERIAL DENARII LANDED', title: 'CAESAR’S TRIUMPH HOLD & UPGRADE',
+      amount: `${Object.keys(locked).length} / 20 LOCKED`,
+      sub: `${livesState.maxLives} Respins — Centurions, Senators, CAESAR & COLLECTOR / 2× DOUBLER / +1 LIFE Modifier Orbs!`,
+      btnText: 'HAIL CAESAR', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    dom.modeBadge.textContent = 'CAESAR TRIUMPH';
+    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Roman Leaders & Modifier Orbs!`;
+    dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
+    dom.vaultOverlay.classList.add('active');
+
+    const renderBoard = (justLocked = null, boostedSet = null) => {
+      let html = '';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 5; c++) {
+          const k = `${c},${r}`, item = locked[k];
+          if (item) {
+            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
+            const bf = boostedSet && boostedSet.has(k) ? ' mod-boost-flash' : '';
+            const sp = item.role !== 'COIN' && !item.mod ? ' roman-special' : '';
+            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'CAESAR' ? caesarSvg : item.role !== 'COIN' ? gladSvg : coinSvg);
+            const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : (item.role !== 'COIN' ? `${item.role.slice(0, 4)} ` : '');
+            html += `<div class="vault-cell locked${sp}${modCls}${jl}${bf}">${art}<span class="orb-label-badge${tc}">${prefix}${item.tier || fmtNum(item.val, 0)}</span></div>`;
+          } else {
+            html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
+          }
+        }
+      }
+      dom.vaultOverlay.innerHTML = html;
+    };
+
+    renderBoard();
+    await sleep(320);
+    const cellH = getCellHeight();
+
+    while (lives > 0 && Object.keys(locked).length < totalCells) {
+      const cntNow = Object.keys(locked).length;
+      const isSusp = lives === 1 || cntNow >= 18;
+      dom.modeInfo.textContent = isSusp
+        ? `FINAL TENSION! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to CAESAR GRAND!`
+        : `Respins: ${lives}/${livesState.maxLives} · Flying Denarii, Leaders & Modifier Orbs...`;
+
+      const cellTasks = [];
+      const newlyLocked = new Set();
+      const boostedSet = new Set();
+      let specialHit = null;
+      let modToast = null;
+
+      for (let c = 0; c < 5; c++) {
+        for (let r = 0; r < 4; r++) {
+          const k = `${c},${r}`;
+          if (locked[k]) continue;
+          const cellEl = dom.vaultOverlay.querySelector(`[data-vcell="${k}"]`);
+          if (!cellEl) continue;
+
+          const didHit = csprngInt(1000) < hitPermille;
+          let item = null;
+          if (didHit) {
+            const roll = csprngInt(1000);
+            if (roll < modPermille) {
+              const mo = drawModifierOrb(livesState.maxLives < 5);
+              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
+              item = { ...applied.item, role: 'COIN' };
+              for (const bk of applied.boostedKeys) boostedSet.add(bk);
+              modToast = [applied.toastTitle, applied.toastMsg];
+            } else if (roll < modPermille + specialPermille) {
+              const spRoll = csprngInt(10);
+              const vals = Object.values(locked);
+              if (spRoll < 5) {
+                specialHit = 'CENTURION COLLECTED 45% OF BOARD!';
+                const scooped = vals.reduce((a, x) => a + x.val, 0) * 0.45;
+                item = { val: Math.max(stake * h.orbCrownMult * 2, scooped), tier: null, role: 'CENTURION', mod: null };
+              } else if (spRoll < 9) {
+                specialHit = 'SENATOR BOOSTED 2 COINS ×1.5!';
+                for (let b = 0; b < Math.min(vals.length, 2); b++) vals[csprngInt(vals.length)].val *= 1.5;
+                item = { val: stake * h.orbCrownMult * 2.5, tier: null, role: 'SENATOR', mod: null };
+              } else {
+                specialHit = 'CAESAR MULTIPLIED THE ENTIRE BOARD ×1.25!';
+                for (const x of vals) x.val *= 1.25;
+                item = { val: stake * h.orbCrownMult * 4, tier: null, role: 'CAESAR', mod: null };
+              }
+            } else {
+              const p = E.drawEraOrbPrize('rome', hasMastery());
+              if (p.tier) hitTiers.add(p.tier);
+              item = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'COIN', mod: null };
+            }
+            locked[k] = item;
+            newlyLocked.add(k);
+          }
+
+          const fillerCnt = (isSusp ? 9 : 5) + c * 2;
+          let trackHtml = '';
+          if (didHit) {
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'CAESAR' ? caesarSvg : item.role !== 'COIN' ? gladSvg : coinSvg);
+            trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
+          } else {
+            trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
+          }
+          for (let f = 0; f < fillerCnt; f++) {
+            trackHtml += `<div class="vault-mini-item blur-orb">${f % 2 === 0 ? coinSvg : '<div class="vault-blank-glyph"></div>'}</div>`;
+          }
+          cellEl.classList.toggle('vault-suspense', isSusp);
+          cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
+          const trackEl = cellEl.firstElementChild;
+          const startY = -fillerCnt * cellH;
+          trackEl.style.transform = `translate3d(0, ${startY}px, 0)`;
+          const durMs = ((isSusp ? 740 : 450) + c * 95 + r * 30) / getMotorMult();
+          cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
+        }
+      }
+
+      await animateVaultTasks(cellTasks, isSusp);
+
+      if (newlyLocked.size > 0) {
+        lives = livesState.maxLives;
+        sfx.win(specialHit || modToast ? 1 : 0, newlyLocked.size + 1);
+        triggerCabinetShake();
+        if (modToast) showToast(modToast[0], modToast[1]);
+        else if (specialHit) showToast('IMPERIAL UPGRADE!', specialHit);
+      } else {
+        lives--;
+        if (isSusp) sfx.nearMissSigh();
+        else sfx.reelStop(2, false);
+      }
+      renderBoard(newlyLocked, boostedSet);
+      dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
+      await sleep(Math.round(350 / getMotorMult()));
+    }
+
+    let total = Object.values(locked).reduce((a, x) => a + x.val, 0);
+    const hitGrand = Object.keys(locked).length >= totalCells;
+    if (hitGrand) {
+      total += (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      hitTiers.add('GRAND');
+      showToast('20/20 CAESAR GRAND JACKPOT!', `Won +${fmtNum(total)} Dn!`);
+    }
+    for (const tier of hitTiers) state.progMults[tier] = 0;
+    state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+    if (hitGrand) state.stats.grands++;
+    advanceBounty('vaults', 1);
+
+    const hit = recordPrestigeTierWin(total, { skipHistory: true });
+    recordBigHit('bonus', hitGrand ? 'Caesar 20/20 GRAND' : 'Caesar’s Triumph', total);
+    awardCredits(total, { popup: true, popupText: `TRIUMPH +${fmtNum(total)}!`, popupCls: 'big' });
+    animateWinCountUp(total, 700);
+    sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : 36);
+
+    await showCabinetOverlay({
+      kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'CAESAR’S TRIUMPH COMPLETE',
+      title: `${Object.keys(locked).length} IMPERIAL COINS CLAIMED`,
+      amount: `+${fmtNum(total)} Dn`, sub: 'Roman Denarii added to your Imperial treasury!',
+      btnText: 'COLLECT', autoMs: 2400, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+    });
+    dom.vaultOverlay.classList.remove('active');
+    checkAutoSmartStop('onBonus', `Caesar’s Triumph completed (+${fmtNum(total)} Dn)!`);
+    updateHud();
+    return total;
+  }
+
+  async function runColosseumFreeSpins(stake) {
+    const h = eraHelpers();
+    if (state.fastBonusOn) {
+      const res = E.simColosseumFsFast(LIVE_FS_STRIPS, h, stake, state.progMults);
+      state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+      advanceBounty('freeSpins', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', 'Colosseum Battle FS', res.total);
+      awardCredits(res.total, { popup: true, popupText: `COLOSSEUM +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 600);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak); spawnCoinShower(36);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Colosseum Battle won +${fmtNum(res.total)} Dn!`);
+      checkAutoSmartStop('onBonus', `Colosseum Battle FS completed (+${fmtNum(res.total)} Dn)!`);
+      updateHud();
+      return res.total;
+    }
+
+    let spinsLeft = h.baseFsSpins;
+    let spinsPlayed = 0, bonusTotal = 0;
+    const sticky = {}; // "c,r" -> { sym, mult }
+    runtime.activeFeatureMask = BIT_B;
+    updateVesselsUI();
+
+    sfx.vesselPop(); triggerCabinetShake();
+    await showCabinetOverlay({
+      kicker: 'THE ARENA ROARS!', title: 'COLOSSEUM BATTLE FREE SPINS',
+      amount: `${spinsLeft} FREE SPINS`,
+      sub: 'Gladiator Wilds lock STICKY & duel every spin for permanent +1× to +3× multiplier growth!',
+      btnText: 'ENTER ARENA', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    while (spinsLeft > 0 && spinsPlayed < 120) {
+      spinsLeft--; spinsPlayed++;
+      dom.modeBadge.textContent = 'COLOSSEUM FS';
+      dom.modeInfo.textContent = `Sticky Gladiators: ${Object.keys(sticky).length}/6 · Duels boost Wilds permanently!`;
+      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+
+      const upgradedKeys = [];
+      for (const k of Object.keys(sticky)) {
+        if (csprngInt(100) < 42) {
+          sticky[k].mult = Math.min(25, sticky[k].mult + 1 + csprngInt(3));
+          upgradedKeys.push(k);
+        }
+      }
+
+      const stops = sampleStops(LIVE_FS_STRIPS);
+      const grid = buildGrid(LIVE_FS_STRIPS, stops);
+      const ev = E.evaluateRomeGrid(grid, h, h.bonusPayMult, stake, sticky);
+      const orbPrizes = {};
+      for (const pt of ev.denariusCoords) orbPrizes[`${pt.col},${pt.row}`] = E.drawEraOrbPrize('rome', hasMastery());
+
+      const preSticky = {};
+      for (const [k, v] of Object.entries(sticky)) preSticky[k] = { ...v };
+      const clashKeys = new Set(upgradedKeys);
+      for (const [k, m] of Object.entries(ev.duelMults)) {
+        if (!sticky[k]) {
+          clashKeys.add(k);
+          if (Object.keys(sticky).length < 6) {
+            const [cc, rr] = k.split(',').map(Number);
+            sticky[k] = { sym: grid[cc][rr], mult: m };
+          }
+        }
+      }
+
+      runtime.slamBoost = 1;
+      await animateReelsToTarget(LIVE_FS_STRIPS, stops, grid, orbPrizes, h.wildMult, stake, { stickyMap: preSticky });
+      if (clashKeys.size > 0) {
+        await animateRomeDuelReveal(ev.duelMults, grid, orbPrizes, h.wildMult, stake, {
+          stickyMap: sticky, winCellMask: ev.winCellMask, anyWin: ev.wins.length > 0, clashKeys,
+          popupLabel: upgradedKeys.length ? `ARENA DUEL UPGRADE!` : null,
+        });
+      } else {
+        renderStaticGrid(grid, orbPrizes, h.wildMult, stake, { winCellMask: ev.winCellMask, anyWin: ev.wins.length > 0, duelMults: ev.duelMults, stickyMap: sticky });
+      }
+      if (ev.totalWin > 0) {
+        bonusTotal += ev.totalWin;
+        awardCredits(ev.totalWin, { popup: true, popupCls: getPrestigeWinPct(ev.totalWin) >= 5 ? 'big' : '' });
+        dom.winTickerMsg.textContent = formatWaysCallout(ev.wins, 1, `STICKY ${Object.keys(sticky).length} GLADIATORS`);
+        await animateWinCountUp(ev.totalWin, 420);
+        sfx.win(getPrestigeWinPct(ev.totalWin) >= 5 ? 1 : 0, spinsPlayed);
+      }
+      if (ev.arenaCoords.length >= 3) {
+        spinsLeft += 4;
+        showToast('ARENA RETRIGGER!', '+4 Colosseum Battle Spins!');
+      }
+      if (hasP1() && ev.denariusCoords.length >= 6) {
+        bonusTotal += await runCaesarTriumphBonus(ev.denariusCoords, stake);
+      }
+      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      updateHud();
+      await sleep(Math.round(320 / getMotorMult()));
+    }
+
+    state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+    advanceBounty('freeSpins', 1);
+    runtime.activeFeatureMask = 0;
+    updateVesselsUI();
+
+    const hit = recordPrestigeTierWin(bonusTotal, { skipHistory: true });
+    recordBigHit('bonus', 'Colosseum Battle FS', bonusTotal);
+    sfx.win(2, runtime.hotStreak); spawnCoinShower(44);
+    await showCabinetOverlay({
+      kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : `${spinsPlayed} ARENA SPINS COMPLETE`,
+      title: 'GLADIATOR VICTORY!',
+      amount: `+${fmtNum(bonusTotal)} Dn`, sub: `${Object.keys(sticky).length} Sticky Gladiator Wilds dominated the Colosseum!`,
+      btnText: 'RETURN TO FORUM', autoMs: 2500, tierCls: hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+    });
+    checkAutoSmartStop('onBonus', `Colosseum Battle FS completed (+${fmtNum(bonusTotal)} Dn)!`);
+    resetBaseModeHeader();
+    return bonusTotal;
+  }
+
+  async function runChariotRaceBonus(stake) {
+    const h = eraHelpers();
+    const jp = E.ROME_JACKPOTS;
+
+    if (state.fastBonusOn) {
+      const res = E.simChariotRaceFast(h, stake, state.progMults);
+      state.progMults[res.winnerTier] = 0;
+      state.runFeats.races = (state.runFeats.races || 0) + 1;
+      advanceBounty('chariotRace', 1);
+      awardCredits(res.total, { popup: true, popupText: `${res.winnerTier} CHARIOT +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 600);
+      sfx.win(2, 4);
+      updateHud();
+      return res.total;
+    }
+
+    const racers = [
+      { tier: 'MINI',  name: 'Emerald Chariot (MINI)',  color: '#52e3a4', w: 38 },
+      { tier: 'MINOR', name: 'Sapphire Chariot (MINOR)', color: '#78c0ff', w: 32 },
+      { tier: 'MAJOR', name: 'Aureus Chariot (MAJOR)',  color: '#ffd65c', w: 22 },
+      { tier: 'GRAND', name: 'Caesar Chariot (GRAND)',  color: '#ff6e70', w: 8 },
+    ];
+    const pos = [0, 0, 0, 0];
+
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-mega';
+    dom.ovKicker.textContent = 'CIRCUS MAXIMUS · PRESTIGE III';
+    dom.ovTitle.textContent = 'CHARIOT JACKPOT RACE';
+    dom.ovAmount.style.display = 'none';
+    dom.ovSub.textContent = 'First Chariot to 6 Laps awards its Progressive Jackpot + Lap Denarii Bonus!';
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    dom.ovCustomArea.innerHTML = `<div class="chariot-tracks">${racers.map((r, i) => `
+      <div class="chariot-lane">
+        <div class="chariot-lane-head"><span style="color:${r.color};font-weight:700;">${r.name}</span><span id="chLap${i}">0 / 6</span></div>
+        <div class="chariot-bar"><div id="chFill${i}" class="chariot-fill" style="background:${r.color};"></div></div>
+      </div>`).join('')}</div>`;
+
+    let winner = 0, laps = 0;
+    while (laps < 40) {
+      await sleep(340);
+      laps++;
+      const roll = csprngInt(100);
+      let acc = 0, pick = 0;
+      for (let i = 0; i < 4; i++) { acc += racers[i].w; if (roll < acc) { pick = i; break; } }
+      pos[pick]++;
+      sfx.reelStop(pick, true);
+      const lapEl = $('chLap' + pick), fillEl = $('chFill' + pick);
+      if (lapEl) lapEl.textContent = `${pos[pick]} / 6`;
+      if (fillEl) fillEl.style.width = `${(pos[pick] / 6) * 100}%`;
+      if (pos[pick] >= 6) { winner = pick; break; }
+    }
+
+    const winRacer = racers[winner];
+    const jpWin = (jp[winRacer.tier].seed + (state.progMults[winRacer.tier] || 0)) * h.jackpotMult * stake;
+    const lapBonus = laps * 2.5 * h.bonusPayMult * stake;
+    const total = jpWin + lapBonus;
+    state.progMults[winRacer.tier] = 0;
+
+    sfx.win(2, 5); triggerCabinetShake(); spawnCoinShower(52);
+    dom.ovAmount.style.display = 'block';
+    dom.ovAmount.textContent = `+${fmtNum(total)} Dn`;
+    dom.ovSub.textContent = `${winRacer.name} WINS THE CIRCUS MAXIMUS!`;
+    await sleep(1600);
+
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+
+    state.runFeats.races = (state.runFeats.races || 0) + 1;
+    advanceBounty('chariotRace', 1);
+    awardCredits(total, { popup: true, popupText: `${winRacer.tier} +${fmtNum(total)}!`, popupCls: 'big' });
+    recordBigHit('bonus', `Chariot Race (${winRacer.tier})`, total);
+    animateWinCountUp(total, 650);
+    await maybeCelebrateTieredWin(total);
+    checkAutoSmartStop('onBonus', `Chariot Race completed (+${fmtNum(total)} Dn)!`);
+    updateHud();
+    return total;
+  }
+
+  /* =========================================================================
+     9D. NORSE MYTHOLOGY BONUSES: VALHALLA HOARD, RAGNAROK FS, NINE REALMS WHEEL
+     ========================================================================= */
+  async function runValhallaHoardBonus(initCoords, stake) {
+    const h = eraHelpers();
+    const jp = E.NORSE_JACKPOTS;
+    const totalCells = 30;
+
+    if (state.fastBonusOn) {
+      const res = E.simValhallaHoardFast(initCoords.length, h, stake, state.progMults);
+      for (const tier of res.hitTiers) state.progMults[tier] = 0;
+      state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+      if (res.hitGrand) state.stats.grands++;
+      advanceBounty('vaults', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', res.hitGrand ? 'Valhalla 30/30 GRAND' : 'Valhalla Hoard', res.total);
+      awardCredits(res.total, { popup: true, popupText: `VALHALLA +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Valhalla Hoard won +${fmtNum(res.total)} Rn!`);
+      checkAutoSmartStop('onBonus', `Valhalla Hoard completed (+${fmtNum(res.total)} Rn)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const locked = {};
+    const hitTiers = new Set();
+    for (const pt of initCoords) {
+      const p = E.drawEraOrbPrize('norse', hasMastery());
+      if (p.tier) hitTiers.add(p.tier);
+      locked[`${pt.col},${pt.row}`] = { val: getOrbCreditValue(p, stake), tier: p.tier, mod: null };
+    }
+
+    const livesState = { maxLives: h.holdStartLives };
+    let lives = livesState.maxLives;
+    const hitPermille = getEffectiveHoldHitPermille(h);
+    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+    const orbSvg = E.getEraSymbolSVG('norse', 'BIFROST');
+
+    sfx.vesselPop(); triggerCabinetShake();
+    await showCabinetOverlay({
+      kicker: '6+ BIFROST ORBS LANDED', title: 'VALHALLA HOARD HOLD & SPIN',
+      amount: `${Object.keys(locked).length} / 30 LOCKED`,
+      sub: `${livesState.maxLives} Respins on the 6×5 Valhalla board — COLLECTOR, 2× DOUBLER & +1 LIFE Modifier Orbs active! Fill 30/30 for GRAND!`,
+      btnText: 'RAID VALHALLA', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    dom.modeBadge.textContent = 'VALHALLA HOARD';
+    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Bifrost & Modifier Orbs active!`;
+    dom.modeRight.textContent = `${Object.keys(locked).length} / 30 ORBS`;
+    dom.vaultOverlay.classList.add('active');
+
+    const renderBoard = (justLocked = null, boostedSet = null) => {
+      let html = '';
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 6; c++) {
+          const k = `${c},${r}`, item = locked[k];
+          if (item) {
+            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
+            const bf = boostedSet && boostedSet.has(k) ? ' mod-boost-flash' : '';
+            const art = item.mod ? getModifierOrbSVG(item.mod) : orbSvg;
+            const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : '';
+            html += `<div class="vault-cell locked${modCls}${jl}${bf}">${art}<span class="orb-label-badge${tc}">${prefix}${item.tier || fmtNum(item.val, 0)}</span></div>`;
+          } else {
+            html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
+          }
+        }
+      }
+      dom.vaultOverlay.innerHTML = html;
+    };
+
+    renderBoard();
+    await sleep(320);
+    const cellH = getCellHeight();
+
+    while (lives > 0 && Object.keys(locked).length < totalCells) {
+      const cntNow = Object.keys(locked).length;
+      const isSusp = lives === 1 || cntNow >= 26;
+      dom.modeInfo.textContent = isSusp
+        ? `FINAL TENSION! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to VALHALLA GRAND!`
+        : `Respins: ${lives}/${livesState.maxLives} · Bifrost & Modifier Orbs spinning...`;
+
+      const cellTasks = [];
+      const newlyLocked = new Set();
+      const boostedSet = new Set();
+      let modToast = null;
+
+      for (let c = 0; c < 6; c++) {
+        for (let r = 0; r < 5; r++) {
+          const k = `${c},${r}`;
+          if (locked[k]) continue;
+          const cellEl = dom.vaultOverlay.querySelector(`[data-vcell="${k}"]`);
+          if (!cellEl) continue;
+
+          const didHit = csprngInt(1000) < hitPermille;
+          let item = null;
+          if (didHit) {
+            if (csprngInt(1000) < modPermille) {
+              const mo = drawModifierOrb(livesState.maxLives < 5);
+              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
+              item = applied.item;
+              for (const bk of applied.boostedKeys) boostedSet.add(bk);
+              modToast = [applied.toastTitle, applied.toastMsg];
+            } else {
+              const p = E.drawEraOrbPrize('norse', hasMastery());
+              if (p.tier) hitTiers.add(p.tier);
+              item = { val: getOrbCreditValue(p, stake), tier: p.tier, mod: null };
+            }
+            locked[k] = item;
+            newlyLocked.add(k);
+          }
+
+          const fillerCnt = (isSusp ? 8 : 5) + c * 2;
+          let trackHtml = '';
+          if (didHit) {
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const art = item.mod ? getModifierOrbSVG(item.mod) : orbSvg;
+            trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
+          } else {
+            trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
+          }
+          for (let f = 0; f < fillerCnt; f++) {
+            trackHtml += `<div class="vault-mini-item blur-orb">${f % 2 === 0 ? orbSvg : '<div class="vault-blank-glyph"></div>'}</div>`;
+          }
+          cellEl.classList.toggle('vault-suspense', isSusp);
+          cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
+          const trackEl = cellEl.firstElementChild;
+          const startY = -fillerCnt * cellH;
+          trackEl.style.transform = `translate3d(0, ${startY}px, 0)`;
+          const durMs = ((isSusp ? 720 : 440) + c * 80 + r * 24) / getMotorMult();
+          cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
+        }
+      }
+
+      await animateVaultTasks(cellTasks, isSusp);
+
+      if (newlyLocked.size > 0) {
+        lives = livesState.maxLives;
+        sfx.win(modToast ? 1 : 0, newlyLocked.size + 1);
+        triggerCabinetShake();
+        if (modToast) showToast(modToast[0], modToast[1]);
+      } else {
+        lives--;
+        if (isSusp) sfx.nearMissSigh();
+        else sfx.reelStop(2, false);
+      }
+      renderBoard(newlyLocked, boostedSet);
+      dom.modeRight.textContent = `${Object.keys(locked).length} / 30 ORBS`;
+      await sleep(Math.round(330 / getMotorMult()));
+    }
+
+    let total = Object.values(locked).reduce((a, x) => a + x.val, 0);
+    const hitGrand = Object.keys(locked).length >= totalCells;
+    if (hitGrand) {
+      total += (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      hitTiers.add('GRAND');
+      showToast('30/30 VALHALLA GRAND JACKPOT!', `Won +${fmtNum(total)} Rn!`);
+    }
+    for (const tier of hitTiers) state.progMults[tier] = 0;
+    state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+    if (hitGrand) state.stats.grands++;
+    advanceBounty('vaults', 1);
+
+    const hit = recordPrestigeTierWin(total, { skipHistory: true });
+    recordBigHit('bonus', hitGrand ? 'Valhalla 30/30 GRAND' : 'Valhalla Hoard', total);
+    awardCredits(total, { popup: true, popupText: `VALHALLA +${fmtNum(total)}!`, popupCls: 'big' });
+    animateWinCountUp(total, 700);
+    sfx.win(2, runtime.hotStreak); spawnCoinShower(hitGrand ? 58 : 38);
+
+    await showCabinetOverlay({
+      kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : 'VALHALLA HOARD COMPLETE',
+      title: `${Object.keys(locked).length} BIFROST ORBS CLAIMED`,
+      amount: `+${fmtNum(total)} Rn`, sub: 'Runic Gold added to your Longhall treasury!',
+      btnText: 'COLLECT', autoMs: 2400, tierCls: hitGrand || hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+    });
+    dom.vaultOverlay.classList.remove('active');
+    checkAutoSmartStop('onBonus', `Valhalla Hoard completed (+${fmtNum(total)} Rn)!`);
+    updateHud();
+    return total;
+  }
+
+  async function runRagnarokFreeSpins(stake, bonusSpins = 0, title = 'RAGNAROK RUNE FREE SPINS') {
+    const h = eraHelpers();
+    if (state.fastBonusOn) {
+      const res = E.simRagnarokFsFast(LIVE_FS_STRIPS, h, stake, state.progMults, bonusSpins);
+      state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+      advanceBounty('freeSpins', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', 'Ragnarok Free Spins', res.total);
+      awardCredits(res.total, { popup: true, popupText: `RAGNAROK +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 600);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak); spawnCoinShower(38);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Ragnarok Free Spins won +${fmtNum(res.total)} Rn!`);
+      checkAutoSmartStop('onBonus', `Ragnarok Free Spins completed (+${fmtNum(res.total)} Rn)!`);
+      updateHud();
+      return res.total;
+    }
+
+    let spinsLeft = h.baseFsSpins + bonusSpins;
+    let spinsPlayed = 0, bonusTotal = 0;
+    let runeSpots = E.createEmptyRuneSpots();
+    runtime.activeRuneSpots = runeSpots;
+    runtime.activeFeatureMask = BIT_B;
+    updateVesselsUI();
+
+    sfx.vesselPop(); triggerCabinetShake();
+    await showCabinetOverlay({
+      kicker: 'THE HORN OF HEIMDALL SOUNDS!', title,
+      amount: `${spinsLeft} FREE SPINS`,
+      sub: `Glowing Rune Multiplier Spots (2× → 4× → 8× → ${h.maxRuneSpot || 32}×) NEVER RESET between spins!`,
+      btnText: 'UNLEASH RAGNAROK', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    while (spinsLeft > 0 && spinsPlayed < 120) {
+      spinsLeft--; spinsPlayed++;
+      let peakSpot = 0, activeSpots = 0;
+      for (let c = 0; c < 6; c++) for (let r = 0; r < 5; r++) {
+        if (runeSpots[c][r] >= 2) activeSpots++;
+        if (runeSpots[c][r] > peakSpot) peakSpot = runeSpots[c][r];
+      }
+      dom.modeBadge.textContent = 'RAGNAROK FS';
+      dom.modeInfo.textContent = `Persistent Rune Spots: ${activeSpots}/30 charged (Peak ${Math.max(1, peakSpot)}×) — NEVER RESETS!`;
+      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      if (peakSpot >= 2) showCascadeMultPill(peakSpot, 'RAGNAROK');
+
+      const stops = sampleStops(LIVE_FS_STRIPS);
+      const initGrid = buildGrid(LIVE_FS_STRIPS, stops);
+      let liveOrbs = {};
+      for (let c = 0; c < 6; c++) for (let r = 0; r < 5; r++) if (initGrid[c][r] === 'BIFROST') liveOrbs[`${c},${r}`] = E.drawEraOrbPrize('norse', hasMastery());
+
+      runtime.slamBoost = 1;
+      await animateReelsToTarget(LIVE_FS_STRIPS, stops, initGrid, liveOrbs, h.wildMult, stake, { runeSpots });
+
+      const res = E.resolveNorseClusters(LIVE_FS_STRIPS, stops, h, runeSpots, stake * h.bonusPayMult, true, 1);
+      runeSpots = res.endRuneSpots;
+      runtime.activeRuneSpots = runeSpots;
+
+      for (let si = 0; si < res.steps.length; si++) {
+        liveOrbs = await animateNorseClusterStep(res.steps[si], liveOrbs, h.wildMult, stake, 1, si, { label: 'RAGNAROK' });
+      }
+      renderStaticGrid(res.finalGrid, liveOrbs, h.wildMult, stake, { runeSpots });
+      runtime.currentGrid = res.finalGrid.map((col) => [...col]);
+
+      if (res.totalWin > 0) {
+        bonusTotal += res.totalWin;
+        awardCredits(res.totalWin, { popup: true, popupCls: getPrestigeWinPct(res.totalWin) >= 5 ? 'big' : '' });
+        await animateWinCountUp(res.totalWin, 420);
+        sfx.win(res.cascadeCount >= 3 ? 1 : 0, res.cascadeCount);
+      }
+      if (res.fsCoords.length >= 3) {
+        spinsLeft += 4;
+        showToast('RAGNAROK RETRIGGER!', '+4 Ragnarok Free Spins added!');
+      }
+      if (hasP1() && res.orbCoords.length >= 6) {
+        bonusTotal += await runValhallaHoardBonus(res.orbCoords, stake);
+      }
+      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      updateHud();
+      await sleep(Math.round(310 / getMotorMult()));
+    }
+    hideCascadeMultPill();
+
+    state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+    advanceBounty('freeSpins', 1);
+    runtime.activeRuneSpots = null;
+    runtime.activeFeatureMask = 0;
+    updateVesselsUI();
+
+    const hit = recordPrestigeTierWin(bonusTotal, { skipHistory: true });
+    recordBigHit('bonus', 'Ragnarok Free Spins', bonusTotal);
+    sfx.win(2, runtime.hotStreak); spawnCoinShower(46);
+    await showCabinetOverlay({
+      kicker: hit ? `${hit.label} · ${hit.pct.toFixed(1)}% OF PRESTIGE GOAL` : `${spinsPlayed} RAGNAROK SPINS COMPLETE`,
+      title: 'VALHALLA TRIUMPH!',
+      amount: `+${fmtNum(bonusTotal)} Rn`, sub: 'Persistent Rune Multiplier Gold added to your Longhall!',
+      btnText: 'RETURN TO ASGARD', autoMs: 2500, tierCls: hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
+    });
+    checkAutoSmartStop('onBonus', `Ragnarok Free Spins completed (+${fmtNum(bonusTotal)} Rn)!`);
+    resetBaseModeHeader();
+    return bonusTotal;
+  }
+
+  async function runNineRealmsWheelBonus(stake) {
+    const h = eraHelpers();
+    const jp = E.NORSE_JACKPOTS;
+    const segments = [
+      { label: '24× RUNIC GOLD',    angle: 30,  kind: 'cash', mult: 24 },
+      { label: 'MINI JACKPOT',      angle: 90,  kind: 'jp',   tier: 'MINI' },
+      { label: '48× RUNIC GOLD',    angle: 150, kind: 'cash', mult: 48 },
+      { label: 'MINOR JACKPOT',     angle: 210, kind: 'jp',   tier: 'MINOR' },
+      { label: 'SUPER RAGNAROK FS', angle: 270, kind: 'fs' },
+      { label: 'MAJOR JACKPOT',     angle: 330, kind: 'jp',   tier: 'MAJOR' },
+    ];
+    const weights = [24, 24, 16, 14, 14, 8];
+    const roll = csprngInt(100);
+    let acc = 0, pickIdx = 0;
+    for (let i = 0; i < weights.length; i++) { acc += weights[i]; if (roll < acc) { pickIdx = i; break; } }
+    const chosen = segments[pickIdx];
+
+    if (state.fastBonusOn) {
+      let won = 0;
+      if (chosen.kind === 'cash') won = chosen.mult * h.bonusPayMult * stake;
+      else if (chosen.kind === 'jp') { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * h.jackpotMult * stake; state.progMults[chosen.tier] = 0; }
+      else won = await runRagnarokFreeSpins(stake, 2, 'YGGDRASIL SUPER RAGNAROK FS');
+      if (chosen.kind !== 'fs') {
+        awardCredits(won, { popup: true, popupText: `YGGDRASIL +${fmtNum(won)}!`, popupCls: 'big' });
+        recordBigHit('bonus', `Nine Realms: ${chosen.label}`, won);
+        checkAutoSmartStop('onBonus', `Nine Realms Wheel completed (+${fmtNum(won)} Rn)!`);
+      }
+      state.runFeats.wheels = (state.runFeats.wheels || 0) + 1;
+      advanceBounty('wheelBonus', 1);
+      updateHud();
+      return won;
+    }
+
+    runtime.overlayAllowBackdrop = false;
+    dom.overlayCard.className = 'overlay-card tier-reveal';
+    dom.ovKicker.textContent = 'YGGDRASIL WORLD TREE · PRESTIGE III';
+    dom.ovTitle.textContent = 'NINE REALMS WHEEL';
+    dom.ovAmount.style.display = 'none';
+    dom.ovSub.textContent = 'Spin the Wheel of the Nine Realms for Jackpots, Runic Gold, or Super Ragnarok Free Spins (+2 Spins)!';
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
+
+    dom.ovCustomArea.innerHTML = `
+      <div class="wheel-wrap">
+        <div class="wheel-pointer"></div>
+        <div id="norseWheelDisc" class="wheel-disc"><div class="wheel-hub">NINE<br>REALMS</div></div>
+      </div>
+      <div style="font-size:11px;color:#b8f0ff;margin-bottom:10px;">Prizes: 24× · 48× · MINI · MINOR · MAJOR · SUPER RAGNAROK FS</div>
+      <button id="btnSpinNorseWheel" class="overlay-cta" type="button">SPIN NINE REALMS WHEEL</button>`;
+
+    await new Promise((resolve) => {
+      const btn = $('btnSpinNorseWheel');
+      const disc = $('norseWheelDisc');
+      btn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        btn.disabled = true;
+        sfx.vesselPop();
+        const targetRot = 1440 + (360 - chosen.angle);
+        disc.style.transform = `rotate(${targetRot}deg)`;
+        await sleep(2550);
+        sfx.win(2, 4); triggerCabinetShake(); spawnCoinShower(36);
+        dom.ovSub.textContent = `THE WORLD TREE GRANTS: ${chosen.label}!`;
+        await sleep(1100);
+        dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+        dom.ovCustomArea.innerHTML = '';
+        dom.ovBtn.style.display = 'inline-block';
+        resolve();
+      });
+    });
+
+    state.runFeats.wheels = (state.runFeats.wheels || 0) + 1;
+    advanceBounty('wheelBonus', 1);
+
+    if (chosen.kind === 'fs') {
+      return await runRagnarokFreeSpins(stake, 2, 'YGGDRASIL SUPER RAGNAROK FS');
+    }
+    let won = 0;
+    if (chosen.kind === 'cash') won = chosen.mult * h.bonusPayMult * stake;
+    else { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * h.jackpotMult * stake; state.progMults[chosen.tier] = 0; }
+    awardCredits(won, { popup: true, popupText: `${chosen.label} +${fmtNum(won)}!`, popupCls: 'big' });
+    recordBigHit('bonus', `Nine Realms: ${chosen.label}`, won);
+    animateWinCountUp(won, 620);
+    await maybeCelebrateTieredWin(won);
+    checkAutoSmartStop('onBonus', `Nine Realms Wheel completed (+${fmtNum(won)} Rn)!`);
+    updateHud();
+    return won;
+  }
+
+  /* =========================================================================
+     10. UNIFIED 3-ERA SPIN ENGINE, GOLDEN RELIC EVENT & PASSIVE TRIBUTE TICK
+     ========================================================================= */
+  function resetBaseModeHeader() {
+    const vol = activeVolatility();
+    const id = eraId();
+    const h = eraHelpers();
+    const waysLabel = eraMeta().waysLabel;
+    dom.modeBadge.className = vol === 'extreme' ? 'mode-pill extreme-pill' : (vol === 'high' ? 'mode-pill high-pill' : 'mode-pill');
+    dom.modeBadge.textContent = vol === 'extreme' ? 'EXTREME · BONUS ONLY' : (vol === 'high' ? 'HIGH VOLATILITY' : 'MEDIUM VOLATILITY');
+
+    if (vol === 'extreme') {
+      dom.modeInfo.textContent = `BONUS SYMBOLS ONLY in Base · ~2× Bonus Odds & 2.2× Bonus Payouts!`;
+      dom.modeRight.textContent = '2.2× BONUS PAYS';
+    } else if (id === 'greece') {
+      dom.modeInfo.textContent = vol === 'high'
+        ? `6×4 Cascading Olympus · Blank Stones replace low glyphs · +45% 4/5/6-of-a-kind!`
+        : `6×4 Cascading Reels · Every win shatters & tumbles (+${h.cascadeStep.toFixed(2)}× Zeus Cascade)!`;
+      dom.modeRight.textContent = `${h.wildMult}× WILD · 4,096 WAYS`;
+    } else if (id === 'rome') {
+      dom.modeInfo.textContent = vol === 'high'
+        ? `5×4 Arena · Blank Stones + Gladiator Duel Wilds (2×–10×) + +45% 4/5-of-a-kind!`
+        : `5×4 Arena Ways · Gladiator Wilds Duel for 2×–10× Multipliers!`;
+      dom.modeRight.textContent = `DUEL WILDS · 1,024 WAYS`;
+    } else if (id === 'norse') {
+      dom.modeInfo.textContent = vol === 'high'
+        ? `6×5 Cluster-Pays · Blank Stones + Frost Cascades & Rune Spots (2×–${h.maxRuneSpot || 32}×)!`
+        : `6×5 Cluster-Pays · Connect 5+ matching symbols to shatter & charge Rune Spots (2×–${h.maxRuneSpot || 32}×)!`;
+      dom.modeRight.textContent = `${h.wildMult}× WILD · CLUSTER PAYS`;
+    } else {
+      dom.modeInfo.textContent = vol === 'high'
+        ? 'Blank Stones replace low J/10 · +45% 4/5-of-a-kind pays & +25% Wilds/Bonuses!'
+        : '243-Ways CSPRNG Slot · +15% 3/4-of-a-kind pays & +20% Hot-Streak scaling!';
+      dom.modeRight.textContent = `${h.wildMult}× WILD · ${waysLabel}`;
+    }
+  }
+
+  function handleSpinAction() {
+    sfx.unlock();
+    if (runtime.overlayResolver) { dismissCabinetOverlay(); return; }
+    if (runtime.phase === 'IDLE') {
+      sfx.leverPull();
+      executeSpin(false);
+    } else if (runtime.phase === 'SPINNING') {
+      runtime.slamBoost = 1.48;
+    }
+  }
+
+  async function executeSpin(isAuto = false) {
+    if (runtime.phase !== 'IDLE') return;
+    hideSymbolPopover();
+    runtime.phase = 'SPINNING';
+    runtime.slamBoost = 1;
+    dom.winCalloutBar.classList.remove('has-win');
+    dom.winTallyNum.textContent = '0';
+    updateSpinDeckUI();
+
+    try {
+      const id = eraId();
+      const cfg = eraCfg();
+      const { cols, rows } = eraMeta();
+      const built = id === 'egypt' ? buildLiveStrips(state, getMeta()) : E.buildEraStrips(id, state, getMeta());
+      const activeBaseStrips = built.base;
+      const h = eraHelpers();
+      const vol = h.volatility;
+      const stake = getEffectiveStake();
+
+      if (hasP1()) {
+        for (const [tier, jcfg] of Object.entries(cfg.jackpots)) {
+          if (jcfg.masteryOnly && !hasMastery()) continue;
+          state.progMults[tier] = (state.progMults[tier] || 0) + jcfg.contrib;
+        }
+      }
+
+      const stops = sampleStops(activeBaseStrips);
+      const grid = buildGrid(activeBaseStrips, stops);
+      const orbPrizes = {};
+      if (hasP1()) {
+        for (let c = 0; c < cols; c++) {
+          for (let r = 0; r < rows; r++) {
+            if (grid[c][r] === cfg.orbSym) orbPrizes[`${c},${r}`] = drawActiveOrbPrize();
+          }
+        }
+      }
+
+      dom.winTickerStops.textContent = `STOPS: [${stops.join(', ')}]`;
+      dom.winTickerMsg.textContent = vol === 'extreme'
+        ? `EXTREME BONUS HUNT — scanning ${cols}×${rows} Blank Stones for Bonus Symbols...`
+        : (isAuto ? `Auto-Play spinning the ${cols}×${rows} ${eraMeta().name} CSPRNG reels...`
+          : `Reels spinning on live ${eraMeta().name} Web Crypto CSPRNG strips...`);
+
+      // For Rome, evaluate Gladiator Duel multipliers before animating; hide badges on landing so swords clash & spring-reveal them!
+      const preRomeEv = id === 'rome' ? E.evaluateRomeGrid(grid.map((c) => [...c]), h, 1, stake, null) : null;
+      await animateReelsToTarget(activeBaseStrips, stops, grid, orbPrizes, h.wildMult, stake);
+
+      state.stats.spins++;
+      if (vol === 'high') state.stats.highVolSpins = (state.stats.highVolSpins || 0) + 1;
+      advanceBounty('spins', 1);
+
+      if (id === 'egypt') {
+        await resolveEgyptSpin(grid, orbPrizes, h, vol, stake);
+      } else if (id === 'greece') {
+        await resolveGreeceSpin(activeBaseStrips, stops, orbPrizes, h, vol, stake);
+      } else if (id === 'rome') {
+        await resolveRomeSpin(grid, preRomeEv, orbPrizes, h, vol, stake);
+      } else {
+        await resolveNorseSpin(activeBaseStrips, stops, orbPrizes, h, vol, stake);
+      }
+
+      sampleSessionPoint(true);
+      const readyNow = isPrestigeReady();
+      if (readyNow && !runtime.wasPrestigeReady) {
+        runtime.wasPrestigeReady = true;
+        checkAutoSmartStop('onPrestige', `Prestige ${state.ascensions + 1} is READY in ${eraMeta().name}!`);
+      } else if (!readyNow) {
+        runtime.wasPrestigeReady = false;
+      }
+
+      checkTrophies();
+      updateHud();
+      updateVesselsUI();
+      updateSpinDeckUI();
+      refreshShopAffordability();
+      updateTabNotificationDots();
+      if (runtime.activeTab === 'paneStats') renderStats();
+      if (runtime.activeTab === 'panePrestige') renderPrestigeTab();
+    } finally {
+      runtime.phase = 'IDLE';
+      runtime.lastSpinEndAt = performance.now();
+      clearFxOverlay();
+      hideCascadeMultPill();
+      setAmbienceIntensity(runtime.hotStreak >= 2);
+      resetBaseModeHeader();
+      updateSpinDeckUI();
+    }
+  }
+
+  async function resolveEgyptSpin(grid, orbPrizes, h, vol, stake) {
+    const ev = evaluateWaysGrid(grid, h.wildMult, 1, stake, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, h.extremeBonusMult);
+    let streakMult = 1;
+    if (ev.totalWin > 0) {
+      runtime.hotStreak++;
+      if (runtime.hotStreak > state.stats.bestStreak) state.stats.bestStreak = runtime.hotStreak;
+      if (runtime.hotStreak === 3) { state.runFeats.hotStreaks3 = (state.runFeats.hotStreaks3 || 0) + 1; advanceBounty('streakHit', 1); }
+      streakMult = getHotStreakMult(runtime.hotStreak);
+    } else {
+      runtime.hotStreak = 0;
+    }
+    const finalSpinWin = ev.totalWin * streakMult;
+
+    renderStaticGrid(grid, orbPrizes, h.wildMult, stake, { winCellMask: ev.winCellMask, anyWin: ev.wins.length > 0 });
+    if (ev.wins.some((w) => w.sym === 'SUN')) advanceBounty('sunWays', 1);
+    if (hasSunVault() && ev.orbCount > 0) advanceBounty('orbsLanded', ev.orbCount);
+    if (hasSapphire() && ev.scCount > 0) advanceBounty('relicsLanded', ev.scCount);
+
+    if (finalSpinWin > 0) {
+      const isBigSpin = getPrestigeWinPct(finalSpinWin) >= 5;
+      awardCredits(finalSpinWin, { popup: true, popupCls: isBigSpin ? 'big' : '' });
+      dom.winTickerMsg.textContent = formatWaysCallout(ev.wins, streakMult) || `Scatter Win +${fmtNum(ev.scPay * streakMult)}`;
+      if (!isBigSpin) sfx.win(0, runtime.hotStreak);
+      await animateWinCountUp(finalSpinWin, isBigSpin ? 780 : 460);
+      await maybeCelebrateTieredWin(finalSpinWin);
+    } else {
+      dom.winTickerMsg.textContent = vol === 'extreme'
+        ? 'EXTREME BONUS HUNT — no base ways (Orbs & Relics only · ~2× Bonus Odds & 2.2× Pays!)'
+        : 'No ways hit — build Hot Streaks & watch for Golden Sun Orbs & Bonus Relics!';
+    }
+
+    let popMask = 0;
+    if (hasSapphire() && ev.coloredScatters.length > 0) {
+      if (ev.scCount >= 3) popMask = ev.scMask;
+      else {
+        const pPop = getEffectivePopPermille(h);
+        for (const bit of [BIT_B, BIT_G, BIT_R]) {
+          if ((ev.scMask & bit) && csprngInt(1000) < pPop) popMask |= bit;
+        }
+      }
+      await animateRelicOrbsToVessels(ev.coloredScatters, popMask);
+    }
+
+    if (hasSunVault() && ev.orbCount >= 6) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runSunVaultBonus(grid, orbPrizes, stake);
+    }
+    if (hasSapphire() && popMask) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      const chained = applyAstralTripleChain(popMask);
+      state.stats.vesselPops++;
+      if (chained === 7) state.stats.triplePops++;
+      const initSp = ev.scCount >= 3 ? SCATTER_FS_INIT[Math.min(5, ev.scCount)] : POP_INIT_FS;
+      await runFreeSpinsBonus(initSp, chained, maskToTitle(chained), stake);
+    }
+  }
+
+  async function resolveGreeceSpin(strips, stops, orbPrizes, h, vol, stake) {
+    const casc = E.resolveGreeceCascades(strips, stops, h, 1.0, stake, false);
+    let streakMult = 1;
+    if (casc.totalWin > 0) {
+      runtime.hotStreak++;
+      if (runtime.hotStreak > state.stats.bestStreak) state.stats.bestStreak = runtime.hotStreak;
+      streakMult = getHotStreakMult(runtime.hotStreak);
+    } else {
+      runtime.hotStreak = 0;
+    }
+
+    if (casc.cascadeCount >= 3) {
+      state.runFeats.cascades3 = (state.runFeats.cascades3 || 0) + 1;
+      advanceBounty('cascade3', 1);
+    }
+
+    let liveOrbs = { ...orbPrizes };
+    for (let si = 0; si < casc.steps.length; si++) {
+      const stp = casc.steps[si];
+      if (stp.wins.some((w) => w.sym === 'ZEUS')) advanceBounty('topSymWays', 1);
+      liveOrbs = await animateGreeceCascadeStep(stp, liveOrbs, h.wildMult, stake, streakMult, si, { label: 'ZEUS' });
+    }
+
+    const finalOrbs = {};
+    if (hasP1()) {
+      for (const pt of casc.pearlCoords) {
+        const key = `${pt.col},${pt.row}`;
+        finalOrbs[key] = liveOrbs[key] || E.drawEraOrbPrize('greece', hasMastery());
+      }
+    }
+    renderStaticGrid(casc.finalGrid, finalOrbs, h.wildMult, stake);
+    runtime.currentGrid = casc.finalGrid.map((col) => [...col]);
+    setAmbienceIntensity(runtime.hotStreak >= 2);
+
+    if (hasP1() && casc.pearlCoords.length > 0) advanceBounty('orbsLanded', casc.pearlCoords.length);
+
+    const finalWin = casc.totalWin * streakMult;
+    if (finalWin > 0) {
+      const isBig = getPrestigeWinPct(finalWin) >= 5;
+      awardCredits(finalWin, { popup: true, popupCls: isBig ? 'big' : '' });
+      if (!isBig) sfx.win(casc.cascadeCount >= 3 ? 1 : 0, runtime.hotStreak);
+      await animateWinCountUp(finalWin, isBig ? 760 : 450);
+      await maybeCelebrateTieredWin(finalWin);
+    } else {
+      dom.winTickerMsg.textContent = vol === 'extreme'
+        ? 'EXTREME OLYMPUS HUNT — Pearls, Bolts, Oracles & Labyrinth Keys only (2.2× Bonus Pays!)'
+        : 'No cascade hit — chain 3+ Lightning Cascades to amplify Zeus Multiplier!';
+    }
+
+    const pPop = getEffectivePopPermille(h);
+
+    if (hasP1() && casc.pearlCoords.length >= 6) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runPoseidonCollectorBonus(casc.pearlCoords, stake);
+    }
+    if (hasP2() && casc.boltCoords.length > 0 && (casc.boltCoords.length >= 3 || csprngInt(1000) < pPop * casc.boltCoords.length)) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runOlympusFreeSpins(stake, 1.0);
+    }
+    if (hasP3() && casc.oracleCoords.length > 0 && (casc.oracleCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * casc.oracleCoords.length)) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runOracleWheelBonus(stake);
+    }
+    if (hasP4() && casc.labCoords.length > 0 && (casc.labCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * casc.labCoords.length)) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runLabyrinthBonus(stake);
+    }
+  }
+
+  async function resolveRomeSpin(grid, ev, orbPrizes, h, vol, stake) {
+    let streakMult = 1;
+    if (ev.totalWin > 0) {
+      runtime.hotStreak++;
+      if (runtime.hotStreak > state.stats.bestStreak) state.stats.bestStreak = runtime.hotStreak;
+      streakMult = getHotStreakMult(runtime.hotStreak);
+    } else {
+      runtime.hotStreak = 0;
+    }
+
+    const duelKeys = Object.keys(ev.duelMults || {});
+    if (duelKeys.length > 0) {
+      await animateRomeDuelReveal(ev.duelMults, grid, orbPrizes, h.wildMult, stake, {
+        winCellMask: ev.winCellMask, anyWin: ev.wins.length > 0,
+      });
+    } else {
+      renderStaticGrid(grid, orbPrizes, h.wildMult, stake, { winCellMask: ev.winCellMask, anyWin: ev.wins.length > 0, duelMults: ev.duelMults });
+    }
+    if (ev.maxDuelMult >= 5 && ev.totalWin > 0) {
+      state.runFeats.duels5x = (state.runFeats.duels5x || 0) + 1;
+      advanceBounty('duelWin5x', 1);
+    }
+    setAmbienceIntensity(runtime.hotStreak >= 2);
+    if (ev.wins.some((w) => w.sym === 'CAESAR')) advanceBounty('topSymWays', 1);
+    if (hasP1() && ev.denariusCoords.length > 0) advanceBounty('orbsLanded', ev.denariusCoords.length);
+
+    const finalWin = ev.totalWin * streakMult;
+    if (finalWin > 0) {
+      const isBig = getPrestigeWinPct(finalWin) >= 5;
+      awardCredits(finalWin, { popup: true, popupCls: isBig ? 'big' : '' });
+      dom.winTickerMsg.textContent = formatWaysCallout(ev.wins, streakMult);
+      if (!isBig) sfx.win(ev.maxDuelMult >= 5 ? 1 : 0, runtime.hotStreak);
+      await animateWinCountUp(finalWin, isBig ? 760 : 450);
+      await maybeCelebrateTieredWin(finalWin);
+    } else {
+      dom.winTickerMsg.textContent = vol === 'extreme'
+        ? 'EXTREME IMPERIAL HUNT — Denarii, Arena Battles & Chariot Races only (2.2× Bonus Pays!)'
+        : 'No arena hit — Gladiator Wilds clash for up to 10× Duel Multipliers!';
+    }
+
+    const pPop = getEffectivePopPermille(h);
+
+    if (hasP1() && ev.denariusCoords.length >= 6) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runCaesarTriumphBonus(ev.denariusCoords, stake);
+    }
+    if (hasP2() && ev.arenaCoords.length > 0 && (ev.arenaCoords.length >= 3 || csprngInt(1000) < pPop * ev.arenaCoords.length)) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runColosseumFreeSpins(stake);
+    }
+    if (hasP3() && ev.raceCoords.length > 0 && (ev.raceCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * ev.raceCoords.length)) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runChariotRaceBonus(stake);
+    }
+  }
+
+  async function resolveNorseSpin(strips, stops, orbPrizes, h, vol, stake) {
+    const res = E.resolveNorseClusters(strips, stops, h, E.createEmptyRuneSpots(), stake, false, 1);
+    let streakMult = 1;
+    if (res.totalWin > 0) {
+      runtime.hotStreak++;
+      if (runtime.hotStreak > state.stats.bestStreak) state.stats.bestStreak = runtime.hotStreak;
+      streakMult = getHotStreakMult(runtime.hotStreak);
+    } else {
+      runtime.hotStreak = 0;
+    }
+
+    if (res.maxClusterSize >= 8) {
+      state.runFeats.clusters8 = (state.runFeats.clusters8 || 0) + 1;
+      advanceBounty('cluster8', 1);
+    }
+    if (res.cascadeCount >= 3) {
+      state.runFeats.cascades3 = (state.runFeats.cascades3 || 0) + 1;
+    }
+
+    let liveOrbs = { ...orbPrizes };
+    for (let si = 0; si < res.steps.length; si++) {
+      const stp = res.steps[si];
+      if (stp.wins.some((w) => w.sym === 'ODIN')) advanceBounty('topSymWays', 1);
+      liveOrbs = await animateNorseClusterStep(stp, liveOrbs, h.wildMult, stake, streakMult, si, { label: 'RUNES' });
+    }
+
+    const finalOrbs = {};
+    if (hasP1()) {
+      for (const pt of res.orbCoords) {
+        const key = `${pt.col},${pt.row}`;
+        finalOrbs[key] = liveOrbs[key] || E.drawEraOrbPrize('norse', hasMastery());
+      }
+    }
+    const lastSpots = res.steps.length ? res.steps[res.steps.length - 1].afterSpots : null;
+    renderStaticGrid(res.finalGrid, finalOrbs, h.wildMult, stake, { runeSpots: lastSpots });
+    runtime.currentGrid = res.finalGrid.map((col) => [...col]);
+    setAmbienceIntensity(runtime.hotStreak >= 2);
+
+    if (hasP1() && res.orbCoords.length > 0) advanceBounty('orbsLanded', res.orbCoords.length);
+
+    const finalWin = res.totalWin * streakMult;
+    if (finalWin > 0) {
+      const isBig = getPrestigeWinPct(finalWin) >= 5;
+      awardCredits(finalWin, { popup: true, popupCls: isBig ? 'big' : '' });
+      if (!isBig) sfx.win(res.cascadeCount >= 3 ? 1 : 0, runtime.hotStreak);
+      await animateWinCountUp(finalWin, isBig ? 760 : 450);
+      await maybeCelebrateTieredWin(finalWin);
+    } else {
+      dom.winTickerMsg.textContent = vol === 'extreme'
+        ? 'EXTREME VALHALLA HUNT — Bifrost Orbs, Ragnarok Horns & Yggdrasil only (2.2× Bonus Pays!)'
+        : 'No 5+ cluster hit — chain Frost Cascades to charge glowing 2×–64× Rune Spots!';
+    }
+
+    const pPop = getEffectivePopPermille(h);
+
+    if (hasP1() && res.orbCoords.length >= 6) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runValhallaHoardBonus(res.orbCoords, stake);
+    }
+    if (hasP2() && res.fsCoords.length > 0 && (res.fsCoords.length >= 3 || csprngInt(1000) < pPop * res.fsCoords.length)) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runRagnarokFreeSpins(stake, 0);
+    }
+    if (hasP3() && res.wheelCoords.length > 0 && (res.wheelCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * res.wheelCoords.length)) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runNineRealmsWheelBonus(stake);
+    }
+  }
+
+  function spawnGoldenScarab() {
+    if (runtime.activeScarabEl) return;
+    const fromLeft = csprngInt(2) === 0;
+    const startY = 18 + csprngInt(54);
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'golden-scarab-event';
+    const titleName = eraId() === 'greece' ? 'Golden Owl of Athena'
+      : eraId() === 'rome' ? 'Imperial Golden Eagle'
+      : eraId() === 'norse' ? 'Valkyrie Golden Raven'
+      : 'Golden Scarab';
+    el.title = `Click the drifting ${titleName} for a Blessing!`;
+    el.innerHTML = `<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+      <path d="M32,26 C20,12 6,12 3,24 C8,34 18,38 28,36 Z" fill="#fff2a6" stroke="#7a4405" stroke-width="2"/>
+      <path d="M32,26 C44,12 58,12 61,24 C56,34 46,38 36,36 Z" fill="#fff2a6" stroke="#7a4405" stroke-width="2"/>
+      <ellipse cx="32" cy="34" rx="12" ry="15" fill="#d97706" stroke="#fff8cc" stroke-width="2.2"/>
+      <circle cx="32" cy="14" r="6" fill="#ffffff"/>
+    </svg>`;
+    el.style.top = `${startY}vh`;
+    el.style.left = fromLeft ? '-74px' : 'calc(100vw + 10px)';
+    document.body.appendChild(el);
+    runtime.activeScarabEl = el;
+
+    const driftMs = 12500;
+    el.style.transition = `left ${driftMs}ms linear`;
+    requestAnimationFrame(() => { el.style.left = fromLeft ? 'calc(100vw + 16px)' : '-80px'; });
+
+    const removeScarab = () => {
+      if (el.parentNode) el.remove();
+      if (runtime.activeScarabEl === el) runtime.activeScarabEl = null;
+      runtime.nextScarabAt = performance.now() + 55000 + csprngInt(28000);
+    };
+    const timer = setTimeout(removeScarab, driftMs + 150);
+
+    el.addEventListener('click', (ev) => {
+      clearTimeout(timer);
+      const r = el.getBoundingClientRect();
+      const cx = ev.clientX || r.left + 32, cy = ev.clientY || r.top + 32;
+      removeScarab();
+
+      sfx.unlock(); sfx.scarab();
+      state.stats.scarabs++;
+      advanceBounty('scarabs', 1);
+      spawnCoinShower(18);
+
+      const options = hasP2() ? 3 : 2;
+      const roll = csprngInt(options);
+      const refWays = LIVE_MATH ? (LIVE_MATH.refBaseWays || LIVE_MATH.baseWays || 0.38) : 0.38;
+      const baseEvPerSpin = getEffectiveStake() * refWays;
+
+      if (roll === 0) {
+        const burst = Math.max(65 * getGlobalPermMult(), baseEvPerSpin * 8);
+        awardCredits(burst, { popup: true, x: cx, y: cy, popupText: `+${fmtNum(burst)} ${eraMeta().currencyShort}!`, popupCls: 'big' });
+        showToast(`${titleName.toUpperCase()}!`, `Granted +${fmtNum(burst)} ${eraMeta().currencyName}!`);
+      } else if (roll === 1) {
+        runtime.goldenBuffUntil = performance.now() + 25000;
+        spawnFloatPopup(cx, cy, '2.5× GOLDEN BLESSING (25s)!', 'big');
+        showToast('GOLDEN BLESSING!', '2.5× ALL Slot Payouts for 25 seconds!');
+      } else {
+        runtime.resonanceBuffUntil = performance.now() + 20000;
+        spawnFloatPopup(cx, cy, '3× BONUS POP SURGE (20s)!', 'big');
+        showToast('DIVINE RESONANCE SURGE!', '3× Random Bonus Pop chance for 20 seconds!');
+      }
+      checkTrophies(); updateHud(); updateSpinDeckUI(); refreshShopAffordability();
+    });
+  }
+
+  function gameTick() {
+    const now = performance.now();
+    const dtSec = Math.min(2.0, Math.max(0.05, (now - runtime.lastTickAt) / 1000));
+    runtime.lastTickAt = now;
+
+    // Accrue Passive Era Tribute for all unlocked INACTIVE Eras!
+    for (const id of ERA_ORDER) {
+      if (id !== eraId() && rootState.unlockedEras[id]) {
+        const rate = getPassiveRateForEra(id);
+        if (rate > 0) {
+          const add = rate * dtSec;
+          const er = rootState.eras[id];
+          er.credits += add;
+          er.runCredits += add;
+          er.lifetimeCredits += add;
+        }
+      }
+    }
+
+    const cutoff = now - 15000;
+    while (runtime.recentEarnings.length && runtime.recentEarnings[0].t < cutoff) runtime.recentEarnings.shift();
+
+    const interval = getAutoIntervalMs();
+    if (interval && state.autoPlayOn && runtime.phase === 'IDLE') {
+      const breather = Math.max(260, interval - (1560 / getMotorMult()));
+      if (now - runtime.lastSpinEndAt >= breather) executeSpin(true);
+    }
+
+    if (!document.hidden) {
+      sampleSessionPoint(false);
+      if (now >= runtime.nextScarabAt && !runtime.activeScarabEl) spawnGoldenScarab();
+      updateEraSwitcherUI();
+      updatePatronBarUI();
+      updateSpinDeckUI();
+      updateHud();
+      refreshShopAffordability();
+      updateTabNotificationDots();
+    }
+
+    if (now - runtime.lastSaveAt >= 5000) { runtime.lastSaveAt = now; saveState(); }
+  }
+
+  /* =========================================================================
+     11. ERA SWITCHING, PANTHEON TREE, WONDERS, UI RENDERERS & 25K VERIFIER
+     ========================================================================= */
+  /* ----- Patron God Selection & Active Divine Blessing ----- */
+  function renderPatronBar() {
+    if (!dom.patronGodList) return;
+    const gods = PATRON_GODS[eraId()] || PATRON_GODS.egypt;
+    const active = getActivePatron();
+    dom.patronGodList.innerHTML = gods.map((g) => {
+      const isAct = g.id === active.id;
+      return `<button class="patron-god-btn${isAct ? ' active' : ''}" data-patron="${g.id}" type="button" title="${g.role}: ${g.passiveDesc} · Active: ${g.activeName} (${g.activeDesc})">
+        <span class="patron-god-dot" style="background:${g.color};"></span>${g.name}
+      </button>`;
+    }).join('');
+    updatePatronBarUI();
+  }
+
+  function updatePatronBarUI() {
+    if (!dom.btnPatronActive) return;
+    const now = performance.now();
+    const active = getActivePatron();
+    setText(dom.patronPassiveReadout, `${active.role}: ${active.passiveDesc}`);
+    setText(dom.patronActiveTitle, active.activeName.toUpperCase());
+
+    const isRunning = runtime.patronActiveUntil > now;
+    const isCd = !isRunning && runtime.patronCooldownUntil > now;
+    dom.btnPatronActive.classList.toggle('running', isRunning);
+    dom.btnPatronActive.classList.toggle('ready', !isRunning && !isCd);
+    if (dom.btnPatronActive.disabled !== (isRunning || isCd)) dom.btnPatronActive.disabled = isRunning || isCd;
+
+    if (isRunning) {
+      const rem = Math.max(1, Math.ceil((runtime.patronActiveUntil - now) / 1000));
+      setText(dom.patronActiveTimer, `ACTIVE ${rem}s`);
+    } else if (isCd) {
+      const rem = Math.max(1, Math.ceil((runtime.patronCooldownUntil - now) / 1000));
+      setText(dom.patronActiveTimer, `CD ${rem}s`);
+    } else {
+      setText(dom.patronActiveTimer, 'READY');
+    }
+  }
+
+  function selectPatronGod(godId) {
+    const gods = PATRON_GODS[eraId()] || [];
+    const target = gods.find((g) => g.id === godId);
+    if (!target || state.patronGod === target.id) return;
+    sfx.unlock(); sfx.upgrade();
+    state.patronGod = target.id;
+    renderPatronBar();
+    updateVesselsUI();
+    updateSpinDeckUI();
+    updateHud();
+    resetBaseModeHeader();
+    saveState();
+    showToast(`Patron Swapped: ${target.name}`, `${target.passiveDesc} · Active: ${target.activeName}`);
+  }
+
+  function activatePatronBlessing() {
+    const now = performance.now();
+    if (runtime.patronActiveUntil > now || runtime.patronCooldownUntil > now) return;
+    const god = getActivePatron();
+    sfx.unlock(); sfx.vesselPop(); triggerCabinetShake();
+    const pt = getViewportCenter();
+    spawnParticleBurst(pt.x, pt.y, god.color, 20);
+    const cdMs = Math.round(god.cooldownSec * getPB().patronCdScale * 1000);
+    runtime.patronActiveUntil = now + god.durationSec * 1000;
+    runtime.patronCooldownUntil = now + cdMs;
+    runtime.patronActiveKind = god.active.kind;
+    runtime.patronActiveGodId = god.id;
+    updatePatronBarUI();
+    updateVesselsUI();
+    updateSpinDeckUI();
+    updateHud();
+    showToast(`${god.name.toUpperCase()}: ${god.activeName.toUpperCase()}!`, god.activeDesc);
+  }
+
+  function updateEraSwitcherUI() {
+    for (const id of ERA_ORDER) {
+      const btn = dom.eraBtns[id];
+      const sub = dom.eraSubs[id];
+      if (!btn || !sub) continue;
+      const unlocked = Boolean(rootState.unlockedEras[id]);
+      const active = eraId() === id;
+      const meta = ERA_META[id];
+      btn.classList.toggle('active', active);
+      btn.classList.toggle('locked', !unlocked);
+      const titleEl = btn.querySelector('.era-tab-title');
+      if (titleEl) {
+        const shortName = id === 'egypt' ? 'I. Egypt' : id === 'greece' ? 'II. Greece' : id === 'rome' ? 'III. Rome' : 'IV. Norse';
+        titleEl.textContent = unlocked ? shortName : `${shortName} 🔒`;
+      }
+      if (!unlocked) {
+        sub.textContent = id === 'greece' ? 'Egypt P4' : id === 'rome' ? 'Greece P4' : 'Rome P4';
+      } else if (active) {
+        sub.textContent = `${meta.cols}×${meta.rows} Active`;
+      } else {
+        const rate = getPassiveRateForEra(id);
+        sub.textContent = `+${fmtNum(rate, 1)}/s ${meta.currencyShort}`;
+      }
+    }
+  }
+
+  function applyEraLayoutAndTheme() {
+    const id = eraId();
+    const meta = eraMeta();
+    const cfg = eraCfg();
+    const { cols, rows } = meta;
+
+    dom.app.classList.remove('era-egypt', 'era-greece', 'era-rome', 'era-norse', 'sanctum-0', 'sanctum-1', 'sanctum-2', 'sanctum-3', 'sanctum-4');
+    if (id !== 'egypt') dom.app.classList.add(`era-${id}`);
+    if (state.activeSanctum > 0) dom.app.classList.add(`sanctum-${state.activeSanctum}`);
+
+    dom.reelsViewport.className = `reels-viewport grid-${cols}x${rows}`;
+    dom.cabinetOuter.classList.toggle('grid-4row', rows === 4);
+    dom.cabinetOuter.classList.toggle('grid-5row', rows === 5);
+    dom.vaultOverlay.className = `vault-grid-overlay vault-${cols}x${rows}`;
+
+    dom.currencyLabel.textContent = meta.currencyName;
+    dom.shardsLabel.textContent = meta.shardName;
+    dom.mTopColHdr.textContent = id === 'greece' ? 'ZEUS' : id === 'rome' ? 'CAES' : id === 'norse' ? 'ODIN' : 'SUN';
+    dom.mOrbColHdr.textContent = id === 'greece' ? 'PRL' : id === 'rome' ? 'DEN' : id === 'norse' ? 'BIF' : 'ORB';
+    dom.mHrOddsLbl.textContent = id === 'greece' ? 'Poseidon Odds' : id === 'rome' ? 'Triumph Odds' : id === 'norse' ? 'Valhalla Odds' : 'Sun Vault Odds';
+    dom.mFsOddsLbl.textContent = id === 'greece' ? 'Olympus FS' : id === 'rome' ? 'Colosseum FS' : id === 'norse' ? 'Ragnarok FS' : 'Free Spins Odds';
+
+    const s = cfg.sanctums[state.activeSanctum] || cfg.sanctums[0];
+    dom.sanctumHeaderSub.textContent = `${meta.title} · ${s.name} (${s.mult}×) · ${meta.cols}×${meta.rows} ${meta.waysLabel}`;
+    rebuildEraAmbience();
+    hideCascadeMultPill();
+    clearFxOverlay();
+    renderPatronBar();
+    updateEraSwitcherUI();
+  }
+
+  function switchEra(targetId) {
+    if (runtime.phase !== 'IDLE' || targetId === eraId()) return;
+    if (!rootState.unlockedEras[targetId]) {
+      const req = targetId === 'greece'
+        ? 'Reach Egypt Prestige IV and build the Great Pyramid of Solis in the Pantheon tab!'
+        : targetId === 'rome'
+          ? 'Reach Greece Prestige IV and build The Parthenon of Athena in the Pantheon tab!'
+          : 'Reach Rome Prestige IV and build The Colosseum of Imperium in the Pantheon tab!';
+      showToast(`${ERA_META[targetId].name} Locked`, req);
+      return;
+    }
+    sfx.unlock(); sfx.upgrade();
+    hideSymbolPopover();
+    saveState();
+    rootState.activeEra = targetId;
+    state = rootState.eras[targetId];
+    runtime.displayCredits = state.credits;
+    runtime.hotStreak = 0;
+    runtime.recentEarnings = [];
+    runtime.sessionPoints = [state.runCredits];
+    runtime.wasPrestigeReady = isPrestigeReady();
+    runtime.bountyBuffUntil = 0;
+    runtime.goldenBuffUntil = 0;
+    runtime.resonanceBuffUntil = 0;
+    runtime.activeFeatureMask = 0;
+    runtime.activeRuneSpots = null;
+    runtime.currentGrid = makeInitialGridForEra(targetId);
+
+    rebuildLiveStripsAndMath({ eraSwitch: true, immediate: true });
+    applyEraLayoutAndTheme();
+    applyProgressiveRevealUI();
+
+    if (activeVolatility() !== 'medium') {
+      runtime.currentGrid = buildGrid(LIVE_BASE_STRIPS, sampleStops(LIVE_BASE_STRIPS));
+    }
+    const initOrbs = {};
+    const cfg = eraCfg();
+    const { cols, rows } = eraMeta();
+    if (hasP1()) {
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < rows; r++) {
+          if (runtime.currentGrid[c][r] === cfg.orbSym) initOrbs[`${c},${r}`] = drawActiveOrbPrize();
+        }
+      }
+    }
+    renderStaticGrid(runtime.currentGrid, initOrbs, eraHelpers().wildMult, getEffectiveStake());
+    dom.winCalloutBar.classList.remove('has-win');
+    dom.winTallyNum.textContent = '0';
+    dom.winTickerMsg.textContent = `Welcome to ${ERA_META[targetId].name} — click SPIN REELS or hover any symbol to inspect live payouts!`;
+    dom.winTickerStops.textContent = '';
+    dom.cabinetOuter.classList.remove('era-switch-anim');
+    void dom.cabinetOuter.offsetWidth;
+    dom.cabinetOuter.classList.add('era-switch-anim');
+    setTimeout(() => dom.cabinetOuter.classList.remove('era-switch-anim'), 420);
+    renderUpgrades(true);
+    renderCraftTab();
+    renderPrestigeTab();
+    renderPantheonTab();
+    renderLiveMathTab();
+    renderStats();
+    updateVesselsUI();
+    updateSpinDeckUI();
+    updateHud();
+    updateTabNotificationDots();
+    resetBaseModeHeader();
+    saveState();
+    showToast(`Entered Era ${eraMeta().roman}: ${eraMeta().name}!`, `${eraMeta().title} (${cols}×${rows} ${eraMeta().waysLabel})`);
+  }
+
+  function updateTabNotificationDots() {
+    const bountyDef = getActiveBountyDef();
+    const bountyReady = state.bounty.prog >= bountyDef.goal;
+    let anyUpgAffordable = false;
+    for (const u of eraCfg().upgrades) {
+      if (u.minPrestige > state.ascensions) continue;
+      const lvl = state.upg[u.id] || 0;
+      if (lvl < u.max && computeBulkBuy(u, lvl, state.credits, '1').affordable) { anyUpgAffordable = true; break; }
+    }
+    dom.dotUpgrades.className = 'tab-dot' + ((anyUpgAffordable || bountyReady) ? ' dot-gold' : '');
+
+    const tok = getUnspentCraftTokens();
+    dom.dotCraft.className = 'tab-dot' + (tok.total > 0 ? ' dot-gold' : '');
+
+    const pReady = isPrestigeReady();
+    dom.dotPrestige.className = 'tab-dot' + (pReady ? ' dot-blue' : '');
+    dom.tabPrestigeBtn.classList.toggle('ready-glow', pReady);
+
+    const anyWonderReady = ERA_ORDER.some((id) => canBuildWonder(id));
+    const anyPantheonBuy = PANTHEON_NODES.some((n) => !rootState.pantheon.nodes[n.id] && (!n.req || rootState.pantheon.nodes[n.req]) && rootState.pantheon.points >= n.cost);
+    dom.dotPantheon.className = 'tab-dot' + ((anyWonderReady || anyPantheonBuy) ? ' dot-gold' : '');
+  }
+
+  function applyProgressiveRevealUI() {
+    const showJp = hasP1();
+    const vKeys = unlockedVesselKeys();
+    const vCnt = vKeys.length;
+
+    dom.jackpotStrip.classList.toggle('unlocked', showJp);
+    dom.jackpotStrip.classList.toggle('has-super', hasMastery());
+    dom.cabinetOuter.classList.toggle('has-jp', showJp);
+    dom.cabinetOuter.classList.toggle('has-vessels', vCnt > 0);
+
+    const jpSuperName = dom.jpCards.SUPER?.querySelector('.jp-name');
+    if (jpSuperName) {
+      jpSuperName.textContent = eraId() === 'greece' ? 'OLYMPUS SUPER'
+        : eraId() === 'rome' ? 'CAESAR SUPER'
+        : eraId() === 'norse' ? 'VALHALLA SUPER'
+        : 'SOLIS SUPER';
+    }
+
+    dom.vesselsStrip.classList.remove('unlocked-1', 'unlocked-2', 'unlocked-3');
+    if (vCnt > 0) dom.vesselsStrip.classList.add(`unlocked-${vCnt}`);
+    for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('revealed', vKeys.includes(k));
+
+    dom.btnFastBonus.style.display = isFastBonusUnlocked() ? 'inline-flex' : 'none';
+    const autoUnlocked = getEffAutoLevel() >= 1;
+    dom.btnAutoToggle.classList.toggle('unlocked', autoUnlocked);
+    if (dom.smartStopsRow) dom.smartStopsRow.style.display = autoUnlocked ? 'flex' : 'none';
+    updateSmartStopsUI();
+    if (!autoUnlocked) state.autoPlayOn = false;
+  }
+
+  function updateSpinDeckUI() {
+    const now = performance.now();
+    const vol = activeVolatility();
+    const inBounty = runtime.bountyBuffUntil > now;
+    const inGolden = runtime.goldenBuffUntil > now;
+    const inResonance = runtime.resonanceBuffUntil > now;
+    const extremeUnlocked = hasP1();
+
+    dom.app.classList.toggle('vol-extreme-app', vol === 'extreme');
+    dom.btnSpin.classList.toggle('extreme-btn', vol === 'extreme');
+
+    dom.volStatusTitle.className = 'vol-status-title' + (vol === 'extreme' ? ' vol-extreme-txt' : vol === 'high' ? ' vol-high-txt' : '');
+    dom.volStatusTitle.textContent = vol === 'extreme'
+      ? 'VOLATILITY · EXTREME (BONUS ONLY)'
+      : (vol === 'high' ? 'VOLATILITY · HIGH (BLANK STONES)' : 'VOLATILITY · MEDIUM (BALANCED)');
+    dom.totalMultReadout.textContent = `Total Mult: ${fmtNum(getLiveActiveMult(), 2)}×`;
+
+    const sm = getHotStreakMult(runtime.hotStreak);
+    dom.chipStreak.textContent = runtime.hotStreak >= 2 ? `Hot Streak: ${runtime.hotStreak} (${sm.toFixed(2)}×)` : `Hot Streak: ${runtime.hotStreak}`;
+    dom.chipStreak.className = runtime.hotStreak >= 2 ? 'buff-chip streak' : 'buff-chip';
+    if (runtime.phase === 'IDLE') setAmbienceIntensity(runtime.hotStreak >= 2);
+    dom.chipTrophy.textContent = `Trophies: +${getTrophyCount() * 4}%`;
+
+    const tribPct = getTributeBonusPct();
+    dom.chipTribute.style.display = tribPct > 0 ? 'inline-block' : 'none';
+    if (tribPct > 0) {
+      dom.chipTribute.className = 'buff-chip streak';
+      dom.chipTribute.textContent = `Era Tribute: +${tribPct}%`;
+    }
+
+    dom.chipBountyBuff.style.display = inBounty ? 'inline-block' : 'none';
+    if (inBounty) { dom.chipBountyBuff.className = 'buff-chip hot'; dom.chipBountyBuff.textContent = `1.5× Bounty (${((runtime.bountyBuffUntil - now) / 1000).toFixed(0)}s)`; }
+    dom.chipGoldenBuff.style.display = inGolden ? 'inline-block' : 'none';
+    if (inGolden) { dom.chipGoldenBuff.className = 'buff-chip hot'; dom.chipGoldenBuff.textContent = `2.5× Golden (${((runtime.goldenBuffUntil - now) / 1000).toFixed(0)}s)`; }
+    dom.chipResonance.style.display = inResonance ? 'inline-block' : 'none';
+    if (inResonance) { dom.chipResonance.className = 'buff-chip hot'; dom.chipResonance.textContent = `3× Pop (${((runtime.resonanceBuffUntil - now) / 1000).toFixed(0)}s)`; }
+
+    const inPatron = runtime.patronActiveUntil > now;
+    if (dom.chipPatronActive) {
+      dom.chipPatronActive.style.display = inPatron ? 'inline-block' : 'none';
+      if (inPatron) {
+        const rem = Math.max(1, Math.ceil((runtime.patronActiveUntil - now) / 1000));
+        const lbl = runtime.patronActiveKind === 'waysBoost' ? '2× Patron'
+          : runtime.patronActiveKind === 'popBoost' ? '2.5× Pop'
+          : 'Hold Boost';
+        dom.chipPatronActive.className = 'buff-chip hot';
+        dom.chipPatronActive.textContent = `${lbl} (${rem}s)`;
+      }
+    }
+
+    dom.btnVolMedium.className = 'vol-btn' + (vol === 'medium' ? ' active' : '');
+    dom.btnVolHigh.className = 'vol-btn' + (vol === 'high' ? ' high-active' : '');
+    dom.btnVolExtreme.className = 'vol-btn' + (vol === 'extreme' ? ' extreme-active' : '') + (!extremeUnlocked ? ' locked-vol' : '');
+    dom.btnVolExtreme.textContent = extremeUnlocked ? 'Extreme' : 'Extreme 🔒';
+
+    const interval = getAutoIntervalMs();
+    dom.btnAutoToggle.classList.toggle('on', Boolean(interval && state.autoPlayOn));
+    dom.autoBtnSub.textContent = state.autoPlayOn ? `${(1000 / (interval || 3200)).toFixed(2)}/s` : 'OFF';
+
+    dom.spinBtnLabel.textContent = runtime.phase === 'SPINNING' ? 'STOP FASTER'
+      : (vol === 'extreme' ? 'BONUS HUNT' : 'SPIN REELS');
+    dom.spinBtnSub.textContent = vol === 'extreme'
+      ? 'FREE · 2.2× BONUS PAYS'
+      : `FREE · ${fmtNum(getEffectiveStake())} ${eraMeta().currencyShort}`;
+  }
+
+  function updateVesselsUI() {
+    const h = eraHelpers();
+    const id = eraId();
+    const popPct = (getEffectivePopPermille(h) / 10).toFixed(1);
+
+    if (id === 'egypt') {
+      dom.vTitles.B.textContent = `SAPPHIRE ${h.blueMult.toFixed(1)}×`;
+      dom.vTitles.G.textContent = `EMERALD +${h.greenSpins}`;
+      dom.vTitles.R.textContent = `RUBY +${h.redStrikes}W`;
+      for (const k of ['B', 'G', 'R']) {
+        const card = dom.vessels[k], info = FEATURE_INFO[k];
+        const isPopped = Boolean(runtime.activeFeatureMask & info.bit);
+        card.classList.toggle('vessel-popped', isPopped);
+        dom.vBadges[k].textContent = isPopped ? 'ACTIVE' : `${popPct}% POP`;
+        dom.vSubs[k].textContent = isPopped ? 'Active in Free Spins!' : 'Random Pop on Relic or 3+ Relics';
+      }
+    } else if (id === 'greece') {
+      dom.vTitles.B.textContent = `OLYMPUS FS`;
+      dom.vTitles.G.textContent = `DELPHI WHEEL`;
+      dom.vTitles.R.textContent = `CRETE MAZE`;
+      dom.vBadges.B.textContent = `${popPct}% POP`;
+      dom.vBadges.G.textContent = `${(Number(popPct) * 0.85).toFixed(1)}% POP`;
+      dom.vBadges.R.textContent = `${(Number(popPct) * 0.75).toFixed(1)}% POP`;
+      dom.vSubs.B.textContent = 'Persistent Zeus Cascade Mult FS';
+      dom.vSubs.G.textContent = 'Spin 3-Ring Wheel of Fate';
+      dom.vSubs.R.textContent = 'Push-Your-Luck 5-Chamber Maze';
+      for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
+    } else if (id === 'rome') {
+      dom.vTitles.B.textContent = `COLOSSEUM FS`;
+      dom.vTitles.G.textContent = `CHARIOT RACE`;
+      dom.vTitles.R.textContent = `IMPERIAL APEX`;
+      dom.vBadges.B.textContent = `${popPct}% POP`;
+      dom.vBadges.G.textContent = `${(Number(popPct) * 0.85).toFixed(1)}% POP`;
+      dom.vBadges.R.textContent = 'PASSIVE';
+      dom.vSubs.B.textContent = 'Sticky Growing Gladiator Wilds';
+      dom.vSubs.G.textContent = '4-Chariot Progressive Race';
+      dom.vSubs.R.textContent = 'Unlock The Colosseum Wonder!';
+      for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
+    } else {
+      dom.vTitles.B.textContent = `RAGNAROK FS`;
+      dom.vTitles.G.textContent = `NINE REALMS`;
+      dom.vTitles.R.textContent = `ASGARD APEX`;
+      dom.vBadges.B.textContent = `${popPct}% POP`;
+      dom.vBadges.G.textContent = `${(Number(popPct) * 0.85).toFixed(1)}% POP`;
+      dom.vBadges.R.textContent = '64× RUNES';
+      dom.vSubs.B.textContent = 'Persistent Rune Multiplier Spots';
+      dom.vSubs.G.textContent = 'Yggdrasil Nine Realms Wheel';
+      dom.vSubs.R.textContent = 'Construct Yggdrasil World Tree!';
+      for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
+    }
+  }
+
+  function updateHud() {
+    const h = eraHelpers();
+    const cfg = eraCfg();
+    const meta = eraMeta();
+    const stake = getEffectiveStake();
+    const evPerSpin = stake * (LIVE_MATH ? LIVE_MATH.rawRtp : 0.45);
+    const rollingCps = runtime.recentEarnings.reduce((a, x) => a + x.amt, 0) / 15;
+    const thresh = getEraThreshold();
+    const gate = getEraMilestone();
+    const ready = isPrestigeReady();
+
+    setText(dom.cpsVal, `+${fmtNum(rollingCps)}/s · EV ${fmtNum(evPerSpin)}/spin`);
+    setText(dom.stakeVal, `${fmtNum(stake)} ${meta.currencyShort}`);
+    const volLabel = VOLATILITY_MODES[h.volatility]?.name || 'Medium';
+    setText(dom.wildMultLbl, eraId() === 'rome'
+      ? `Duel Wilds: 2–10× (+${h.duelBonusAdd}) · ${volLabel} Vol`
+      : `Wilds: ${h.wildMult}×${hasMastery() ? ' (+Gold 2×)' : ''} · ${volLabel} Vol`);
+
+    const romans = ['I', 'II', 'III', 'IV'];
+    setText(dom.prestigeTierVal, state.ascensions === 0 ? 'Run I'
+      : (state.ascensions <= 4 ? `Prestige ${romans[state.ascensions - 1]}` : `Mastery ${state.ascensions - 4}`));
+    setText(dom.prestigeProgLbl, ready
+      ? 'READY TO ASCEND!'
+      : `${fmtNum(state.runCredits)}/${fmtNum(thresh)} · ${gate.cur}/${gate.req}`);
+    const progColor = ready ? '#78c0ff' : '#b8a68a';
+    if (dom.prestigeProgLbl.style.color !== progColor) dom.prestigeProgLbl.style.color = progColor;
+
+    setText(dom.shardsVal, fmtNum(state.shards, 0));
+    setText(dom.shardMultLbl, `+${Math.round(state.totalShardsEarned * 15)}% Perm`);
+
+    if (hasP1()) {
+      const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
+      for (const [tier, jcfg] of Object.entries(cfg.jackpots)) {
+        if (jcfg.masteryOnly && !hasMastery()) continue;
+        const seed = jcfg.seed * (tier === 'GRAND' || tier === 'SUPER' ? superSeedBoost : 1.0);
+        setText(dom.jpVals[tier], fmtNum((seed + (state.progMults[tier] || 0)) * h.jackpotMult * stake));
+      }
+    }
+
+    dom.btnFastBonus.classList.toggle('active', state.fastBonusOn);
+    setText(dom.btnFastBonus, state.fastBonusOn ? 'Bonus: Fast Auto' : 'Bonus: Interactive');
+    setText(dom.btnNotation, rootState.scientific ? 'Format: Sci' : 'Format: K/M/B');
+    dom.btnNotation.classList.toggle('active', rootState.scientific);
+    setText(dom.btnSound, rootState.soundOn ? 'SFX: On' : 'SFX: Off');
+    dom.btnSound.classList.toggle('active', rootState.soundOn);
+    applyFxModeUI();
+    requestRollingCreditsUpdate();
+
+    if (runtime.activeTab === 'paneMath' && LIVE_MATH) setText(dom.mEvSpin, `${fmtNum(evPerSpin)} ${meta.currencyShort}`);
+    if (runtime.activeTab === 'paneStats') renderStats();
+  }
+
+  let upgradesRenderedKey = '';
+
+  function updateBuyAllAffordableBtn(affordableCount) {
+    if (!dom.btnBuyAllAff) return;
+    const ready = affordableCount > 0;
+    if (dom.btnBuyAllAff.disabled !== !ready) dom.btnBuyAllAff.disabled = !ready;
+    dom.btnBuyAllAff.classList.toggle('ready', ready);
+    setText(dom.btnBuyAllAff, ready ? `Buy All Affordable (${affordableCount})` : 'Buy All Affordable');
+  }
+
+  function patchUpgradeCardsInPlace() {
+    const upgList = eraCfg().upgrades;
+    const cards = dom.upgradeList.children;
+    let affordableCards = 0;
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      const u = upgList.find((d) => d.id === card.dataset.upg);
+      if (!u) continue;
+      const lvl = state.upg[u.id] || 0;
+      const maxed = lvl >= u.max;
+      const bulk = computeBulkBuy(u, lvl, state.credits, rootState.buyMode);
+      const canBuy = !maxed && bulk.affordable;
+      if (!maxed && (canBuy || computeBulkBuy(u, lvl, state.credits, '1').affordable)) affordableCards++;
+      const pct = maxed ? 100 : Math.min(100, (state.credits / Math.max(1, bulk.totalCost)) * 100);
+      const qtyTag = (!maxed && bulk.count > 1) ? ` (+${bulk.count})` : '';
+      const lvlText = `Lv ${lvl}/${u.max}`;
+      const effText = u.effectText(lvl);
+      const btnText = maxed ? 'MAXED' : `${fmtNum(bulk.totalCost, 0)}${qtyTag}`;
+      const pctStr = `${pct.toFixed(1)}%`;
+
+      card.classList.toggle('affordable', canBuy);
+      card.classList.toggle('maxed', maxed);
+
+      const lvlEl = card._lvlEl || (card._lvlEl = card.querySelector('.upg-lvl'));
+      if (lvlEl && lvlEl.textContent !== lvlText) lvlEl.textContent = lvlText;
+
+      const effEl = card._effEl || (card._effEl = card.querySelector('.upg-effect'));
+      if (effEl && effEl.textContent !== effText) effEl.textContent = effText;
+
+      const btn = card._btnEl || (card._btnEl = card.querySelector('.buy-btn'));
+      if (btn) {
+        if (btn.disabled !== !canBuy) btn.disabled = !canBuy;
+        btn.classList.toggle('can-buy', canBuy);
+        if (btn.textContent !== btnText) btn.textContent = btnText;
+      }
+
+      const fill = card._fillEl || (card._fillEl = card.querySelector('.upg-prog-fill'));
+      if (fill && fill.style.width !== pctStr) fill.style.width = pctStr;
+    }
+    updateBuyAllAffordableBtn(affordableCards);
+  }
+
+  function renderUpgrades(forceRebuild = false) {
+    renderBountyCard();
+    document.querySelectorAll('.buy-mode-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.buymode === rootState.buyMode);
+    });
+
+    const list = eraCfg().upgrades.filter((u) => u.minPrestige <= state.ascensions);
+    const key = `${eraId()}|${state.ascensions}|${list.length}`;
+    if (!forceRebuild && upgradesRenderedKey === key && dom.upgradeList.children.length === list.length) {
+      patchUpgradeCardsInPlace();
+      return;
+    }
+    upgradesRenderedKey = key;
+    dom.upgradeList.innerHTML = list.map((u) => {
+      const lvl = state.upg[u.id] || 0;
+      const maxed = lvl >= u.max;
+      const bulk = computeBulkBuy(u, lvl, state.credits, rootState.buyMode);
+      const canBuy = !maxed && bulk.affordable;
+      const pct = maxed ? 100 : Math.min(100, (state.credits / Math.max(1, bulk.totalCost)) * 100);
+      const qtyTag = (!maxed && bulk.count > 1) ? ` (+${bulk.count})` : '';
+      return `
+        <div class="upg-card${canBuy ? ' affordable' : ''}${maxed ? ' maxed' : ''}" data-upg="${u.id}">
+          <div class="upg-meta">
+            <div class="upg-head">
+              <span class="upg-name">${u.name}</span>
+              <span class="upg-lvl">Lv ${lvl}/${u.max}</span>
+            </div>
+            <div class="upg-effect">${u.effectText(lvl)}</div>
+          </div>
+          <button class="buy-btn${canBuy ? ' can-buy' : ''}" data-buy="${u.id}" type="button" ${canBuy ? '' : 'disabled'}>${maxed ? 'MAXED' : `${fmtNum(bulk.totalCost, 0)}${qtyTag}`}</button>
+          <div class="upg-prog-line"><div class="upg-prog-fill" style="width:${pct.toFixed(1)}%;"></div></div>
+        </div>`;
+    }).join('');
+    let affCnt = 0;
+    for (const u of list) {
+      const lvl = state.upg[u.id] || 0;
+      if (lvl < u.max && computeBulkBuy(u, lvl, state.credits, '1').affordable) affCnt++;
+    }
+    updateBuyAllAffordableBtn(affCnt);
+  }
+
+  function patchPrestigeTabInPlace() {
+    const id = eraId();
+    const cfg = eraCfg();
+    const meta = eraMeta();
+    const thresh = getEraThreshold();
+    const gate = getEraMilestone();
+    const pending = getPendingShards();
+    const panPts = getPendingPantheonPts();
+    const ready = isPrestigeReady();
+
+    const pendTxt = `+${fmtNum(pending, 0)} ${meta.shardName.split(' ')[0]} · +${panPts} Pan`;
+    if (dom.ascPendingBadge.textContent !== pendTxt) dom.ascPendingBadge.textContent = pendTxt;
+
+    const crMet = state.runCredits >= thresh;
+    const featMet = gate.cur >= gate.req;
+    dom.gateCreditsRow.classList.toggle('met', crMet);
+    const crValTxt = `${fmtNum(state.runCredits)} / ${fmtNum(thresh)} ${crMet ? '✓' : ''}`;
+    if (dom.gateCreditsVal.textContent !== crValTxt) dom.gateCreditsVal.textContent = crValTxt;
+    const crPct = `${Math.min(100, (state.runCredits / Math.max(1, thresh)) * 100).toFixed(1)}%`;
+    if (dom.ascProgFill.style.width !== crPct) dom.ascProgFill.style.width = crPct;
+
+    dom.gateFeatRow.classList.toggle('met', featMet);
+    if (dom.gateFeatLabel.textContent !== gate.label) dom.gateFeatLabel.textContent = gate.label;
+    const featValTxt = `${gate.cur} / ${gate.req} ${featMet ? '✓' : ''}`;
+    if (dom.gateFeatVal.textContent !== featValTxt) dom.gateFeatVal.textContent = featValTxt;
+    const featPct = `${Math.min(100, (gate.cur / Math.max(1, gate.req)) * 100).toFixed(1)}%`;
+    if (dom.ascFeatFill.style.width !== featPct) dom.ascFeatFill.style.width = featPct;
+
+    if (dom.btnAscend.disabled !== !ready) dom.btnAscend.disabled = !ready;
+    dom.btnAscend.classList.toggle('can-buy', ready);
+    if (performance.now() > runtime.ascConfirmUntil) {
+      const ascTxt = ready
+        ? `ASCEND (+${fmtNum(pending, 0)} Shards · +${panPts} Pantheon Pts)`
+        : (!crMet && !featMet ? 'Complete Credits & Milestone Gate' : !crMet ? `Earn ${fmtNum(thresh)} Run ${meta.currencyShort}` : `Complete: ${gate.label}`);
+      if (dom.btnAscend.textContent !== ascTxt) dom.btnAscend.textContent = ascTxt;
+    }
+
+    // Patch Sanctum unlock button affordability in-place without rebuilding DOM
+    const nextSanctumBtn = dom.sanctumList.querySelector('[data-unlock-sanctum]');
+    if (nextSanctumBtn) {
+      const sid = Number(nextSanctumBtn.dataset.unlockSanctum);
+      const s = cfg.sanctums[sid];
+      if (s) {
+        const cost = getSanctumCost(s, state.highestSanctumEver);
+        const canUnlock = state.credits >= cost;
+        if (nextSanctumBtn.disabled !== !canUnlock) nextSanctumBtn.disabled = !canUnlock;
+        nextSanctumBtn.classList.toggle('can-buy', canUnlock);
+        const card = nextSanctumBtn.closest('.upg-card');
+        if (card) card.classList.toggle('affordable', canUnlock);
+      }
+    }
+
+    // Patch Mastery Relics & Astral Perks affordability in-place
+    if (hasMastery()) {
+      dom.solarRelicsList.querySelectorAll('[data-buy-relic]').forEach((btn) => {
+        const r = SOLAR_RELIC_DEFS.find((x) => x.id === btn.dataset.buyRelic);
+        if (!r) return;
+        const owned = Boolean(state.solarRelics[r.id]);
+        const canBuy = !owned && state.shards >= r.cost;
+        if (btn.disabled !== !canBuy) btn.disabled = !canBuy;
+        btn.classList.toggle('can-buy', canBuy);
+        const card = btn.closest('.upg-card');
+        if (card) card.classList.toggle('affordable', canBuy);
+      });
+    }
+    dom.astralList.querySelectorAll('[data-buy-astral]').forEach((btn) => {
+      const a = ASTRAL_PERKS.find((x) => x.id === btn.dataset.buyAstral);
+      if (!a) return;
+      const lvl = state.astral[a.id] || 0, maxed = lvl >= a.max, cost = getAstralCost(a);
+      const canBuy = !maxed && state.shards >= cost;
+      if (btn.disabled !== !canBuy) btn.disabled = !canBuy;
+      btn.classList.toggle('can-buy', canBuy);
+      const card = btn.closest('.upg-card');
+      if (card) card.classList.toggle('affordable', canBuy);
+    });
+
+    // If Wonder newly became buildable and banner isn't shown yet, do a full render once
+    const wonderReady = canBuildWonder(id);
+    if (wonderReady && dom.eraWonderBanner.style.display === 'none') renderPrestigeTab();
+  }
+
+  function patchPantheonTabInPlace() {
+    const ptsTxt = `${rootState.pantheon.points} Pantheon Pts`;
+    if (dom.pantheonPtsVal.textContent !== ptsTxt) dom.pantheonPtsVal.textContent = ptsTxt;
+    dom.pantheonTree.querySelectorAll('[data-buy-pantheon]').forEach((btn) => {
+      const n = PANTHEON_NODES.find((x) => x.id === btn.dataset.buyPantheon);
+      if (!n) return;
+      const owned = Boolean(rootState.pantheon.nodes[n.id]);
+      const prereqOk = !n.req || Boolean(rootState.pantheon.nodes[n.req]);
+      const canBuy = !owned && prereqOk && rootState.pantheon.points >= n.cost;
+      if (btn.disabled !== !canBuy) btn.disabled = !canBuy;
+      btn.classList.toggle('owned', owned);
+      btn.classList.toggle('available', canBuy);
+      btn.classList.toggle('locked', !owned && !canBuy);
+    });
+  }
+
+  function refreshShopAffordability() {
+    if (runtime.activeTab === 'paneUpgrades') {
+      patchUpgradeCardsInPlace();
+    } else if (runtime.activeTab === 'panePrestige') {
+      patchPrestigeTabInPlace();
+    } else if (runtime.activeTab === 'panePantheon') {
+      patchPantheonTabInPlace();
+    }
+  }
+
+  function buyUpgrade(id) {
+    const u = eraCfg().upgrades.find((d) => d.id === id);
+    if (!u || u.minPrestige > state.ascensions) return false;
+    const lvl = state.upg[id] || 0;
+    if (lvl >= u.max) return false;
+    const bulk = computeBulkBuy(u, lvl, state.credits, rootState.buyMode);
+    if (!bulk.affordable || bulk.count <= 0) return false;
+
+    sfx.unlock(); sfx.upgrade();
+    state.credits -= bulk.totalCost;
+    state.upg[id] = lvl + bulk.count;
+    if (id === 'autoSpin' && lvl === 0) state.autoPlayOn = true;
+
+    if (id === 'addWilds' || id === 'addOrbs' || id === 'addRelics') {
+      const label = id === 'addWilds' ? 'Wild'
+        : id === 'addOrbs' ? (eraId() === 'greece' ? 'Pearl' : eraId() === 'rome' ? 'Denarius' : eraId() === 'norse' ? 'Bifrost Orb' : 'Sun Orb')
+        : 'Bonus Scatter';
+      showToast(`+${bulk.count} Craft Token${bulk.count > 1 ? 's' : ''} Ready!`, `Open the Craft tab to place your new ${label} on any reel!`);
+    }
+
+    rebuildLiveStripsAndMath();
+    applyProgressiveRevealUI();
+    checkTrophies();
+    patchUpgradeCardsInPlace();
+
+    const boughtCard = dom.upgradeList.querySelector(`.upg-card[data-upg="${id}"]`);
+    if (boughtCard) {
+      boughtCard.classList.remove('just-bought');
+      if (boughtCard._flashTimer) clearTimeout(boughtCard._flashTimer);
+      requestAnimationFrame(() => boughtCard.classList.add('just-bought'));
+      boughtCard._flashTimer = setTimeout(() => {
+        boughtCard.classList.remove('just-bought');
+        boughtCard._flashTimer = null;
+      }, 330);
+    }
+
+    if (runtime.activeTab === 'paneCraft') renderCraftTab();
+    if (runtime.activeTab === 'paneMath') renderLiveMathTab();
+    updateVesselsUI();
+    updateSpinDeckUI();
+    updateHud();
+    updateTabNotificationDots();
+    resetBaseModeHeader();
+    scheduleSaveState();
+    return true;
+  }
+
+  function buyAllAffordableUpgrades() {
+    const visible = eraCfg().upgrades.filter((u) => u.minPrestige <= state.ascensions);
+    let totalBought = 0;
+    let craftTokensAdded = 0;
+    const touchedIds = new Set();
+
+    for (let iter = 0; iter < 500; iter++) {
+      let bestU = null;
+      let bestCost = Infinity;
+      for (const u of visible) {
+        const lvl = state.upg[u.id] || 0;
+        if (lvl >= u.max) continue;
+        const one = computeBulkBuy(u, lvl, state.credits, '1');
+        if (one.affordable && one.totalCost < bestCost) {
+          bestCost = one.totalCost;
+          bestU = u;
+        }
+      }
+      if (!bestU) break;
+      const prevLvl = state.upg[bestU.id] || 0;
+      state.credits -= bestCost;
+      state.upg[bestU.id] = prevLvl + 1;
+      if (bestU.id === 'autoSpin' && prevLvl === 0) state.autoPlayOn = true;
+      if (bestU.id === 'addWilds' || bestU.id === 'addOrbs' || bestU.id === 'addRelics') craftTokensAdded++;
+      touchedIds.add(bestU.id);
+      totalBought++;
+    }
+
+    if (totalBought <= 0) return;
+
+    sfx.unlock(); sfx.upgrade();
+    rebuildLiveStripsAndMath();
+    applyProgressiveRevealUI();
+    checkTrophies();
+    patchUpgradeCardsInPlace();
+
+    for (const id of touchedIds) {
+      const card = dom.upgradeList.querySelector(`.upg-card[data-upg="${id}"]`);
+      if (card) {
+        card.classList.remove('just-bought');
+        if (card._flashTimer) clearTimeout(card._flashTimer);
+        requestAnimationFrame(() => card.classList.add('just-bought'));
+        card._flashTimer = setTimeout(() => { card.classList.remove('just-bought'); card._flashTimer = null; }, 330);
+      }
+    }
+
+    if (runtime.activeTab === 'paneCraft') renderCraftTab();
+    if (runtime.activeTab === 'paneMath') renderLiveMathTab();
+    updateVesselsUI();
+    updateSpinDeckUI();
+    updateHud();
+    updateTabNotificationDots();
+    resetBaseModeHeader();
+    scheduleSaveState();
+
+    const extra = craftTokensAdded > 0 ? ` (+${craftTokensAdded} Craft Token${craftTokensAdded > 1 ? 's' : ''} ready!)` : '';
+    showToast(`Bought ${totalBought} Upgrade Level${totalBought > 1 ? 's' : ''}!`, `Purchased cheapest affordable upgrades across ${touchedIds.size} tier${touchedIds.size > 1 ? 's' : ''}.${extra}`);
+  }
+
+  function setVolatility(mode) {
+    if (runtime.phase !== 'IDLE') {
+      showToast('Wait for Spin to Finish', 'Switch Volatility Tier between spins.');
+      return;
+    }
+    if (mode === 'extreme' && !hasP1()) {
+      showToast('Extreme Volatility Locked', 'Ascend to Prestige I in this Era to unlock Extreme (Bonus Symbols Only) mode!');
+      return;
+    }
+    if (state.volatility === mode) return;
+    sfx.unlock(); sfx.upgrade();
+    state.volatility = mode;
+    rebuildLiveStripsAndMath();
+
+    const cfg = eraCfg();
+    const { cols, rows } = eraMeta();
+    const previewStops = sampleStops(LIVE_BASE_STRIPS);
+    const previewGrid = buildGrid(LIVE_BASE_STRIPS, previewStops);
+    const previewOrbs = {};
+    if (hasP1()) {
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < rows; r++) {
+          if (previewGrid[c][r] === cfg.orbSym) previewOrbs[`${c},${r}`] = drawActiveOrbPrize();
+        }
+      }
+    }
+    runtime.currentGrid = previewGrid.map((col) => [...col]);
+    renderStaticGrid(previewGrid, previewOrbs, eraHelpers().wildMult, getEffectiveStake());
+
+    renderCraftTab();
+    renderLiveMathTab();
+    updateVesselsUI();
+    updateSpinDeckUI();
+    updateHud();
+    resetBaseModeHeader();
+    saveState();
+
+    const vMeta = VOLATILITY_MODES[mode];
+    showToast(`${vMeta.name} Volatility Active`, vMeta.short);
+  }
+
+  function renderCraftTab() {
+    const vol = activeVolatility();
+    const extremeUnlocked = hasP1();
+    const cfg = eraCfg();
+    const cols = eraMeta().cols;
+    const allReels = Array.from({ length: cols }, (_, i) => i);
+
+    dom.volCardMedium.classList.toggle('active', vol === 'medium');
+    dom.volCardHigh.classList.toggle('active', vol === 'high');
+    dom.volCardExtreme.classList.toggle('active', vol === 'extreme');
+    dom.volCardExtreme.classList.toggle('locked-vol', !extremeUnlocked);
+    dom.volExtremeBadge.textContent = extremeUnlocked ? 'BONUS ONLY' : 'PRESTIGE I 🔒';
+
+    const tok = getUnspentCraftTokens();
+    const orbTitle = eraId() === 'greece' ? 'Poseidon Pearls' : eraId() === 'rome' ? 'Imperial Denarii' : eraId() === 'norse' ? 'Bifrost Orbs' : 'Golden Sun Orbs';
+    const scTitle = eraId() === 'greece' ? 'Olympus / Oracle Scatters' : eraId() === 'rome' ? 'Arena / Chariot Scatters' : eraId() === 'norse' ? 'Ragnarok / Yggdrasil Scatters' : 'Bonus Relics';
+
+    const groups = [
+      { key: 'wilds',  title: 'Crafted Wilds',        cap: state.upg.addWilds || 0,  left: tok.wildLeft,  reels: cfg.wildReels, unlocked: true },
+      { key: 'orbs',   title: `Crafted ${orbTitle}`,  cap: state.upg.addOrbs || 0,   left: tok.orbLeft,   reels: allReels,      unlocked: hasP1() },
+      { key: 'relics', title: `Crafted ${scTitle}`,   cap: state.upg.addRelics || 0, left: tok.relLeft,   reels: allReels,      unlocked: hasP2() },
+    ];
+
+    dom.craftBody.innerHTML = groups.map((g) => {
+      if (!g.unlocked) {
+        return `<div class="upg-card" style="opacity:0.55;"><div class="upg-meta"><div class="upg-head"><span class="upg-name">${g.title}</span><span class="upg-lvl">Locked</span></div><div class="upg-desc">Unlocks at ${g.key === 'orbs' ? 'Prestige I' : 'Prestige II'} in ${eraMeta().name}.</div></div></div>`;
+      }
+      const placed = state.craft[g.key] || [];
+      const counts = new Array(cols).fill(0);
+      placed.forEach((r) => { if (r >= 0 && r < cols) counts[r]++; });
+      return `
+        <div class="upg-card${g.left > 0 ? ' affordable' : ''}" style="flex-direction:column;align-items:stretch;">
+          <div class="upg-head" style="justify-content:space-between;">
+            <span class="upg-name">${g.title}</span>
+            <span class="upg-lvl" style="color:${g.left > 0 ? '#ffe484' : '#82f0bf'};">${g.left > 0 ? `${g.left} to place!` : `${placed.length}/${g.cap} placed`}</span>
+          </div>
+          <div class="craft-reel-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr));">
+            ${allReels.map((r) => {
+              const allowed = g.reels.includes(r);
+              return `<button class="craft-reel-btn" data-craft-type="${g.key}" data-craft-reel="${r}" type="button" ${(!allowed || g.left <= 0) ? 'disabled' : ''}>R${r + 1}<br>+${counts[r]}</button>`;
+            }).join('')}
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:6px;">
+            ${g.left > 0 ? `<button class="pill-btn" data-craft-auto="${g.key}" type="button" style="padding:3px 8px;font-size:11px;">Auto-Spread</button>` : ''}
+            ${placed.length > 0 ? `<button class="pill-btn" data-craft-reset="${g.key}" type="button" style="padding:3px 8px;font-size:11px;">Reset Placements</button>` : ''}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function renderPrestigeTab() {
+    const id = eraId();
+    const cfg = eraCfg();
+    const meta = eraMeta();
+    const thresh = getEraThreshold();
+    const gate = getEraMilestone();
+    const pending = getPendingShards();
+    const panPts = getPendingPantheonPts();
+    const ready = isPrestigeReady();
+    const nextUnlock = cfg.ladder[state.ascensions] || null;
+
+    // Show Era Wonder Banner whenever P4 is reached and this Era's Wonder is not yet built!
+    if (canBuildWonder(id)) {
+      const w = ERA_WONDERS[id];
+      dom.eraWonderBanner.style.display = 'block';
+      dom.eraWonderBanner.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <strong style="font-family:var(--font-display);font-size:13px;color:#82f0bf;">WONDER READY: ${w.name.toUpperCase()}!</strong>
+        </div>
+        <div style="font-size:11px;color:#d8ffe9;margin-bottom:8px;">${w.buffText}</div>
+        <button class="buy-btn can-buy" data-build-wonder="${id}" type="button" style="width:100%;">CONSTRUCT ${w.name.toUpperCase()}!</button>`;
+    } else {
+      dom.eraWonderBanner.style.display = 'none';
+    }
+
+    dom.ascTierHeading.textContent = nextUnlock
+      ? `ASCEND TO PRESTIGE ${nextUnlock.roman}`
+      : `ASCEND TO MASTERY ${state.ascensions - 3}`;
+    dom.ascPendingBadge.textContent = `+${fmtNum(pending, 0)} ${meta.shardName.split(' ')[0]} · +${panPts} Pan`;
+
+    dom.ascNextUnlockBox.innerHTML = nextUnlock
+      ? `<strong style="color:#9ad0ff;">Prestige ${nextUnlock.roman} Unlocks: ${nextUnlock.title}</strong><div style="margin-top:3px;color:#d6c3a1;">${nextUnlock.short}</div>`
+      : `<strong style="color:#ffe484;">Endless Mastery Trial ${state.ascensions - 3}</strong><div style="margin-top:3px;color:#d6c3a1;">1.85× Base Stake, +${panPts} Pantheon Points &amp; stronger Super Jackpots!</div>`;
+
+    const crMet = state.runCredits >= thresh;
+    const featMet = gate.cur >= gate.req;
+    dom.gateCreditsRow.classList.toggle('met', crMet);
+    dom.gateCreditsVal.textContent = `${fmtNum(state.runCredits)} / ${fmtNum(thresh)} ${crMet ? '✓' : ''}`;
+    dom.ascProgFill.style.width = `${Math.min(100, (state.runCredits / Math.max(1, thresh)) * 100).toFixed(1)}%`;
+
+    dom.gateFeatRow.classList.toggle('met', featMet);
+    dom.gateFeatLabel.textContent = gate.label;
+    dom.gateFeatVal.textContent = `${gate.cur} / ${gate.req} ${featMet ? '✓' : ''}`;
+    dom.ascFeatFill.style.width = `${Math.min(100, (gate.cur / Math.max(1, gate.req)) * 100).toFixed(1)}%`;
+
+    dom.btnAscend.disabled = !ready;
+    dom.btnAscend.classList.toggle('can-buy', ready);
+    if (performance.now() > runtime.ascConfirmUntil) {
+      dom.btnAscend.textContent = ready
+        ? `ASCEND (+${fmtNum(pending, 0)} Shards · +${panPts} Pantheon Pts)`
+        : (!crMet && !featMet ? 'Complete Credits & Milestone Gate' : !crMet ? `Earn ${fmtNum(thresh)} Run ${meta.currencyShort}` : `Complete: ${gate.label}`);
+    }
+
+    dom.prestigeLadder.innerHTML = cfg.ladder.map((item) => {
+      const done = state.ascensions >= item.tier;
+      const isNext = state.ascensions + 1 === item.tier;
+      return `<div class="ladder-row${done ? ' done' : isNext ? ' next' : ''}">
+        <div><strong>P${item.roman}: ${item.title}</strong><div style="font-size:11px;color:#b8a68a;">${item.short}</div></div>
+        <span style="font-family:var(--font-mono);font-size:11px;white-space:nowrap;">${done ? 'UNLOCKED ✓' : isNext ? 'NEXT' : 'LOCKED'}</span>
+      </div>`;
+    }).join('');
+
+    dom.masteryRelicsSection.style.display = hasMastery() ? 'block' : 'none';
+    if (hasMastery()) {
+      dom.solarRelicsList.innerHTML = SOLAR_RELIC_DEFS.map((r) => {
+        const owned = Boolean(state.solarRelics[r.id]);
+        const canBuy = !owned && state.shards >= r.cost;
+        return `<div class="upg-card${owned ? ' maxed' : canBuy ? ' affordable' : ''}">
+          <div class="upg-meta">
+            <div class="upg-head"><span class="upg-name">${r.name}</span><span class="upg-lvl">${owned ? 'OWNED' : 'MASTERY'}</span></div>
+            <div class="upg-desc">${r.desc}</div>
+          </div>
+          <button class="buy-btn${canBuy ? ' can-buy' : ''}" data-buy-relic="${r.id}" type="button" ${canBuy ? '' : 'disabled'}>
+            ${owned ? 'ACTIVE ✓' : `${r.cost} Shards`}
+          </button></div>`;
+      }).join('');
+    }
+
+    dom.sanctumList.innerHTML = cfg.sanctums.map((s) => {
+      const unlocked = s.id <= state.sanctumUnlocked, active = s.id === state.activeSanctum;
+      const isNext = s.id === state.sanctumUnlocked + 1;
+      const cost = getSanctumCost(s, state.highestSanctumEver);
+      const discounted = s.id > 0 && s.id <= state.highestSanctumEver;
+      const canUnlock = isNext && state.credits >= cost;
+      let btnHtml = '';
+      if (active) btnHtml = `<button class="buy-btn" type="button" disabled>ACTIVE</button>`;
+      else if (unlocked) btnHtml = `<button class="buy-btn can-buy" data-enter-sanctum="${s.id}" type="button">ENTER</button>`;
+      else if (isNext) btnHtml = `<button class="buy-btn${canUnlock ? ' can-buy' : ''}" data-unlock-sanctum="${s.id}" type="button" ${canUnlock ? '' : 'disabled'}>${fmtNum(cost, 0)}</button>`;
+      else btnHtml = `<button class="buy-btn" type="button" disabled>LOCKED</button>`;
+      return `<div class="upg-card${active ? ' maxed' : canUnlock ? ' affordable' : ''}">
+        <div class="upg-meta">
+          <div class="upg-head"><span class="upg-name">${s.name}</span><span class="upg-lvl">${s.mult}×${discounted ? ' (-40%)' : ''}</span></div>
+          <div class="upg-desc">${s.desc}</div>
+        </div>${btnHtml}</div>`;
+    }).join('');
+
+    dom.astralList.innerHTML = ASTRAL_PERKS.map((a) => {
+      const lvl = state.astral[a.id] || 0, maxed = lvl >= a.max, cost = getAstralCost(a);
+      const canBuy = !maxed && state.shards >= cost;
+      return `<div class="upg-card${canBuy ? ' affordable' : ''}${maxed ? ' maxed' : ''}">
+        <div class="upg-meta">
+          <div class="upg-head"><span class="upg-name">${a.name}</span><span class="upg-lvl">Rk ${lvl}/${a.max}</span></div>
+          <div class="upg-desc">${a.desc}</div>
+        </div>
+        <button class="buy-btn${canBuy ? ' can-buy' : ''}" data-buy-astral="${a.id}" type="button" ${canBuy ? '' : 'disabled'}>
+          ${maxed ? 'MAXED' : `${cost} Shards`}
+        </button></div>`;
+    }).join('');
+  }
+
+  function renderPantheonTab() {
+    dom.pantheonPtsVal.textContent = `${rootState.pantheon.points} Pantheon Pts`;
+
+    dom.wondersList.innerHTML = ERA_ORDER.map((id) => {
+      const w = ERA_WONDERS[id];
+      const built = Boolean(rootState.wonders[id]);
+      const ready = canBuildWonder(id);
+      const ascNow = rootState.eras[id].ascensions || 0;
+      const btnHtml = built
+        ? `<button class="buy-btn" type="button" disabled>BUILT ✓</button>`
+        : ready
+          ? `<button class="buy-btn can-buy" data-build-wonder="${id}" type="button">BUILD!</button>`
+          : `<button class="buy-btn" type="button" disabled>P${ascNow}/P4</button>`;
+      return `<div class="wonder-card${built ? ' built' : ready ? ' ready' : ''}">
+        <div style="flex-shrink:0;">${E.getWonderSVG(id)}</div>
+        <div class="upg-meta">
+          <div class="upg-head"><span class="upg-name">${w.name}</span><span class="upg-lvl">${ERA_META[id].name}</span></div>
+          <div class="upg-desc">${w.buffText}</div>
+        </div>
+        ${btnHtml}
+      </div>`;
+    }).join('');
+
+    const branches = [
+      { id: 'solar',    label: 'SOLAR (EGYPT)' },
+      { id: 'olympus',  label: 'OLYMPUS (GREECE)' },
+      { id: 'imperial', label: 'IMPERIAL (ROME)' },
+      { id: 'valhalla', label: 'VALHALLA (NORSE)' },
+    ];
+    dom.pantheonTree.innerHTML = branches.map((b) => {
+      const nodes = PANTHEON_NODES.filter((n) => n.branch === b.id);
+      return `<div class="pantheon-col">
+        <div class="pantheon-col-hdr ${b.id}">${b.label}</div>
+        ${nodes.map((n) => {
+          const owned = Boolean(rootState.pantheon.nodes[n.id]);
+          const prereqOk = !n.req || Boolean(rootState.pantheon.nodes[n.req]);
+          const canBuy = !owned && prereqOk && rootState.pantheon.points >= n.cost;
+          const cls = owned ? 'owned' : canBuy ? 'available' : 'locked';
+          return `<button class="p-node ${cls}" data-buy-pantheon="${n.id}" type="button" ${canBuy ? '' : 'disabled'}>
+            <span class="p-node-name">${owned ? '★ ' : ''}${n.name}</span>
+            <span class="p-node-desc">${n.desc}</span>
+            <span class="p-node-cost">${owned ? 'ACTIVE ✓' : `${n.cost} Pts`}</span>
+          </button>`;
+        }).join('')}
+      </div>`;
+    }).join('');
+  }
+
+  async function buildWonder(id) {
+    if (!canBuildWonder(id)) return;
+    const w = ERA_WONDERS[id];
+    const nextId = ERA_META[id].nextEra;
+    sfx.unlock(); sfx.ascend(); triggerCabinetShake(); spawnCoinShower(60);
+    rootState.wonders[id] = true;
+    if (nextId) rootState.unlockedEras[nextId] = true;
+
+    rebuildLiveStripsAndMath();
+    updateEraSwitcherUI();
+    renderPrestigeTab();
+    renderPantheonTab();
+    renderLiveMathTab();
+    updateHud();
+    updateSpinDeckUI();
+    updateTabNotificationDots();
+    saveState();
+
+    await showCabinetOverlay({
+      kicker: 'CIVILIZATION WONDER CONSTRUCTED!',
+      title: w.name.toUpperCase(),
+      amount: nextId ? `ERA ${ERA_META[nextId].roman}: ${ERA_META[nextId].name.toUpperCase()} UNLOCKED!` : 'WORLD TREE APEX ACHIEVED!',
+      sub: w.buffText,
+      btnText: nextId ? `SAIL TO ${ERA_META[nextId].name.toUpperCase()}!` : 'HAIL VALHALLA!',
+      autoMs: 0, tierCls: 'tier-jackpot', forceShow: true,
+    });
+    if (nextId && runtime.phase === 'IDLE') switchEra(nextId);
+  }
+
+  function buyPantheonNode(nodeId) {
+    const n = PANTHEON_NODES.find((x) => x.id === nodeId);
+    if (!n || rootState.pantheon.nodes[n.id]) return;
+    if (n.req && !rootState.pantheon.nodes[n.req]) return;
+    if (rootState.pantheon.points < n.cost) return;
+    sfx.unlock(); sfx.ascend();
+    rootState.pantheon.points -= n.cost;
+    rootState.pantheon.nodes[n.id] = true;
+    rebuildLiveStripsAndMath();
+    applyProgressiveRevealUI();
+    renderPantheonTab();
+    const boughtNode = dom.pantheonTree.querySelector(`.p-node[data-buy-pantheon="${nodeId}"]`);
+    if (boughtNode) {
+      boughtNode.classList.add('just-bought');
+      setTimeout(() => boughtNode.classList.remove('just-bought'), 390);
+    }
+    renderLiveMathTab();
+    updateHud();
+    updateSpinDeckUI();
+    updateTabNotificationDots();
+    saveState();
+    showToast(`Pantheon Blessing: ${n.name}`, n.desc);
+  }
+
+  async function performAscension() {
+    if (!isPrestigeReady() || runtime.phase !== 'IDLE') return;
+    const pending = getPendingShards();
+    const panPts = getPendingPantheonPts();
+    const now = performance.now();
+    if (now > runtime.ascConfirmUntil) {
+      runtime.ascConfirmUntil = now + 5000;
+      dom.btnAscend.textContent = `CLICK AGAIN (+${fmtNum(pending, 0)} SHARDS · +${panPts} PAN)`;
+      return;
+    }
+    runtime.ascConfirmUntil = 0;
+
+    const cfg = eraCfg();
+    const meta = eraMeta();
+    const unlockedFeature = cfg.ladder[state.ascensions] || null;
+    sfx.unlock(); sfx.ascend(); triggerCabinetShake(); spawnCoinShower(48);
+
+    state.shards += pending;
+    state.totalShardsEarned += pending;
+    rootState.pantheon.points += panPts;
+    rootState.pantheon.totalPoints += panPts;
+    state.ascensions++;
+    state.credits = 0;
+    state.runCredits = 0;
+    runtime.displayCredits = 0;
+    cfg.upgrades.forEach((u) => { state.upg[u.id] = 0; });
+    state.craft = { wilds: [], orbs: [], relics: [] };
+    state.sanctumUnlocked = 0;
+    state.activeSanctum = 0;
+    state.fastBonusOn = false;
+    state.progMults = { MINI: 0, MINOR: 0, MAJOR: 0, GRAND: 0, SUPER: 0 };
+    state.runFeats = {
+      hotStreaks3: 0, vaults: 0, sapphireFs: 0, doubleSanctums: 0, tripleSanctums: 0,
+      cascades3: 0, freeSpins: 0, wheels: 0, labyrinths: 0, duels5x: 0, races: 0, clusters8: 0,
+    };
+    runtime.hotStreak = 0;
+    runtime.bountyBuffUntil = 0;
+    runtime.wasPrestigeReady = false;
+    runtime.sessionPoints = [0];
+
+    rebuildLiveStripsAndMath({ eraSwitch: true, immediate: true });
+    applyEraLayoutAndTheme();
+    applyProgressiveRevealUI();
+    checkTrophies();
+    renderUpgrades();
+    renderCraftTab();
+    renderPrestigeTab();
+    renderPantheonTab();
+    renderLiveMathTab();
+    updateVesselsUI();
+    updateSpinDeckUI();
+    updateHud();
+    updateTabNotificationDots();
+    resetBaseModeHeader();
+    saveState();
+
+    if (unlockedFeature) {
+      await showCabinetOverlay({
+        kicker: `${meta.name.toUpperCase()} PRESTIGE ${unlockedFeature.roman} · +${panPts} PANTHEON PTS`,
+        title: unlockedFeature.title.toUpperCase(),
+        amount: `1.85× BASE STAKE BOOST!`,
+        sub: unlockedFeature.desc,
+        btnText: 'BEGIN NEW RUN', autoMs: 0, tierCls: 'tier-reveal', forceShow: true,
+      });
+    } else {
+      showToast(`MASTERY ${state.ascensions - 4} COMPLETE!`, `+${fmtNum(pending, 0)} ${meta.shardName} & +${panPts} Pantheon Points!`);
+    }
+  }
+
+  function renderLiveMathTab() {
+    if (!LIVE_MATH) return;
+    const cfg = eraCfg();
+    const meta = eraMeta();
+    const stake = getEffectiveStake();
+    const evPerSpin = stake * LIVE_MATH.rawRtp;
+
+    dom.mLiveRtp.textContent = `${(LIVE_MATH.rawRtp * 100).toFixed(2)}%`;
+    dom.mEvSpin.textContent = `${fmtNum(evPerSpin)} ${meta.currencyShort}`;
+    dom.mHrOdds.textContent = hasP1() ? (Number.isFinite(LIVE_MATH.hrOneIn) ? `1 in ${LIVE_MATH.hrOneIn.toFixed(1)}` : '—') : 'Prestige I';
+    dom.mFsOdds.textContent = hasP2() ? (Number.isFinite(LIVE_MATH.fsOneIn) ? `1 in ${LIVE_MATH.fsOneIn.toFixed(1)}` : '—') : 'Prestige II';
+
+    dom.mStripBody.innerHTML = LIVE_BASE_STRIPS.map((st, idx) => {
+      const cnt = (s) => st.filter((x) => x === s).length;
+      const orbCell = hasP1() ? cnt(cfg.orbSym) : '—';
+      const scCell = hasP2() ? st.filter((x) => cfg.isScatter(x)).length : '—';
+      const gwCell = hasMastery() ? cnt(cfg.gWildSym) : '—';
+      return `<tr>
+        <td>Reel ${idx + 1}</td>
+        <td class="num">${st.length}</td>
+        <td class="num">${cnt(cfg.topSym)}</td>
+        <td class="num" style="color:#ffe484;">${cnt(cfg.wildSym)}</td>
+        <td class="num" style="color:#fff4a8;">${gwCell}</td>
+        <td class="num" style="color:#ffb838;">${orbCell}</td>
+        <td class="num" style="color:#78c0ff;">${scCell}</td>
+        <td class="num" style="color:#9e8d73;">${cnt('BLANK')}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function runLive25kVerifier() {
+    if (runtime.mcRunning) return;
+    runtime.mcRunning = true;
+    dom.btnRunVerify.disabled = true;
+    dom.mcVerifyOut.style.display = 'block';
+    const id = eraId();
+    const meta = eraMeta();
+    dom.mcVerifyOut.textContent = `Running 25,000 unbiased Web Crypto CSPRNG spins on live ${meta.name} strips...`;
+
+    const TOTAL = 25000, CHUNK = 2500;
+    const stripsB = LIVE_BASE_STRIPS, stripsF = LIVE_FS_STRIPS;
+
+    if (id !== 'egypt') {
+      let done = 0, sumRet = 0, hrHits = 0, fsHits = 0, spHits = 0;
+      let lastChi2 = 0, lastDf = stripsB[0].length - 1;
+      function stepEra() {
+        const chunkN = Math.min(CHUNK, TOTAL - done);
+        const res = E.runEraSample(id, state, stripsB, stripsF, getMeta(), chunkN);
+        done += chunkN;
+        sumRet += res.rawRtp * chunkN;
+        hrHits += res.hrHits; fsHits += res.fsHits; spHits += res.spHits;
+        lastChi2 = res.chi2; lastDf = res.df;
+        dom.mcVerifyStatus.textContent = `${done.toLocaleString()} / ${TOTAL.toLocaleString()}`;
+        if (done < TOTAL) { setTimeout(stepEra, 0); return; }
+
+        const simRtp = (sumRet / TOTAL) * 100;
+        const zChi = (lastChi2 - lastDf) / Math.sqrt(2 * lastDf);
+        const chiPass = Math.abs(zChi) < 3.2;
+        dom.mcVerifyStatus.textContent = 'Verified ✓';
+        dom.mcVerifyOut.innerHTML =
+          `<div><strong>${meta.name} Simulated RTP (25k):</strong> <span style="color:#52e3a4;">${simRtp.toFixed(2)}%</span></div>` +
+          `<div><strong>Simulated EV / Spin:</strong> ${fmtNum(getEffectiveStake() * (sumRet / TOTAL))} ${meta.currencyShort}</div>` +
+          (hasP1() ? `<div><strong>Hold Bonuses:</strong> ${hrHits} (1 in ${(TOTAL / Math.max(1, hrHits)).toFixed(1)})${hasP2() ? ` · <strong>Free Spins:</strong> ${fsHits} (1 in ${(TOTAL / Math.max(1, fsHits)).toFixed(1)})` : ''}${hasP3() ? ` · <strong>Specials:</strong> ${spHits}` : ''}</div>` : '') +
+          `<div><strong>Reel 1 CSPRNG χ² (df=${lastDf}):</strong> ${lastChi2.toFixed(1)} — <span style="color:${chiPass ? '#52e3a4' : '#ffb838'};">${chiPass ? 'UNIFORM PASS' : 'BORDERLINE'}</span></div>`;
+        runtime.mcRunning = false;
+        dom.btnRunVerify.disabled = false;
+      }
+      setTimeout(stepEra, 0);
+      return;
+    }
+
+    // Egypt exact vs 25k CSPRNG verifier
+    const h = getHelpers(state, getMeta());
+    const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
+    const progPerSpin = h.hasSunVault
+      ? Object.values(JACKPOTS).filter((j) => !j.masteryOnly || h.hasMastery).reduce((a, j) => a + j.contrib, 0) * h.jackpotMult
+      : 0;
+    const bits = [];
+    if (h.hasSapphire) bits.push(BIT_B);
+    if (h.hasEmerald) bits.push(BIT_G);
+    if (h.hasRuby) bits.push(BIT_R);
+
+    const r1Len = stripsB[0].length, r1Hist = new Int32Array(r1Len);
+    let done = 0, totalRet = 0, fsHits = 0, hrHits = 0;
+
+    const simHold = (n0) => {
+      let locked = n0, lives = h.holdStartLives, ret = 0;
+      const prizeVal = (p) => p.tier ? p.mult * (p.tier === 'SUPER' ? superSeedBoost : 1) * h.jackpotMult : p.mult * h.orbCrownMult;
+      for (let i = 0; i < n0; i++) ret += prizeVal(drawOrbPrize(h.hasMastery));
+      while (lives > 0 && locked < 15) {
+        const emp = 15 - locked; let got = 0;
+        for (let i = 0; i < emp; i++) if (csprngInt(1000) < h.holdHitPermille) { got++; ret += prizeVal(drawOrbPrize(h.hasMastery)); }
+        if (got > 0) { locked += got; lives = h.holdStartLives; } else lives--;
+      }
+      if (locked >= 15) ret += JACKPOTS.GRAND.seed * superSeedBoost * h.jackpotMult;
+      return ret;
+    };
+
+    const simFs = (sp0, m0) => {
+      let mask = m0, left = sp0 + ((mask & BIT_G) ? h.greenSpins : 0) + (h.pb?.extraFsSpins || 0), ret = 0, guard = 0;
+      while (left > 0 && guard < 250) {
+        left--; guard++;
+        const g = buildGrid(stripsF, sampleStops(stripsF));
+        applyFeatureTransformsToGrid(g, mask, 0);
+        const ev = evaluateWaysGrid(g, h.wildMult, ((mask & BIT_B) ? h.blueMult : 1) * h.fsWaysBonusMult, 1, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, h.extremeBonusMult);
+        ret += ev.totalWin;
+        if (h.hasSunVault && ev.orbCount >= 6) ret += simHold(ev.orbCount);
+        let nm = 0;
+        for (const bit of bits) if ((ev.scMask & bit) && !(mask & bit) && (ev.scCount >= 3 || csprngInt(1000) < h.fsUpgPermille)) nm |= bit;
+        if (ev.scCount >= 3) { mask |= nm; left += SCATTER_FS_RETRIG[Math.min(5, ev.scCount)] + ((nm & BIT_G) ? h.greenSpins : 0); }
+        else if (nm) { mask |= nm; for (const bit of bits) if (nm & bit) left += (bit === BIT_G) ? h.greenSpins : MID_POP_EXTRA_SPINS; }
+      }
+      return ret;
+    };
+
+    function step() {
+      const end = Math.min(TOTAL, done + CHUNK);
+      for (; done < end; done++) {
+        const st = sampleStops(stripsB);
+        r1Hist[st[0]]++;
+        const g = buildGrid(stripsB, st);
+        const ev = evaluateWaysGrid(g, h.wildMult, 1, 1, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, h.extremeBonusMult);
+        let ret = ev.totalWin + progPerSpin;
+        if (h.hasSunVault && ev.orbCount >= 6) { hrHits++; ret += simHold(ev.orbCount); }
+        if (h.hasSapphire) {
+          let pop = 0;
+          if (ev.scCount >= 3) pop = ev.scMask;
+          else if (ev.scMask) for (const bit of bits) if ((ev.scMask & bit) && csprngInt(1000) < h.basePopPermille) pop |= bit;
+          if (pop) {
+            pop = applyAstralTripleChain(pop);
+            fsHits++;
+            ret += simFs(ev.scCount >= 3 ? SCATTER_FS_INIT[Math.min(5, ev.scCount)] : POP_INIT_FS, pop);
+          }
+        }
+        totalRet += ret;
+      }
+      dom.mcVerifyStatus.textContent = `${done.toLocaleString()} / ${TOTAL.toLocaleString()}`;
+      if (done < TOTAL) { setTimeout(step, 0); return; }
+
+      const exp = TOTAL / r1Len;
+      let chi2 = 0;
+      for (let i = 0; i < r1Len; i++) { const d = r1Hist[i] - exp; chi2 += (d * d) / exp; }
+      const simRtp = (totalRet / TOTAL) * 100;
+      const thRtp = LIVE_MATH.rawRtp * 100;
+      const zChi = (chi2 - (r1Len - 1)) / Math.sqrt(2 * (r1Len - 1));
+      const chiPass = Math.abs(zChi) < 3.1;
+      dom.mcVerifyStatus.textContent = 'Verified ✓';
+      dom.mcVerifyOut.innerHTML =
+        `<div><strong>Simulated Live RTP:</strong> <span style="color:#52e3a4;">${simRtp.toFixed(2)}%</span> (Exact Math: ${thRtp.toFixed(2)}%)</div>` +
+        `<div><strong>Simulated EV / Spin:</strong> ${fmtNum(getEffectiveStake() * (totalRet / TOTAL))} cr</div>` +
+        (h.hasSunVault ? `<div><strong>Sun Vaults:</strong> ${hrHits} (1 in ${(TOTAL / Math.max(1, hrHits)).toFixed(1)})${h.hasSapphire ? ` · <strong>Free Spins:</strong> ${fsHits} (1 in ${(TOTAL / Math.max(1, fsHits)).toFixed(1)})` : ''}</div>` : '') +
+        `<div><strong>Reel 1 CSPRNG χ² (df=${r1Len - 1}):</strong> ${chi2.toFixed(1)} — <span style="color:${chiPass ? '#52e3a4' : '#ffb838'};">${chiPass ? 'UNIFORM PASS' : 'BORDERLINE'}</span></div>`;
+      runtime.mcRunning = false;
+      dom.btnRunVerify.disabled = false;
+    }
+    setTimeout(step, 0);
+  }
+
+  function renderTrophies() {
+    const cnt = getTrophyCount();
+    dom.trophyCount.textContent = `${cnt} / ${TROPHY_DEFS.length}`;
+    dom.trophySubBadge.textContent = String(cnt);
+    dom.trophyBonusVal.textContent = `+${cnt * 4}%`;
+    dom.trophyGrid.innerHTML = TROPHY_DEFS.map((t) => {
+      const u = Boolean(rootState.trophies[t.id]);
+      return `<div class="trophy-card${u ? ' unlocked' : ''}"><div class="trophy-name">${u ? '★ ' : '○ '}${t.name}</div><div class="trophy-desc">${t.desc}</div></div>`;
+    }).join('');
+  }
+
+  function renderSessionChartAndHistory() {
+    if (dom.sessionChartSvg) {
+      const pts = runtime.sessionPoints.length >= 2 ? runtime.sessionPoints : [state.runCredits, state.runCredits];
+      const W = 320, H = 68, padX = 6, padY = 8;
+      const minV = Math.min(...pts);
+      const maxV = Math.max(...pts);
+      const span = Math.max(1, maxV - minV);
+      const coords = pts.map((v, i) => {
+        const x = padX + (i / Math.max(1, pts.length - 1)) * (W - padX * 2);
+        const y = H - padY - ((v - minV) / span) * (H - padY * 2);
+        return [x, y];
+      });
+      const lineD = coords.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+      const areaD = `${lineD} L ${coords[coords.length - 1][0].toFixed(1)} ${H - padY} L ${coords[0][0].toFixed(1)} ${H - padY} Z`;
+      const last = coords[coords.length - 1];
+      dom.sessionChartSvg.innerHTML = `
+        <defs><linearGradient id="sessAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#52e3a4" stop-opacity="0.38"/><stop offset="100%" stop-color="#52e3a4" stop-opacity="0.02"/></linearGradient></defs>
+        <path d="${areaD}" fill="url(#sessAreaGrad)"/>
+        <path d="${lineD}" fill="none" stroke="#52e3a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.4" fill="#ffe484" stroke="#111" stroke-width="1"/>`;
+      const rollingCps = runtime.recentEarnings.reduce((a, x) => a + x.amt, 0) / 15;
+      if (dom.sessionRateSub) setText(dom.sessionRateSub, `+${fmtNum(rollingCps)}/s ${eraMeta().currencyShort}`);
+    }
+
+    if (dom.bigHitsList) {
+      const hits = rootState.bigHits || [];
+      if (!hits.length) {
+        dom.bigHitsList.innerHTML = `<div style="font-size:11px;color:#9d8c70;padding:8px 10px;border:1px dashed var(--border-stone);border-radius:8px;text-align:center;">Land a Big Win (5%+ Prestige Goal) or complete any Bonus Round to populate your Hall of Hits!</div>`;
+      } else {
+        dom.bigHitsList.innerHTML = hits.map((h) => {
+          const cls = h.kind === 'jackpot' ? 'hit-jp' : h.kind === 'bonus' ? 'hit-bonus' : '';
+          return `<div class="big-hit-row ${cls}">
+            <div class="big-hit-left">
+              <span class="big-hit-era">${h.eraName || (ERA_META[h.era]?.roman || 'I')}</span>
+              <span class="big-hit-title">${h.title}</span>
+            </div>
+            <div class="big-hit-right">
+              <span class="big-hit-amt">+${fmtNum(h.amount)} ${h.short || 'cr'}</span>
+              <span class="big-hit-pct">${(h.pct || 0).toFixed(1)}%</span>
+            </div>
+          </div>`;
+        }).join('');
+      }
+    }
+  }
+
+  function renderStats() {
+    dom.stLifetime.textContent = fmtNum(state.lifetimeCredits);
+    dom.stRun.textContent = fmtNum(state.runCredits);
+    dom.stSpins.textContent = fmtNum(state.stats.spins, 0);
+    dom.stStreak.textContent = String(state.stats.bestStreak);
+    dom.stBigWins.textContent = String(state.stats.bigWins || 0);
+    dom.stPops.textContent = fmtNum(state.stats.vesselPops, 0);
+    dom.stVaults.textContent = `${state.stats.vaults} / ${state.stats.grands}`;
+    dom.stBounties.textContent = String(state.stats.bounties || 0);
+    dom.stBiggest.textContent = fmtNum(state.stats.biggestWin);
+    dom.stAsc.textContent = state.ascensions >= 5 ? `P4 / M${state.ascensions - 4}` : String(state.ascensions);
+    renderSessionChartAndHistory();
+  }
+
+  function checkOfflineProgress() {
+    const interval = getAutoIntervalMs();
+    if (!interval || !state.autoPlayOn) return;
+    const awaySec = Math.floor((Date.now() - (rootState.lastSavedAt || Date.now())) / 1000);
+    if (awaySec < 45) return;
+    const cappedSec = Math.min(awaySec, 8 * 3600);
+    const spins = Math.floor((cappedSec * 1000) / Math.max(1000, interval));
+    const earned = spins * getStakeBase() * getGlobalPermMult() * LIVE_MATH.rawRtp * 0.65;
+    if (earned < 1) return;
+    runtime.pendingOfflineCredits = earned;
+    const mins = Math.floor(cappedSec / 60), hrs = Math.floor(mins / 60);
+    dom.offTime.textContent = hrs > 0 ? `Away for ${hrs}h ${mins % 60}m` : `Away for ${mins}m ${cappedSec % 60}s`;
+    dom.offEarned.textContent = `+${fmtNum(earned)} ${eraMeta().currencyShort}`;
+    dom.offDetail.textContent = `${fmtNum(spins, 0)} natural-pace Auto-Play spins resolved at ${(LIVE_MATH.rawRtp * 100).toFixed(1)}% Live Strip RTP.`;
+    dom.offlineModal.classList.add('open');
+  }
+
+  /* =========================================================================
+     12. EVENT BINDINGS & BOOT SEQUENCE
+     ========================================================================= */
+  ERA_ORDER.forEach((id) => {
+    if (dom.eraBtns[id]) dom.eraBtns[id].addEventListener('click', () => switchEra(id));
+  });
+
+  if (dom.patronGodList) {
+    dom.patronGodList.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-patron]');
+      if (btn) selectPatronGod(btn.dataset.patron);
+    });
+  }
+  if (dom.btnPatronActive) {
+    dom.btnPatronActive.addEventListener('click', () => activatePatronBlessing());
+  }
+  if (dom.smartStopsRow) {
+    dom.smartStopsRow.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-stop]');
+      if (!btn) return;
+      const key = btn.dataset.stop;
+      if (!rootState.autoStops) rootState.autoStops = { onBonus: false, onBigWin: false, onPrestige: false };
+      rootState.autoStops[key] = !rootState.autoStops[key];
+      sfx.unlock(); sfx.upgrade();
+      updateSmartStopsUI();
+      saveState();
+    });
+  }
+
+  dom.btnSpin.addEventListener('click', () => handleSpinAction());
+  dom.btnAutoToggle.addEventListener('click', () => {
+    if (getEffAutoLevel() < 1) return;
+    sfx.unlock(); state.autoPlayOn = !state.autoPlayOn; updateSpinDeckUI(); saveState();
+  });
+
+  dom.btnVolMedium.addEventListener('click', () => setVolatility('medium'));
+  dom.btnVolHigh.addEventListener('click', () => setVolatility('high'));
+  dom.btnVolExtreme.addEventListener('click', () => setVolatility('extreme'));
+
+  dom.cabinetOverlay.addEventListener('click', () => dismissCabinetOverlay());
+  dom.ovBtn.addEventListener('click', (ev) => { ev.stopPropagation(); dismissCabinetOverlay(true); });
+  dom.btnClaimBounty.addEventListener('click', () => claimBounty());
+
+  document.querySelectorAll('.buy-mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      rootState.buyMode = btn.dataset.buymode;
+      renderUpgrades();
+      saveState();
+    });
+  });
+  if (dom.btnBuyAllAff) dom.btnBuyAllAff.addEventListener('click', () => buyAllAffordableUpgrades());
+
+  dom.volCardMedium.addEventListener('click', () => setVolatility('medium'));
+  dom.volCardHigh.addEventListener('click', () => setVolatility('high'));
+  dom.volCardExtreme.addEventListener('click', () => setVolatility('extreme'));
+
+  dom.craftBody.addEventListener('click', (ev) => {
+    const placeBtn = ev.target.closest('[data-craft-type]');
+    if (placeBtn && !placeBtn.disabled) {
+      const key = placeBtn.dataset.craftType, reel = Number(placeBtn.dataset.craftReel);
+      sfx.unlock(); sfx.upgrade();
+      state.craft[key].push(reel);
+      rebuildLiveStripsAndMath(); renderCraftTab(); renderLiveMathTab(); updateTabNotificationDots(); saveState();
+      return;
+    }
+    const autoBtn = ev.target.closest('[data-craft-auto]');
+    if (autoBtn && !autoBtn.disabled) {
+      const key = autoBtn.dataset.craftAuto;
+      const cap = key === 'wilds' ? (state.upg.addWilds || 0) : key === 'orbs' ? (state.upg.addOrbs || 0) : (state.upg.addRelics || 0);
+      const reels = key === 'wilds' ? eraCfg().wildReels : Array.from({ length: eraMeta().cols }, (_, i) => i);
+      while (state.craft[key].length < cap) state.craft[key].push(reels[state.craft[key].length % reels.length]);
+      sfx.unlock(); sfx.upgrade();
+      rebuildLiveStripsAndMath(); renderCraftTab(); renderLiveMathTab(); updateTabNotificationDots(); saveState();
+      return;
+    }
+    const resetBtn = ev.target.closest('[data-craft-reset]');
+    if (resetBtn && !resetBtn.disabled) {
+      state.craft[resetBtn.dataset.craftReset] = [];
+      rebuildLiveStripsAndMath(); renderCraftTab(); renderLiveMathTab(); updateTabNotificationDots(); saveState();
+    }
+  });
+
+  dom.btnFastBonus.addEventListener('click', () => {
+    if (!isFastBonusUnlocked()) return;
+    state.fastBonusOn = !state.fastBonusOn; updateHud(); saveState();
+  });
+  dom.btnFxMode.addEventListener('click', () => {
+    rootState.lowFx = !rootState.lowFx;
+    applyFxModeUI();
+    saveState();
+  });
+  dom.btnNotation.addEventListener('click', () => {
+    rootState.scientific = !rootState.scientific;
+    updateHud(); renderUpgrades(); if (runtime.activeTab === 'panePrestige') renderPrestigeTab(); if (runtime.activeTab === 'paneMath') renderLiveMathTab(); saveState();
+  });
+  dom.btnSound.addEventListener('click', () => {
+    rootState.soundOn = !rootState.soundOn; sfx.on = rootState.soundOn;
+    if (rootState.soundOn) sfx.unlock();
+    updateHud(); saveState();
+  });
+
+  document.querySelectorAll('.shop-tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const paneId = btn.dataset.pane;
+      runtime.activeTab = paneId;
+      document.querySelectorAll('.shop-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.shop-pane').forEach((p) => p.classList.toggle('active', p.id === paneId));
+      if (paneId === 'paneUpgrades') renderUpgrades();
+      else if (paneId === 'paneCraft') renderCraftTab();
+      else if (paneId === 'panePrestige') renderPrestigeTab();
+      else if (paneId === 'panePantheon') renderPantheonTab();
+      else if (paneId === 'paneMath') renderLiveMathTab();
+      else if (paneId === 'paneStats') { renderStats(); renderTrophies(); }
+    });
+  });
+
+  dom.subStatsBtn.addEventListener('click', () => {
+    runtime.statsSubTab = 'stats';
+    dom.subStatsBtn.classList.add('active'); dom.subTrophiesBtn.classList.remove('active');
+    dom.subStatsView.style.display = 'block'; dom.subTrophiesView.style.display = 'none';
+    renderStats();
+  });
+  dom.subTrophiesBtn.addEventListener('click', () => {
+    runtime.statsSubTab = 'trophies';
+    dom.subTrophiesBtn.classList.add('active'); dom.subStatsBtn.classList.remove('active');
+    dom.subStatsView.style.display = 'none'; dom.subTrophiesView.style.display = 'block';
+    renderTrophies();
+  });
+
+  let holdBuyDelayTimer = null;
+  let holdBuyRepeatTimer = null;
+  let holdBuyTargetBtn = null;
+  let lastPointerBuyAt = 0;
+
+  function stopHoldBuy() {
+    if (holdBuyDelayTimer) { clearTimeout(holdBuyDelayTimer); holdBuyDelayTimer = null; }
+    if (holdBuyRepeatTimer) { clearInterval(holdBuyRepeatTimer); holdBuyRepeatTimer = null; }
+    holdBuyTargetBtn = null;
+  }
+
+  dom.upgradeList.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    const btn = ev.target.closest('[data-buy]');
+    if (!btn || btn.disabled) return;
+    stopHoldBuy();
+    const id = btn.dataset.buy;
+    lastPointerBuyAt = performance.now();
+    if (!buyUpgrade(id)) return;
+    holdBuyTargetBtn = btn;
+    holdBuyDelayTimer = setTimeout(() => {
+      holdBuyDelayTimer = null;
+      holdBuyRepeatTimer = setInterval(() => {
+        if (!holdBuyTargetBtn || holdBuyTargetBtn.disabled || !buyUpgrade(id)) stopHoldBuy();
+      }, 75);
+    }, 320);
+  });
+  dom.upgradeList.addEventListener('pointerout', (ev) => {
+    if (holdBuyTargetBtn && !holdBuyTargetBtn.contains(ev.relatedTarget)) stopHoldBuy();
+  });
+  window.addEventListener('pointerup', stopHoldBuy);
+  window.addEventListener('pointercancel', stopHoldBuy);
+  window.addEventListener('blur', stopHoldBuy);
+
+  dom.upgradeList.addEventListener('click', (ev) => {
+    // Keyboard activation (Enter/Space) fires click without pointerdown; skip duplicate mouse click right after pointerdown
+    if (performance.now() - lastPointerBuyAt < 450 && ev.detail > 0) return;
+    const btn = ev.target.closest('[data-buy]');
+    if (btn && !btn.disabled) buyUpgrade(btn.dataset.buy);
+  });
+
+  dom.eraWonderBanner.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-build-wonder]');
+    if (btn) buildWonder(btn.dataset.buildWonder);
+  });
+
+  dom.wondersList.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-build-wonder]');
+    if (btn && !btn.disabled) buildWonder(btn.dataset.buildWonder);
+  });
+
+  dom.pantheonTree.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-buy-pantheon]');
+    if (btn && !btn.disabled) buyPantheonNode(btn.dataset.buyPantheon);
+  });
+
+  dom.solarRelicsList.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-buy-relic]');
+    if (!btn || btn.disabled) return;
+    const def = SOLAR_RELIC_DEFS.find((r) => r.id === btn.dataset.buyRelic);
+    if (!def || state.solarRelics[def.id] || state.shards < def.cost) return;
+    sfx.unlock(); sfx.ascend();
+    state.shards -= def.cost;
+    state.solarRelics[def.id] = true;
+    rebuildLiveStripsAndMath(); renderPrestigeTab(); renderLiveMathTab(); updateHud(); saveState();
+    showToast(`Mastery Relic Claimed: ${def.name}`, def.desc);
+  });
+
+  dom.sanctumList.addEventListener('click', (ev) => {
+    const sanctums = eraCfg().sanctums;
+    const uBtn = ev.target.closest('[data-unlock-sanctum]');
+    if (uBtn && !uBtn.disabled) {
+      const sid = Number(uBtn.dataset.unlockSanctum), s = sanctums[sid];
+      const cost = getSanctumCost(s, state.highestSanctumEver);
+      if (s && state.credits >= cost) {
+        sfx.unlock(); state.credits -= cost;
+        state.sanctumUnlocked = Math.max(state.sanctumUnlocked, sid);
+        state.highestSanctumEver = Math.max(state.highestSanctumEver, sid);
+        state.activeSanctum = sid;
+        sfx.ascend(); triggerCabinetShake(); applyEraLayoutAndTheme(); checkTrophies();
+        renderPrestigeTab(); renderLiveMathTab(); updateHud(); saveState();
+        showToast(`SANCTUM UNLOCKED: ${s.name}!`, `ALL earnings multiplied by ${s.mult}× this run!`);
+      }
+      return;
+    }
+    const eBtn = ev.target.closest('[data-enter-sanctum]');
+    if (eBtn) {
+      const sid = Number(eBtn.dataset.enterSanctum);
+      if (sid <= state.sanctumUnlocked) {
+        state.activeSanctum = sid; applyEraLayoutAndTheme(); renderPrestigeTab(); renderLiveMathTab(); updateHud(); saveState();
+      }
+    }
+  });
+
+  dom.btnAscend.addEventListener('click', () => performAscension());
+
+  dom.astralList.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-buy-astral]');
+    if (!btn || btn.disabled) return;
+    const def = ASTRAL_PERKS.find((a) => a.id === btn.dataset.buyAstral);
+    if (!def) return;
+    const lvl = state.astral[def.id] || 0, cost = getAstralCost(def);
+    if (lvl >= def.max || state.shards < cost) return;
+    sfx.unlock(); state.shards -= cost; state.astral[def.id] = lvl + 1; sfx.upgrade();
+    rebuildLiveStripsAndMath(); applyProgressiveRevealUI(); renderPrestigeTab(); renderLiveMathTab(); updateHud(); updateSpinDeckUI(); saveState();
+    showToast(`Astral Perk Upgraded: ${def.name}`, `Now Rank ${lvl + 1}/${def.max}`);
+  });
+
+  dom.btnRunVerify.addEventListener('click', () => runLive25kVerifier());
+
+  dom.btnClaimOffline.addEventListener('click', () => {
+    const amt = runtime.pendingOfflineCredits;
+    runtime.pendingOfflineCredits = 0;
+    dom.offlineModal.classList.remove('open');
+    if (amt > 0) {
+      sfx.unlock(); sfx.win(1, 1);
+      awardCredits(amt, { popup: true, popupText: `OFFLINE +${fmtNum(amt)}!`, popupCls: 'big' });
+      updateHud(); refreshShopAffordability(); saveState();
+    }
+  });
+
+  dom.btnExportSave.addEventListener('click', () => {
+    saveState();
+    const json = JSON.stringify(rootState);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(json).then(
+        () => showToast('Save JSON Copied!', 'Your 4-Era Solis Clicker save is on your clipboard.'),
+        () => showToast('Save Ready', `${json.length} bytes stored in localStorage.`)
+      );
+    } else showToast('Save Stored', `${json.length} bytes stored in localStorage.`);
+  });
+
+  const importModalEl = $('importModal'), importTextEl = $('importTextarea');
+  $('btnImportSave').addEventListener('click', () => { importTextEl.value = ''; importModalEl.classList.add('open'); importTextEl.focus(); });
+  $('btnCancelImport').addEventListener('click', () => importModalEl.classList.remove('open'));
+  $('btnConfirmImport').addEventListener('click', () => {
+    try {
+      const parsed = JSON.parse(importTextEl.value.trim());
+      if (!parsed || typeof parsed !== 'object' || (typeof parsed.credits !== 'number' && !parsed.eras)) {
+        showToast('Invalid Save JSON', 'Save must be a valid Solis Clicker JSON object.');
+        return;
+      }
+      rootState = hydrateRootState(parsed);
+      state = rootState.eras[rootState.activeEra];
+      runtime.displayCredits = state.credits;
+      runtime.wasPrestigeReady = isPrestigeReady();
+      runtime.sessionPoints = [state.runCredits];
+      runtime.activeRuneSpots = null;
+      runtime.currentGrid = makeInitialGridForEra(eraId());
+      importModalEl.classList.remove('open');
+
+      rebuildLiveStripsAndMath();
+      applyEraLayoutAndTheme();
+      applyProgressiveRevealUI();
+      if (activeVolatility() !== 'medium') {
+        runtime.currentGrid = buildGrid(LIVE_BASE_STRIPS, sampleStops(LIVE_BASE_STRIPS));
+      }
+      const impOrbs = {};
+      const cfg = eraCfg();
+      const { cols, rows } = eraMeta();
+      if (hasP1()) {
+        for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (runtime.currentGrid[c][r] === cfg.orbSym) impOrbs[`${c},${r}`] = drawActiveOrbPrize();
+      }
+      renderStaticGrid(runtime.currentGrid, impOrbs, eraHelpers().wildMult, getEffectiveStake());
+      renderUpgrades(); renderCraftTab(); renderPrestigeTab(); renderPantheonTab(); renderLiveMathTab(); renderTrophies(); renderStats();
+      updateVesselsUI(); updateSpinDeckUI(); updateHud(); updateTabNotificationDots(); resetBaseModeHeader();
+      saveState();
+      showToast('Save Imported!', `Restored ${eraMeta().name} & Pantheon progress cleanly.`);
+    } catch {
+      showToast('Invalid Save JSON', 'Could not parse JSON — check for missing braces.');
+    }
+  });
+
+  dom.btnHardReset.addEventListener('click', () => {
+    const now = performance.now();
+    if (now > runtime.resetConfirmUntil) {
+      runtime.resetConfirmUntil = now + 5000;
+      dom.btnHardReset.textContent = 'Click Again to Confirm Hard Reset';
+      setTimeout(() => { if (performance.now() >= runtime.resetConfirmUntil) dom.btnHardReset.textContent = 'Hard Reset All Progress'; }, 5100);
+      return;
+    }
+    window.localStorage.removeItem(STORAGE_KEY);
+    rootState = defaultRootState();
+    state = rootState.eras.egypt;
+    runtime.displayCredits = 0; runtime.hotStreak = 0; runtime.recentEarnings = []; runtime.resetConfirmUntil = 0;
+    runtime.patronActiveUntil = 0; runtime.patronCooldownUntil = 0; runtime.patronActiveKind = null;
+    runtime.wasPrestigeReady = false; runtime.sessionPoints = [0]; runtime.activeRuneSpots = null;
+    runtime.currentGrid = makeInitialGridForEra('egypt');
+    dom.btnHardReset.textContent = 'Hard Reset All Progress';
+    rebuildLiveStripsAndMath(); applyEraLayoutAndTheme(); applyProgressiveRevealUI();
+    renderStaticGrid(runtime.currentGrid, {}, eraHelpers().wildMult, getEffectiveStake());
+    renderUpgrades(); renderCraftTab(); renderPrestigeTab(); renderPantheonTab(); renderLiveMathTab(); renderTrophies(); renderStats();
+    updateVesselsUI(); updateSpinDeckUI(); updateHud(); updateTabNotificationDots(); resetBaseModeHeader();
+    showToast('Progress Reset', 'Fresh Run I Ancient Egypt cabinet ready!');
+  });
+
+  dom.reelsViewport.addEventListener('pointerover', (ev) => {
+    if (ev.pointerType === 'touch' || runtime.phase !== 'IDLE' || pinnedPopoverCell) return;
+    const cell = ev.target.closest('.sym-cell[data-sym]');
+    if (cell) showSymbolPopover(cell.dataset.sym, cell);
+  });
+  dom.reelsViewport.addEventListener('pointerout', (ev) => {
+    if (pinnedPopoverCell) return;
+    const related = ev.relatedTarget && ev.relatedTarget.closest ? ev.relatedTarget.closest('.sym-cell[data-sym]') : null;
+    if (!related) hideSymbolPopover();
+  });
+  dom.reelsViewport.addEventListener('click', (ev) => {
+    if (runtime.phase !== 'IDLE') return;
+    const cell = ev.target.closest('.sym-cell[data-sym]');
+    if (!cell) { hideSymbolPopover(); return; }
+    if (pinnedPopoverCell === cell) { hideSymbolPopover(); return; }
+    pinnedPopoverCell = cell;
+    showSymbolPopover(cell.dataset.sym, cell);
+  });
+  document.addEventListener('click', (ev) => {
+    if (pinnedPopoverCell && !ev.target.closest('#reelsViewport')) hideSymbolPopover();
+  });
+  window.addEventListener('scroll', () => hideSymbolPopover(), { passive: true });
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.code === 'Escape') { hideSymbolPopover(); return; }
+    if (ev.code !== 'Space' || ev.repeat) return;
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
+    ev.preventDefault();
+    handleSpinAction();
+  });
+  window.addEventListener('beforeunload', () => saveState());
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      updateEraSwitcherUI();
+      updateSpinDeckUI();
+      updateHud();
+      refreshShopAffordability();
+      updateTabNotificationDots();
+    }
+  });
+
+  // Boot Sequence
+  applyFxModeUI();
+  rebuildLiveStripsAndMath({ immediate: true });
+  applyEraLayoutAndTheme();
+  applyProgressiveRevealUI();
+  runtime.wasPrestigeReady = isPrestigeReady();
+  runtime.sessionPoints = [state.runCredits];
+  if (activeVolatility() !== 'medium') {
+    runtime.currentGrid = buildGrid(LIVE_BASE_STRIPS, sampleStops(LIVE_BASE_STRIPS));
+  }
+  const bootOrbs = {};
+  if (hasP1()) {
+    const cfg = eraCfg();
+    const { cols, rows } = eraMeta();
+    for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (runtime.currentGrid[c][r] === cfg.orbSym) bootOrbs[`${c},${r}`] = drawActiveOrbPrize();
+  }
+  renderStaticGrid(runtime.currentGrid, bootOrbs, eraHelpers().wildMult, getEffectiveStake());
+  renderUpgrades(true);
+  renderCraftTab();
+  renderPrestigeTab();
+  renderPantheonTab();
+  renderLiveMathTab();
+  renderTrophies();
+  renderStats();
+  updateVesselsUI();
+  updateSpinDeckUI();
+  updateHud();
+  updateTabNotificationDots();
+  resetBaseModeHeader();
+  checkOfflineProgress();
+  startRollingCreditsLoop();
+
+  setInterval(gameTick, 400);
+})();
