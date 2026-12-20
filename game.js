@@ -1481,40 +1481,95 @@
   }
 
   async function animateRelicOrbsToVessels(coloredScatters, poppedMask = 0) {
-    if (!coloredScatters.length) return;
+    if (!coloredScatters.length || document.hidden) return;
     const { cols, rows } = eraMeta();
     const vpRect = dom.reelsViewport.getBoundingClientRect();
     const colW = vpRect.width / cols, rowH = vpRect.height / rows;
+    const spd = Math.max(0.75, getActiveSpinSpeed());
+    const flyMs = state.fastBonusOn ? 230 : Math.max(210, Math.round(420 / Math.sqrt(spd)));
     const orbs = [];
+    const sourceCells = [];
+
     for (const sc of coloredScatters) {
       const info = FEATURE_INFO[sc.key], targetEl = dom.vessels[sc.key];
       if (!info || !targetEl || !targetEl.classList.contains('revealed')) continue;
       const tRect = targetEl.getBoundingClientRect();
+      if (tRect.width === 0 && tRect.height === 0) continue;
+
+      const cellEl = dom.reelTracks[sc.col]?.children?.[sc.row] || null;
+      let startX = vpRect.left + (sc.col + 0.5) * colW;
+      let startY = vpRect.top + (sc.row + 0.5) * rowH;
+      if (cellEl) {
+        const cRect = cellEl.getBoundingClientRect();
+        if (cRect.width > 0 && cRect.height > 0) {
+          startX = cRect.left + cRect.width * 0.5;
+          startY = cRect.top + cRect.height * 0.5;
+        }
+        cellEl.classList.add('bonus-pop-source');
+        sourceCells.push(cellEl);
+      }
+
       const orb = document.createElement('div');
       orb.className = `flying-orb ${info.flyClass}`;
-      orb.style.left = `${vpRect.left + (sc.col + 0.5) * colW}px`;
-      orb.style.top = `${vpRect.top + (sc.row + 0.5) * rowH}px`;
+      orb.style.setProperty('--fly-dur', `${(flyMs / 1000).toFixed(2)}s`);
+      orb.style.left = `${startX.toFixed(1)}px`;
+      orb.style.top = `${startY.toFixed(1)}px`;
       document.body.appendChild(orb);
-      orbs.push({ orb, endX: tRect.left + tRect.width * 0.5, endY: tRect.top + tRect.height * 0.5, key: sc.key, info });
+      orbs.push({ orb, startX, startY, endX: tRect.left + tRect.width * 0.5, endY: tRect.top + tRect.height * 0.5, key: sc.key, info });
     }
     if (!orbs.length) return;
-    requestAnimationFrame(() => {
-      for (const o of orbs) {
-        o.orb.style.left = `${o.endX}px`; o.orb.style.top = `${o.endY}px`;
-        o.orb.style.transform = 'translate(-50%, -50%) scale(0.55)';
-      }
-    });
-    await sleep(430);
+
+    // Force layout so the browser always paints the symbol start position before flying to the vessel
+    void orbs[0].orb.offsetWidth;
+    for (const o of orbs) {
+      o.orb.style.left = `${o.endX.toFixed(1)}px`;
+      o.orb.style.top = `${o.endY.toFixed(1)}px`;
+      o.orb.style.transform = 'translate(-50%, -50%) scale(0.62)';
+    }
+
+    // Spawn luminous trail sparkles along each orb's path so the flight toward the vessel is unmistakably visible
+    if (!rootState.lowFx) {
+      [0.33, 0.66].forEach((frac) => {
+        setTimeout(() => {
+          for (const o of orbs) {
+            const tr = document.createElement('div');
+            tr.className = 'flying-orb-trail';
+            tr.style.background = o.info.color;
+            tr.style.boxShadow = `0 0 10px 3px ${o.info.color}`;
+            tr.style.left = `${(o.startX + (o.endX - o.startX) * frac).toFixed(1)}px`;
+            tr.style.top = `${(o.startY + (o.endY - o.startY) * (frac * 0.92)).toFixed(1)}px`;
+            document.body.appendChild(tr);
+            setTimeout(() => tr.remove(), 350);
+          }
+        }, Math.round(flyMs * frac));
+      });
+    }
+
+    await sleep(flyMs + 25);
+    sourceCells.forEach((el) => el.classList.remove('bonus-pop-source'));
+
     const hitKeys = [...new Set(orbs.map((o) => o.key))];
     for (const o of orbs) {
       o.orb.remove();
-      spawnParticleBurst(o.endX, o.endY, o.info.color, (poppedMask & o.info.bit) ? 18 : 8);
+      const didPop = Boolean(poppedMask & o.info.bit);
+      spawnParticleBurst(o.endX, o.endY, o.info.color, didPop ? 20 : 10);
     }
-    if (!state.fastBonusOn) {
-      sfx.vesselShimmer();
-      hitKeys.forEach((k) => dom.vessels[k].classList.add('vessel-shimmer'));
-      await sleep(poppedMask ? 440 : 300);
-      hitKeys.forEach((k) => dom.vessels[k].classList.remove('vessel-shimmer'));
+
+    sfx.vesselShimmer();
+    hitKeys.forEach((k) => dom.vessels[k].classList.add('vessel-shimmer'));
+    const teaseMs = state.fastBonusOn ? 200 : Math.max(180, Math.round((poppedMask ? 400 : 300) / Math.sqrt(spd)));
+    await sleep(teaseMs);
+    hitKeys.forEach((k) => dom.vessels[k].classList.remove('vessel-shimmer'));
+
+    if (poppedMask) {
+      const poppedKeys = hitKeys.filter((k) => Boolean(poppedMask & FEATURE_INFO[k].bit));
+      if (poppedKeys.length) {
+        sfx.vesselPop();
+        triggerCabinetShake();
+        poppedKeys.forEach((k) => dom.vessels[k].classList.add('vessel-burst-pop'));
+        await sleep(state.fastBonusOn ? 200 : 320);
+        poppedKeys.forEach((k) => dom.vessels[k].classList.remove('vessel-burst-pop'));
+      }
     }
   }
 
@@ -1725,76 +1780,87 @@
   }
 
   async function playOlympusLightningStorm() {
-    if (state.fastBonusOn || document.hidden || !dom.cabinetEventFx) return;
+    if (document.hidden || !dom.cabinetEventFx) return;
     ensureMobilePlayForBonus();
-    const durMs = scaleBonusMs(rootState.lowFx ? 360 : 840, 260);
+    const baseMs = state.fastBonusOn ? 520 : (rootState.lowFx ? 460 : 1050);
+    const durMs = scaleBonusMs(baseMs, 340);
     const durSec = (durMs / 1000).toFixed(2);
-    const boltsCount = rootState.lowFx ? 3 : 8;
+    const boltsCount = rootState.lowFx ? 4 : 8;
     const W = 600, H = 400;
     let svgBolts = '';
+    let spotsHtml = '';
+    const spdScale = state.fastBonusOn ? 1.8 : getBonusSpeed();
     for (let i = 0; i < boltsCount; i++) {
       const endX = 52 + (i * ((W - 104) / Math.max(1, boltsCount - 1))) + (Math.random() - 0.5) * 28;
       const startX = endX + (Math.random() - 0.5) * 70;
-      const endY = H * (0.58 + Math.random() * 0.34);
+      const endY = H * (0.56 + Math.random() * 0.34);
       const { mainD, branchD } = buildLightningPath(startX, -10, endX, endY, 7);
-      const delay = ((i * 0.055) / getBonusSpeed()).toFixed(2);
-      const bDur = (0.36 / Math.sqrt(getBonusSpeed())).toFixed(2);
+      const delay = ((i * 0.055) / spdScale).toFixed(2);
+      const bDur = Math.max(0.24, 0.44 / Math.sqrt(spdScale)).toFixed(2);
       svgBolts += `<path class="storm-bolt-glow" style="--bolt-delay:${delay}s;--bolt-dur:${bDur}s;" d="${mainD}"/>`;
       svgBolts += `<path class="storm-bolt-core" style="--bolt-delay:${delay}s;--bolt-dur:${bDur}s;" d="${mainD}"/>`;
       if (branchD) {
-        svgBolts += `<path class="storm-bolt-glow" style="stroke-width:6;--bolt-delay:${delay}s;--bolt-dur:${bDur}s;" d="${branchD}"/>`;
-        svgBolts += `<path class="storm-bolt-core" style="stroke-width:2;--bolt-delay:${delay}s;--bolt-dur:${bDur}s;" d="${branchD}"/>`;
+        svgBolts += `<path class="storm-bolt-glow" style="stroke-width:7;--bolt-delay:${delay}s;--bolt-dur:${bDur}s;" d="${branchD}"/>`;
+        svgBolts += `<path class="storm-bolt-core" style="stroke-width:2.4;--bolt-delay:${delay}s;--bolt-dur:${bDur}s;" d="${branchD}"/>`;
       }
-      svgBolts += `<circle class="storm-ring" style="--bolt-delay:${delay}s;--bolt-dur:${bDur}s;" cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="22"/>`;
+      const px = ((endX / W) * 100).toFixed(1);
+      const py = ((endY / H) * 100).toFixed(1);
+      spotsHtml += `<div class="storm-flash-spot" style="left:${px}%;top:${py}%;--bolt-delay:${delay}s;--bolt-dur:${bDur}s;"></div>`;
     }
     dom.cabinetEventFx.style.setProperty('--fx-dur', `${durSec}s`);
+    dom.cabinetEventFx.className = 'cabinet-event-fx';
+    dom.cabinetEventFx.innerHTML = `<div class="storm-backdrop"></div><svg class="storm-bolts-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${svgBolts}</svg>${spotsHtml}`;
+    void dom.cabinetEventFx.offsetWidth;
     dom.cabinetEventFx.className = 'cabinet-event-fx storm-active';
-    dom.cabinetEventFx.innerHTML = `<div class="storm-backdrop"></div><svg class="storm-bolts-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${svgBolts}</svg>`;
     sfx.lightningStorm();
     triggerCabinetShake();
     triggerHaptic([30, 45, 40]);
     const pt = getViewportCenter();
-    spawnParticleBurst(pt.x, pt.y, '#6ce8ff', 22);
+    spawnParticleBurst(pt.x, pt.y, '#6ce8ff', 24);
     await sleep(durMs);
     dom.cabinetEventFx.className = 'cabinet-event-fx';
     dom.cabinetEventFx.innerHTML = '';
   }
 
   async function playPoseidonWaveSurge() {
-    if (state.fastBonusOn || document.hidden || !dom.cabinetEventFx) return;
+    if (document.hidden || !dom.cabinetEventFx) return;
     ensureMobilePlayForBonus();
-    const durMs = scaleBonusMs(rootState.lowFx ? 380 : 940, 280);
+    const baseMs = state.fastBonusOn ? 560 : (rootState.lowFx ? 480 : 1120);
+    const durMs = scaleBonusMs(baseMs, 360);
     const durSec = (durMs / 1000).toFixed(2);
-    const bubbleCount = rootState.lowFx ? 0 : 12;
+    const bubbleCount = rootState.lowFx ? 0 : 14;
+    const spdScale = state.fastBonusOn ? 1.8 : getBonusSpeed();
     let bubblesHtml = '';
     for (let i = 0; i < bubbleCount; i++) {
-      const left = 6 + ((i * 8.3) % 88);
+      const left = 6 + ((i * 7.4) % 88);
       const sz = 6 + (i % 4) * 3;
-      const dly = ((i % 5) * 0.055 / getBonusSpeed()).toFixed(2);
+      const dly = ((i % 5) * 0.055 / spdScale).toFixed(2);
       bubblesHtml += `<span class="wave-bubble" style="left:${left.toFixed(1)}%;width:${sz}px;height:${sz}px;--b-delay:${dly}s;"></span>`;
     }
     dom.cabinetEventFx.style.setProperty('--fx-dur', `${durSec}s`);
-    dom.cabinetEventFx.className = 'cabinet-event-fx wave-active';
+    dom.cabinetEventFx.className = 'cabinet-event-fx';
     dom.cabinetEventFx.innerHTML = `
       <div class="wave-backdrop"></div>
       <svg class="poseidon-wave-layer poseidon-wave-back" viewBox="0 0 600 320" preserveAspectRatio="none">
-        <path d="M0,78 Q75,24 150,68 T300,62 T450,70 T600,56 L600,320 L0,320 Z" fill="rgba(12, 82, 128, 0.88)"/>
-        <path d="M0,78 Q75,24 150,68 T300,62 T450,70 T600,56" fill="none" stroke="rgba(126, 236, 255, 0.72)" stroke-width="5"/>
+        <path d="M0,78 Q75,24 150,68 T300,62 T450,70 T600,56 L600,320 L0,320 Z" fill="rgba(12, 82, 128, 0.90)"/>
+        <path d="M0,78 Q75,24 150,68 T300,62 T450,70 T600,56" fill="none" stroke="rgba(126, 236, 255, 0.82)" stroke-width="6"/>
       </svg>
       <svg class="poseidon-wave-layer poseidon-wave-mid" viewBox="0 0 600 320" preserveAspectRatio="none">
-        <path d="M0,96 Q90,34 180,86 T360,78 T540,90 L600,76 L600,320 L0,320 Z" fill="rgba(16, 126, 158, 0.90)"/>
-        <path d="M0,96 Q90,34 180,86 T360,78 T540,90 L600,76" fill="none" stroke="rgba(176, 255, 246, 0.88)" stroke-width="6"/>
+        <path d="M0,96 Q90,34 180,86 T360,78 T540,90 L600,76 L600,320 L0,320 Z" fill="rgba(16, 126, 158, 0.92)"/>
+        <path d="M0,96 Q90,34 180,86 T360,78 T540,90 L600,76" fill="none" stroke="rgba(176, 255, 246, 0.92)" stroke-width="7"/>
       </svg>
       <svg class="poseidon-wave-layer poseidon-wave-front" viewBox="0 0 600 320" preserveAspectRatio="none">
-        <path d="M0,118 Q65,54 140,104 T290,96 T440,110 T600,92 L600,320 L0,320 Z" fill="rgba(26, 168, 178, 0.86)"/>
-        <path d="M0,118 Q65,54 140,104 T290,96 T440,110 T600,92" fill="none" stroke="#e4ffff" stroke-width="7"/>
+        <path d="M0,118 Q65,54 140,104 T290,96 T440,110 T600,92 L600,320 L0,320 Z" fill="rgba(26, 168, 178, 0.88)"/>
+        <path d="M0,118 Q65,54 140,104 T290,96 T440,110 T600,92" fill="none" stroke="#e4ffff" stroke-width="8"/>
       </svg>
       ${bubblesHtml}`;
+    void dom.cabinetEventFx.offsetWidth;
+    dom.cabinetEventFx.className = 'cabinet-event-fx wave-active';
     sfx.oceanWave();
     triggerCabinetShake();
     triggerHaptic([26, 40, 36]);
     const pt = getViewportCenter();
-    spawnParticleBurst(pt.x, pt.y, '#62f5e0', 22);
+    spawnParticleBurst(pt.x, pt.y, '#62f5e0', 24);
     await sleep(durMs);
     dom.cabinetEventFx.className = 'cabinet-event-fx';
     dom.cabinetEventFx.innerHTML = '';
@@ -2940,6 +3006,8 @@
     const jp = E.GREECE_JACKPOTS;
     const totalCells = 24;
 
+    await playPoseidonWaveSurge();
+
     if (state.fastBonusOn) {
       const res = E.simPoseidonCollectorFast(initPearlCoords.length, h, stake, state.progMults);
       for (const tier of res.hitTiers) state.progMults[tier] = 0;
@@ -2973,7 +3041,6 @@
     const pearlSvg = E.getEraSymbolSVG('greece', 'PEARL');
     const tridentSvg = E.getEraSymbolSVG('greece', 'POSEIDON');
 
-    await playPoseidonWaveSurge();
     sfx.vesselPop(); triggerCabinetShake();
     await showCabinetOverlay({
       kicker: '6+ POSEIDON PEARLS LANDED', title: 'POSEIDON’S TRIDENT COLLECTOR',
@@ -3132,6 +3199,7 @@
 
   async function runOlympusFreeSpins(stake, startMult = 1.0, title = 'MOUNT OLYMPUS LIGHTNING FREE SPINS') {
     const h = eraHelpers();
+    await playOlympusLightningStorm();
     if (state.fastBonusOn) {
       const res = E.simOlympusFsFast(LIVE_FS_STRIPS, h, stake, state.progMults);
       state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
@@ -3153,7 +3221,6 @@
     runtime.activeFeatureMask = BIT_B;
     updateVesselsUI();
 
-    await playOlympusLightningStorm();
     sfx.vesselPop(); triggerCabinetShake();
     await showCabinetOverlay({
       kicker: 'ZEUS THUNDER UNLEASHED', title,
@@ -4431,23 +4498,33 @@
     }
 
     const pPop = getEffectivePopPermille(h);
+    const boltPop = hasP2() && casc.boltCoords.length > 0 && (casc.boltCoords.length >= 3 || csprngInt(1000) < pPop * casc.boltCoords.length);
+    const oraclePop = hasP3() && casc.oracleCoords.length > 0 && (casc.oracleCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * casc.oracleCoords.length);
+    const labPop = hasP4() && casc.labCoords.length > 0 && (casc.labCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * casc.labCoords.length);
+
+    const greeceScatters = [];
+    if (hasP2()) for (const pt of casc.boltCoords) greeceScatters.push({ col: pt.col, row: pt.row, key: 'B' });
+    if (hasP3()) for (const pt of casc.oracleCoords) greeceScatters.push({ col: pt.col, row: pt.row, key: 'G' });
+    if (hasP4()) for (const pt of casc.labCoords) greeceScatters.push({ col: pt.col, row: pt.row, key: 'R' });
+    const greecePopMask = (boltPop ? BIT_B : 0) | (oraclePop ? BIT_G : 0) | (labPop ? BIT_R : 0);
+    if (greeceScatters.length) await animateRelicOrbsToVessels(greeceScatters, greecePopMask);
 
     if (hasP1() && casc.pearlCoords.length >= 6) {
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runPoseidonCollectorBonus(casc.pearlCoords, stake);
     }
-    if (hasP2() && casc.boltCoords.length > 0 && (casc.boltCoords.length >= 3 || csprngInt(1000) < pPop * casc.boltCoords.length)) {
+    if (boltPop) {
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runOlympusFreeSpins(stake, 1.0);
     }
-    if (hasP3() && casc.oracleCoords.length > 0 && (casc.oracleCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * casc.oracleCoords.length)) {
+    if (oraclePop) {
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runOracleWheelBonus(stake);
     }
-    if (hasP4() && casc.labCoords.length > 0 && (casc.labCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * casc.labCoords.length)) {
+    if (labPop) {
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runLabyrinthBonus(stake);
@@ -4495,18 +4572,26 @@
     }
 
     const pPop = getEffectivePopPermille(h);
+    const arenaPop = hasP2() && ev.arenaCoords.length > 0 && (ev.arenaCoords.length >= 3 || csprngInt(1000) < pPop * ev.arenaCoords.length);
+    const racePop = hasP3() && ev.raceCoords.length > 0 && (ev.raceCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * ev.raceCoords.length);
+
+    const romeScatters = [];
+    if (hasP2()) for (const pt of ev.arenaCoords) romeScatters.push({ col: pt.col, row: pt.row, key: 'B' });
+    if (hasP3()) for (const pt of ev.raceCoords) romeScatters.push({ col: pt.col, row: pt.row, key: 'G' });
+    const romePopMask = (arenaPop ? BIT_B : 0) | (racePop ? BIT_G : 0);
+    if (romeScatters.length) await animateRelicOrbsToVessels(romeScatters, romePopMask);
 
     if (hasP1() && ev.denariusCoords.length >= 6) {
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runCaesarTriumphBonus(ev.denariusCoords, stake);
     }
-    if (hasP2() && ev.arenaCoords.length > 0 && (ev.arenaCoords.length >= 3 || csprngInt(1000) < pPop * ev.arenaCoords.length)) {
+    if (arenaPop) {
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runColosseumFreeSpins(stake);
     }
-    if (hasP3() && ev.raceCoords.length > 0 && (ev.raceCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * ev.raceCoords.length)) {
+    if (racePop) {
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runChariotRaceBonus(stake);
@@ -4567,18 +4652,26 @@
     }
 
     const pPop = getEffectivePopPermille(h);
+    const fsPop = hasP2() && res.fsCoords.length > 0 && (res.fsCoords.length >= 3 || csprngInt(1000) < pPop * res.fsCoords.length);
+    const wheelPop = hasP3() && res.wheelCoords.length > 0 && (res.wheelCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * res.wheelCoords.length);
+
+    const norseScatters = [];
+    if (hasP2()) for (const pt of res.fsCoords) norseScatters.push({ col: pt.col, row: pt.row, key: 'B' });
+    if (hasP3()) for (const pt of res.wheelCoords) norseScatters.push({ col: pt.col, row: pt.row, key: 'G' });
+    const norsePopMask = (fsPop ? BIT_B : 0) | (wheelPop ? BIT_G : 0);
+    if (norseScatters.length) await animateRelicOrbsToVessels(norseScatters, norsePopMask);
 
     if (hasP1() && res.orbCoords.length >= 6) {
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runValhallaHoardBonus(res.orbCoords, stake);
     }
-    if (hasP2() && res.fsCoords.length > 0 && (res.fsCoords.length >= 3 || csprngInt(1000) < pPop * res.fsCoords.length)) {
+    if (fsPop) {
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runRagnarokFreeSpins(stake, 0);
     }
-    if (hasP3() && res.wheelCoords.length > 0 && (res.wheelCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * res.wheelCoords.length)) {
+    if (wheelPop) {
       runtime.phase = 'BONUS';
       if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
       await runNineRealmsWheelBonus(stake);

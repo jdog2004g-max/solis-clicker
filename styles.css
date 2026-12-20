@@ -341,12 +341,42 @@ html, body {
 
 .vessel-card.vessel-shimmer {
   border-color: #ffe89e;
-  box-shadow: 0 0 22px rgba(255, 224, 118, 0.72), inset 0 0 18px rgba(255, 230, 130, 0.35);
-  animation: vesselShakeTremble 0.14s ease-in-out infinite alternate;
+  box-shadow: 0 0 24px rgba(255, 224, 118, 0.82), inset 0 0 20px rgba(255, 236, 150, 0.45);
+  animation: vesselShakeTremble 0.11s ease-in-out infinite alternate;
+}
+.vessel-card.vessel-shimmer::after {
+  content: '';
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 15%, rgba(255, 250, 200, 0.55) 50%, transparent 85%);
+  animation: vesselEnergySweep 0.34s ease-out infinite;
+}
+@keyframes vesselEnergySweep {
+  0%   { transform: translateX(-110%); }
+  100% { transform: translateX(110%); }
 }
 @keyframes vesselShakeTremble {
-  from { transform: translateX(-2px) scale(1.03); filter: brightness(1.25); }
-  to   { transform: translateX(2px) scale(1.05); filter: brightness(1.45); }
+  from { transform: translateX(-2.5px) scale(1.04); filter: brightness(1.28); }
+  to   { transform: translateX(2.5px) scale(1.07); filter: brightness(1.52); }
+}
+.vessel-card.vessel-burst-pop {
+  border-color: #ffffff;
+  box-shadow: 0 0 36px 6px rgba(255, 230, 110, 0.98), inset 0 0 26px rgba(255, 255, 220, 0.85);
+  animation: vesselBurstPop 0.38s cubic-bezier(0.16, 1.35, 0.3, 1);
+}
+@keyframes vesselBurstPop {
+  0%   { transform: scale(1.04); filter: brightness(1.4); }
+  45%  { transform: scale(1.16); filter: brightness(2.2); }
+  100% { transform: scale(1.04); filter: brightness(1.3); }
+}
+.sym-cell.bonus-pop-source .sym-cell-inner {
+  border: 2px solid #fff2a8;
+  box-shadow: 0 0 22px rgba(255, 224, 110, 0.92), inset 0 0 18px rgba(255, 245, 190, 0.55);
+  animation: bonusSourcePulse 0.36s cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+@keyframes bonusSourcePulse {
+  0%   { transform: scale(1); filter: brightness(1.2); }
+  48%  { transform: scale(1.1); filter: brightness(1.9); }
+  100% { transform: scale(1); filter: brightness(1.15); }
 }
 .vessel-card.vessel-feed { animation: vesselFeedShake 0.38s ease; }
 @keyframes vesselFeedShake {
@@ -1113,13 +1143,23 @@ html, body {
   transition: transform 0.95s cubic-bezier(0.2, 0.72, 0.32, 1), opacity 0.95s ease-in;
 }
 .flying-orb {
-  position: fixed; width: 22px; height: 22px; border-radius: 50%; pointer-events: none; z-index: 80;
-  transform: translate(-50%, -50%);
-  transition: left 0.44s cubic-bezier(0.22, 0.72, 0.35, 1), top 0.44s cubic-bezier(0.15, 0.85, 0.35, 1), transform 0.44s ease-in;
+  position: fixed; width: 24px; height: 24px; border-radius: 50%; pointer-events: none; z-index: 80;
+  transform: translate(-50%, -50%) scale(1.1);
+  transition: left var(--fly-dur, 0.42s) cubic-bezier(0.22, 0.72, 0.35, 1), top var(--fly-dur, 0.42s) cubic-bezier(0.12, 0.88, 0.28, 1), transform var(--fly-dur, 0.42s) ease-in;
 }
-.flying-orb.fly-blue  { background: radial-gradient(circle at 35% 35%, #fff, #63b8ff 55%, #1956a8); box-shadow: 0 0 16px 4px rgba(96, 180, 255, 0.9); }
-.flying-orb.fly-green { background: radial-gradient(circle at 35% 35%, #fff, #5bf2ad 55%, #12784b); box-shadow: 0 0 16px 4px rgba(72, 235, 158, 0.9); }
-.flying-orb.fly-red   { background: radial-gradient(circle at 35% 35%, #fff, #ff6e70 55%, #a81a20); box-shadow: 0 0 16px 4px rgba(255, 92, 96, 0.9); }
+.flying-orb.fly-blue  { background: radial-gradient(circle at 35% 35%, #fff, #63b8ff 52%, #1956a8); box-shadow: 0 0 18px 6px rgba(96, 180, 255, 0.95); }
+.flying-orb.fly-green { background: radial-gradient(circle at 35% 35%, #fff, #5bf2ad 52%, #12784b); box-shadow: 0 0 18px 6px rgba(72, 235, 158, 0.95); }
+.flying-orb.fly-red   { background: radial-gradient(circle at 35% 35%, #fff, #ff6e70 52%, #a81a20); box-shadow: 0 0 18px 6px rgba(255, 92, 96, 0.95); }
+.flying-orb-trail {
+  position: fixed; width: 10px; height: 10px; border-radius: 50%; pointer-events: none; z-index: 79;
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 0.92;
+  animation: orbTrailFade 0.34s ease-out forwards;
+}
+@keyframes orbTrailFade {
+  0%   { transform: translate(-50%, -50%) scale(1); opacity: 0.9; }
+  100% { transform: translate(-50%, -50%) scale(0.15); opacity: 0; }
+}
 
 .toast-stack { position: fixed; bottom: 16px; right: 18px; z-index: 90; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; max-width: 340px; }
 .toast-item {
@@ -1255,7 +1295,7 @@ html, body {
 /* =========================================================================
    GREECE LIGHTNING CASCADES, ROME DUEL CLASH, AMBIENCE & SPRING UI POLISH
    ========================================================================= */
-.cabinet-outer > *:not(.era-ambience):not(.cabinet-overlay) { position: relative; z-index: 1; }
+.cabinet-outer > *:not(.era-ambience):not(.cabinet-overlay):not(.cabinet-event-fx) { position: relative; z-index: 1; }
 
 /* Subtle Era Ambient Particle Layer */
 .era-ambience {
@@ -1325,58 +1365,60 @@ html, body {
 }
 
 /* Full-Cabinet Trigger FX: Olympus Lightning Storm & Poseidon Tidal Wave */
-.cabinet-event-fx {
+.cabinet-outer > .cabinet-event-fx {
   display: none;
   position: absolute; inset: 0; z-index: 14;
-  border-radius: 14px; overflow: hidden; pointer-events: none;
+  border-radius: inherit; overflow: hidden; pointer-events: none;
 }
-.cabinet-event-fx.storm-active,
-.cabinet-event-fx.wave-active { display: block; }
+.cabinet-outer > .cabinet-event-fx.storm-active,
+.cabinet-outer > .cabinet-event-fx.wave-active { display: block; }
 
 /* Zeus Olympus Lightning Storm */
 .storm-backdrop {
   position: absolute; inset: 0;
-  background: radial-gradient(ellipse at 50% 10%, rgba(72, 198, 255, 0.34), rgba(8, 22, 46, 0.82) 65%, rgba(4, 10, 22, 0.88));
-  animation: stormSkyFlash var(--fx-dur, 0.88s) ease-out forwards;
+  background: radial-gradient(ellipse at 50% 10%, rgba(92, 214, 255, 0.46), rgba(8, 22, 48, 0.84) 65%, rgba(4, 10, 24, 0.9));
+  animation: stormSkyFlash var(--fx-dur, 1.05s) ease-out forwards;
 }
 @keyframes stormSkyFlash {
   0%   { opacity: 0; }
-  10%  { opacity: 0.96; background-color: rgba(168, 240, 255, 0.45); }
-  22%  { opacity: 0.55; background-color: transparent; }
-  36%  { opacity: 1; background-color: rgba(255, 244, 178, 0.42); }
-  54%  { opacity: 0.6; background-color: transparent; }
-  70%  { opacity: 0.92; background-color: rgba(124, 224, 255, 0.35); }
+  8%   { opacity: 1; background-color: rgba(188, 246, 255, 0.52); }
+  22%  { opacity: 0.62; background-color: transparent; }
+  36%  { opacity: 1; background-color: rgba(255, 244, 186, 0.48); }
+  54%  { opacity: 0.65; background-color: transparent; }
+  72%  { opacity: 0.96; background-color: rgba(132, 230, 255, 0.42); }
   100% { opacity: 0; }
 }
 .storm-bolts-svg {
-  position: absolute; inset: 0; width: 100%; height: 100%;
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
 }
 .storm-bolt-glow {
-  fill: none; stroke: #4ce8ff; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round;
+  fill: none; stroke: #4ce8ff; stroke-width: 14; stroke-linecap: round; stroke-linejoin: round;
   opacity: 0;
-  animation: stormBoltFlash var(--bolt-dur, 0.36s) ease-out var(--bolt-delay, 0s) forwards;
+  animation: stormBoltFlash var(--bolt-dur, 0.42s) ease-out var(--bolt-delay, 0s) forwards;
 }
 .storm-bolt-core {
-  fill: none; stroke: #fffde6; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round;
+  fill: none; stroke: #fffef0; stroke-width: 4.2; stroke-linecap: round; stroke-linejoin: round;
   opacity: 0;
-  animation: stormBoltFlash var(--bolt-dur, 0.36s) ease-out var(--bolt-delay, 0s) forwards;
+  animation: stormBoltFlash var(--bolt-dur, 0.42s) ease-out var(--bolt-delay, 0s) forwards;
 }
-.storm-ring {
-  fill: rgba(140, 240, 255, 0.35); stroke: #fff4b8; stroke-width: 2.5;
-  transform-box: fill-box; transform-origin: center; opacity: 0;
-  animation: stormRingPop var(--bolt-dur, 0.38s) ease-out var(--bolt-delay, 0s) forwards;
+.storm-flash-spot {
+  position: absolute; width: 88px; height: 88px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 254, 230, 0.92) 0%, rgba(110, 232, 255, 0.68) 38%, rgba(72, 188, 255, 0) 72%);
+  transform: translate(-50%, -50%) scale(0.2);
+  opacity: 0;
+  animation: stormSpotPop var(--bolt-dur, 0.42s) ease-out var(--bolt-delay, 0s) forwards;
 }
 @keyframes stormBoltFlash {
   0%   { opacity: 0; }
-  12%  { opacity: 1; }
-  34%  { opacity: 0.35; }
+  14%  { opacity: 1; }
+  34%  { opacity: 0.4; }
   56%  { opacity: 1; }
   100% { opacity: 0; }
 }
-@keyframes stormRingPop {
-  0%   { opacity: 0; transform: scale(0.2); }
-  20%  { opacity: 1; }
-  100% { opacity: 0; transform: scale(2.2); }
+@keyframes stormSpotPop {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.2); }
+  22%  { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.9); }
 }
 
 /* Poseidon Hold & Spin Tidal Wave Surge */
