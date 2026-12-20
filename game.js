@@ -6969,13 +6969,13 @@
     for (let c = 0; c < 6; c++) for (let r = 0; r < 5; r++) if (step.shatterMask[c][r]) winPts.push({ col: c, row: r });
     sfx.cascadePop(stepIdx + 1);
     if (winPts.length) spawnGridWinPopup(winPts, `+${fmtNum(step.stepRawWin * factoryMult)} Bn`);
-    await sleep(Math.round(310 / getSpinSpeed()));
+    await sleep(Math.round(310 / getActiveSpinSpeed()));
 
     for (const pt of winPts) {
       const cellEl = dom.reelTracks[pt.col]?.children[pt.row];
       if (cellEl) cellEl.classList.add('steam-shatter');
     }
-    await sleep(Math.round(240 / getSpinSpeed()));
+    await sleep(Math.round(240 / getActiveSpinSpeed()));
 
     const nextOrbs = {};
     for (let c = 0; c < 6; c++) {
@@ -6992,7 +6992,7 @@
 
     renderStaticGrid(step.nextGrid, orbMap, wildMult, stake, { gearValGrid: step.nextGearValGrid });
     const cellH = getCellHeight();
-    const fallMs = Math.round(290 / getSpinSpeed());
+    const fallMs = Math.round(290 / getActiveSpinSpeed());
     for (let c = 0; c < 6; c++) {
       const track = dom.reelTracks[c];
       for (let r = 0; r < 5; r++) {
@@ -7052,7 +7052,7 @@
       showCascadeMultPill(res.spinGearSum, 'GEARS');
       sfx.win(1, Math.min(8, res.gearCoords.length + 2));
       spawnGridWinPopup(res.gearCoords, `BRASS GEARS: ${res.spinGearSum}×!`);
-      await sleep(Math.round(420 / getSpinSpeed()));
+      await sleep(Math.round(420 / getActiveSpinSpeed()));
       state.runFeats.gearWins = (state.runFeats.gearWins || 0) + 1;
       advanceBounty('gearWins', 1);
     }
@@ -7128,7 +7128,7 @@
         const upg = ev.newRadarCells.some((c) => c.upgraded);
         spawnGridWinPopup(ev.newRadarCells, upg ? `RADAR UPGRADE ${Math.max(...ev.newRadarCells.map((x) => x.mult))}×!` : `RADAR LOCK-ON!`);
       }
-      await sleep(Math.round(460 / getSpinSpeed()));
+      await sleep(Math.round(460 / getActiveSpinSpeed()));
     }
     if (ev.totalWin > 0) {
       renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
