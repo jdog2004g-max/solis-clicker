@@ -112,6 +112,7 @@
       scientific: false,
       soundOn: true,
       lowFx: false,
+      wakeLockOn: true,
       buyMode: '1',
       eras: {
         egypt: defaultEraState('egypt'),
@@ -191,6 +192,7 @@
       scientific: Boolean(p.scientific),
       soundOn: p.soundOn !== false,
       lowFx: Boolean(p.lowFx),
+      wakeLockOn: p.wakeLockOn !== false,
       buyMode: (p.buyMode === '5' || p.buyMode === 'all') ? p.buyMode : '1',
       eras,
       lastSavedAt: p.lastSavedAt || Date.now(),
@@ -681,7 +683,8 @@
     offDetail: $('offDetail'), btnClaimOffline: $('btnClaimOffline'), toastStack: $('toastStack'),
 
     btnMobileSettings: $('btnMobileSettings'), topActionsDrawer: $('topActionsDrawer'),
-    btnReloadApp: $('btnReloadApp'),
+    btnWakeLock: $('btnWakeLock'), btnReloadApp: $('btnReloadApp'),
+    playBountyPill: $('playBountyPill'), playBountyText: $('playBountyText'), playBountyReward: $('playBountyReward'),
     mobileBottomBar: $('mobileBottomBar'), mobileNavBar: $('mobileNavBar'),
     mobBtnAuto: $('mobBtnAuto'), mobAutoSub: $('mobAutoSub'),
     mobBtnPatron: $('mobBtnPatron'), mobPatronTitle: $('mobPatronTitle'), mobPatronTimer: $('mobPatronTimer'),
@@ -1024,6 +1027,47 @@
     dom.bountyFill.style.width = `${Math.min(100, (state.bounty.prog / def.goal) * 100).toFixed(1)}%`;
     dom.bountyProgText.textContent = `${state.bounty.prog}/${def.goal}`;
     dom.btnClaimBounty.style.display = done ? 'inline-block' : 'none';
+    if (dom.playBountyPill) {
+      dom.playBountyPill.classList.toggle('claimable', done);
+      if (done) {
+        setText(dom.playBountyText, def.text);
+        setText(dom.playBountyReward, `CLAIM +${fmtNum(rewardCr, 0)}`);
+      }
+    }
+  }
+
+  function triggerHaptic(pattern = 12) {
+    try { if (navigator.vibrate) navigator.vibrate(pattern); } catch {}
+  }
+
+  let wakeLockSentinel = null;
+  async function syncWakeLock() {
+    const supported = typeof navigator !== 'undefined' && 'wakeLock' in navigator;
+    if (dom.btnWakeLock) {
+      if (!supported) {
+        setText(dom.btnWakeLock, 'Wake Lock: N/A');
+        dom.btnWakeLock.classList.remove('active');
+        dom.btnWakeLock.disabled = true;
+      } else {
+        const on = Boolean(rootState.wakeLockOn);
+        setText(dom.btnWakeLock, on ? 'Wake Lock: On' : 'Wake Lock: Off');
+        dom.btnWakeLock.classList.toggle('active', on);
+        dom.btnWakeLock.disabled = false;
+      }
+    }
+    if (!supported) return;
+    const shouldHold = Boolean(rootState.wakeLockOn && state.autoPlayOn && !document.hidden);
+    if (shouldHold) {
+      if (!wakeLockSentinel) {
+        try {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+        } catch {}
+      }
+    } else if (wakeLockSentinel) {
+      try { await wakeLockSentinel.release(); } catch {}
+      wakeLockSentinel = null;
+    }
   }
 
   /* =========================================================================
@@ -1082,6 +1126,7 @@
   function showCabinetOverlay({ kicker, title, amount, sub, btnText = 'CONTINUE', autoMs = 2300, tierCls = '', forceShow = false }) {
     if (state.fastBonusOn && !forceShow) return Promise.resolve();
     ensureMobilePlayForBonus();
+    if (tierCls === 'tier-mega' || tierCls === 'tier-jackpot') triggerHaptic([28, 45, 38]);
     runtime.overlayAllowBackdrop = true;
     dom.ovCustomArea.innerHTML = '';
     dom.ovBtn.style.display = 'inline-block';
@@ -1289,6 +1334,7 @@
       hit = { tier: 'big', pct, label: 'BIG WIN!', tierCls: '' };
     }
     if (hit) {
+      triggerHaptic([24, 40, 32]);
       if (!opts.skipHistory) recordBigHit(hit.tier, opts.title || hit.label, amount);
       checkAutoSmartStop('onBigWin', `${hit.label} (+${fmtNum(amount)} ${eraMeta().currencyShort}, ${hit.pct.toFixed(1)}% Goal)!`);
     }
@@ -3999,9 +4045,11 @@
     sfx.unlock();
     if (runtime.overlayResolver) { dismissCabinetOverlay(); return; }
     if (runtime.phase === 'IDLE') {
+      triggerHaptic(12);
       sfx.leverPull();
       executeSpin(false);
     } else if (runtime.phase === 'SPINNING') {
+      triggerHaptic(18);
       runtime.slamBoost = 1.48;
     }
   }
@@ -4365,12 +4413,19 @@
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'golden-scarab-event';
-    const titleName = eraId() === 'greece' ? 'Golden Owl of Athena'
-      : eraId() === 'rome' ? 'Imperial Golden Eagle'
-      : eraId() === 'norse' ? 'Valkyrie Golden Raven'
+    const id = eraId();
+    const titleName = id === 'greece' ? 'Golden Owl of Athena'
+      : id === 'rome' ? 'Imperial Golden Eagle'
+      : id === 'norse' ? 'Valkyrie Golden Raven'
       : 'Golden Scarab';
     el.title = `Click the drifting ${titleName} for a Blessing!`;
-    el.innerHTML = `<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+    el.innerHTML = id === 'greece'
+      ? E.getEraSymbolSVG('greece', 'ATHENA')
+      : id === 'rome'
+        ? E.getEraSymbolSVG('rome', 'EAGLE')
+        : id === 'norse'
+          ? E.getEraSymbolSVG('norse', 'RAVEN')
+          : `<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
       <path d="M32,26 C20,12 6,12 3,24 C8,34 18,38 28,36 Z" fill="#fff2a6" stroke="#7a4405" stroke-width="2"/>
       <path d="M32,26 C44,12 58,12 61,24 C56,34 46,38 36,36 Z" fill="#fff2a6" stroke="#7a4405" stroke-width="2"/>
       <ellipse cx="32" cy="34" rx="12" ry="15" fill="#d97706" stroke="#fff8cc" stroke-width="2.2"/>
@@ -4536,6 +4591,7 @@
     const now = performance.now();
     if (runtime.patronActiveUntil > now || runtime.patronCooldownUntil > now) return;
     const god = getActivePatron();
+    triggerHaptic(22);
     sfx.unlock(); sfx.vesselPop(); triggerCabinetShake();
     const pt = getViewportCenter();
     spawnParticleBurst(pt.x, pt.y, god.color, 20);
@@ -4697,7 +4753,9 @@
     if (dom.mobDotCraft) dom.mobDotCraft.className = craftDotCls;
 
     const pReady = isPrestigeReady();
-    const pDotCls = 'tab-dot' + (pReady ? ' dot-blue' : '');
+    const nextSanctum = eraCfg().sanctums[state.sanctumUnlocked + 1];
+    const sanctumAffordable = Boolean(nextSanctum && state.credits >= getSanctumCost(nextSanctum, state.highestSanctumEver));
+    const pDotCls = 'tab-dot' + (pReady ? ' dot-blue' : sanctumAffordable ? ' dot-gold' : '');
     dom.dotPrestige.className = pDotCls;
     dom.tabPrestigeBtn.classList.toggle('ready-glow', pReady);
     if (dom.mobDotPrestige) dom.mobDotPrestige.className = pDotCls;
@@ -4820,6 +4878,7 @@
       setText(dom.mobSpinLabel, spinLbl);
       setText(dom.mobSpinSub, spinSubTxt);
     }
+    syncWakeLock();
   }
 
   function updateVesselsUI() {
@@ -5878,16 +5937,45 @@
     });
   }
 
-  dom.btnSpin.addEventListener('click', () => handleSpinAction());
+  let spinHoldSuppressedUntil = 0;
+  function bindSpinButton(btnEl) {
+    if (!btnEl) return;
+    let holdTimer = null;
+    const clearHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
+    btnEl.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      clearHold();
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        if (getEffAutoLevel() < 1) return;
+        spinHoldSuppressedUntil = performance.now() + 450;
+        sfx.unlock();
+        state.autoPlayOn = !state.autoPlayOn;
+        triggerHaptic([16, 30, 16]);
+        updateSpinDeckUI();
+        saveState();
+        showToast(state.autoPlayOn ? 'Auto-Play ON' : 'Auto-Play OFF', 'Hold SPIN for 0.6s anytime to toggle Auto-Play.');
+      }, 600);
+    });
+    btnEl.addEventListener('pointerup', clearHold);
+    btnEl.addEventListener('pointercancel', clearHold);
+    btnEl.addEventListener('pointerleave', clearHold);
+    btnEl.addEventListener('click', () => {
+      if (performance.now() < spinHoldSuppressedUntil) return;
+      handleSpinAction();
+    });
+  }
+  bindSpinButton(dom.btnSpin);
   const toggleAutoPlay = () => {
     if (getEffAutoLevel() < 1) return;
-    sfx.unlock(); state.autoPlayOn = !state.autoPlayOn; updateSpinDeckUI(); saveState();
+    sfx.unlock(); state.autoPlayOn = !state.autoPlayOn; triggerHaptic(14); updateSpinDeckUI(); saveState();
   };
   dom.btnAutoToggle.addEventListener('click', toggleAutoPlay);
 
-  if (dom.mobBtnSpin) dom.mobBtnSpin.addEventListener('click', () => handleSpinAction());
+  bindSpinButton(dom.mobBtnSpin);
   if (dom.mobBtnAuto) dom.mobBtnAuto.addEventListener('click', toggleAutoPlay);
   if (dom.mobBtnPatron) dom.mobBtnPatron.addEventListener('click', () => activatePatronBlessing());
+  if (dom.playBountyPill) dom.playBountyPill.addEventListener('click', () => claimBounty());
 
   const closeMobileSettings = () => {
     if (dom.topActionsDrawer) dom.topActionsDrawer.classList.remove('mobile-settings-open');
@@ -5907,6 +5995,15 @@
       if (dom.topActionsDrawer.classList.contains('mobile-settings-open') && !ev.target.closest('#topActionsDrawer') && !ev.target.closest('#btnMobileSettings')) {
         closeMobileSettings();
       }
+    });
+  }
+
+  if (dom.btnWakeLock) {
+    dom.btnWakeLock.addEventListener('click', () => {
+      rootState.wakeLockOn = !rootState.wakeLockOn;
+      syncWakeLock();
+      saveState();
+      showToast(rootState.wakeLockOn ? 'Wake Lock Enabled' : 'Wake Lock Disabled', rootState.wakeLockOn ? 'Screen will stay awake while Auto-Play is running.' : 'Screen will follow your normal sleep timer.');
     });
   }
 
@@ -6231,6 +6328,11 @@
     if (!related) hideSymbolPopover();
   });
   dom.reelsViewport.addEventListener('click', (ev) => {
+    if (runtime.phase === 'SPINNING') {
+      hideSymbolPopover();
+      handleSpinAction();
+      return;
+    }
     if (runtime.phase !== 'IDLE') return;
     const cell = ev.target.closest('.sym-cell[data-sym]');
     if (!cell) { hideSymbolPopover(); return; }
@@ -6238,6 +6340,47 @@
     pinnedPopoverCell = cell;
     showSymbolPopover(cell.dataset.sym, cell);
   });
+
+  // Mobile Left/Right Swipe Between Play & Shop Tabs
+  const MOBILE_SWIPE_TABS = ['play', 'paneUpgrades', 'paneCraft', 'panePrestige', 'panePantheon', 'paneStats'];
+  let swipeStartX = 0, swipeStartY = 0, swipeStartT = 0, swipeBlocked = false;
+  if (dom.app) {
+    dom.app.addEventListener('touchstart', (ev) => {
+      if (window.innerWidth > 820 || ev.touches.length !== 1) { swipeBlocked = true; return; }
+      const tgt = ev.target;
+      if (
+        (dom.cabinetOverlay && dom.cabinetOverlay.classList.contains('active')) ||
+        (dom.vaultOverlay && dom.vaultOverlay.classList.contains('active')) ||
+        (dom.offlineModal && dom.offlineModal.classList.contains('open')) ||
+        (importModalEl && importModalEl.classList.contains('open')) ||
+        (tgt && tgt.closest && tgt.closest('input, textarea, #topActionsDrawer, #mobileBottomBar'))
+      ) {
+        swipeBlocked = true;
+        return;
+      }
+      swipeBlocked = false;
+      swipeStartX = ev.touches[0].clientX;
+      swipeStartY = ev.touches[0].clientY;
+      swipeStartT = performance.now();
+    }, { passive: true });
+    dom.app.addEventListener('touchend', (ev) => {
+      if (swipeBlocked || window.innerWidth > 820 || !ev.changedTouches.length) return;
+      const dx = ev.changedTouches[0].clientX - swipeStartX;
+      const dy = ev.changedTouches[0].clientY - swipeStartY;
+      const dt = performance.now() - swipeStartT;
+      if (dt > 480 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+      const view = dom.app.getAttribute('data-mobile-view') || 'play';
+      const curKey = view === 'play' ? 'play' : (runtime.activeTab === 'paneMath' ? 'paneStats' : runtime.activeTab);
+      const curIdx = Math.max(0, MOBILE_SWIPE_TABS.indexOf(curKey));
+      const nextIdx = dx < 0 ? Math.min(MOBILE_SWIPE_TABS.length - 1, curIdx + 1) : Math.max(0, curIdx - 1);
+      if (nextIdx !== curIdx) {
+        closeMobileSettings();
+        hideSymbolPopover();
+        setMobileView(MOBILE_SWIPE_TABS[nextIdx]);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+    }, { passive: true });
+  }
   document.addEventListener('click', (ev) => {
     if (pinnedPopoverCell && !ev.target.closest('#reelsViewport')) hideSymbolPopover();
   });
@@ -6253,6 +6396,8 @@
   });
   window.addEventListener('beforeunload', () => saveState());
   document.addEventListener('visibilitychange', () => {
+    if (dom.app) dom.app.classList.toggle('tab-hidden', document.hidden);
+    syncWakeLock();
     if (!document.hidden) {
       updateEraSwitcherUI();
       updateSpinDeckUI();

@@ -1,0 +1,25 @@
+{
+  "name": "Solis Clicker — 4-Era Slot Incremental",
+  "short_name": "Solis Clicker",
+  "description": "Authentic multi-era CSPRNG slot incremental across Ancient Egypt, Greece, Rome, and Norse Valhalla.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#120e0a",
+  "theme_color": "#120e0a",
+  "icons": [
+    {
+      "src": "icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
