@@ -6795,8 +6795,6 @@
       updateSpinDeckUI();
       refreshShopAffordability();
       updateTabNotificationDots();
-      if (runtime.activeTab === 'paneStats') renderStats();
-      if (runtime.activeTab === 'panePrestige') renderPrestigeTab();
     } finally {
       runtime.phase = 'IDLE';
       runtime.lastSpinEndAt = performance.now();
@@ -7695,26 +7693,32 @@
           : id === 'camelot' ? 'V. England'
           : id === 'industrial' ? 'VI. Industrial'
           : 'VII. WWII';
-        titleEl.textContent = unlocked ? shortName : `${shortName} 🔒`;
+        setText(titleEl, unlocked ? shortName : `${shortName} 🔒`);
       }
       if (!unlocked) {
-        sub.textContent = id === 'greece' ? 'Egypt P4'
+        setText(sub, id === 'greece' ? 'Egypt P4'
           : id === 'rome' ? 'Greece P4'
           : id === 'norse' ? 'Rome P4'
           : id === 'camelot' ? 'Norse P4'
           : id === 'industrial' ? 'England P4'
-          : 'Industrial P4';
+          : 'Industrial P4');
       } else if (active) {
-        sub.textContent = `${meta.cols}×${meta.rows} Active`;
+        setText(sub, `${meta.cols}×${meta.rows} Active`);
       } else {
         const rate = getPassiveRateForEra(id);
-        sub.textContent = `+${fmtNum(rate, 1)}/s ${meta.currencyShort}`;
+        setText(sub, `+${fmtNum(rate, 1)}/s ${meta.currencyShort}`);
       }
     }
+  }
+
+  function centerActiveEraTab(smooth = false) {
+    if (window.innerWidth > 820) return;
     const activeBtn = dom.eraBtns[eraId()];
-    if (activeBtn && window.innerWidth <= 820 && activeBtn.scrollIntoView) {
-      activeBtn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-    }
+    const scroller = activeBtn && activeBtn.parentElement;
+    if (!activeBtn || !scroller) return;
+    const targetLeft = Math.max(0, activeBtn.offsetLeft - (scroller.clientWidth - activeBtn.offsetWidth) / 2);
+    if (scroller.scrollTo) scroller.scrollTo({ left: targetLeft, behavior: smooth ? 'smooth' : 'auto' });
+    else scroller.scrollLeft = targetLeft;
   }
 
   function applyEraLayoutAndTheme() {
@@ -7824,6 +7828,7 @@
     updateHud();
     updateTabNotificationDots();
     resetBaseModeHeader();
+    centerActiveEraTab(true);
     saveState();
     ensureMobilePlayForBonus();
     showToast(`Entered Era ${eraMeta().roman}: ${eraMeta().name}!`, `${eraMeta().title} (${cols}×${rows} ${eraMeta().waysLabel})`);
@@ -8849,6 +8854,7 @@
     updateHud();
     updateTabNotificationDots();
     resetBaseModeHeader();
+    centerActiveEraTab(true);
     saveState();
 
     if (unlockedFeature) {
@@ -9047,6 +9053,10 @@
     }).join('');
   }
 
+  let lastSessionChartSvg = '';
+  let lastBigHitsHtml = '';
+  let lastHofHtml = '';
+
   function renderSessionChartAndHistory() {
     if (dom.sessionChartSvg) {
       const pts = runtime.sessionPoints.length >= 2 ? runtime.sessionPoints : [state.runCredits, state.runCredits];
@@ -9062,21 +9072,24 @@
       const lineD = coords.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
       const areaD = `${lineD} L ${coords[coords.length - 1][0].toFixed(1)} ${H - padY} L ${coords[0][0].toFixed(1)} ${H - padY} Z`;
       const last = coords[coords.length - 1];
-      dom.sessionChartSvg.innerHTML = `
+      const chartSvg = `
         <defs><linearGradient id="sessAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#52e3a4" stop-opacity="0.38"/><stop offset="100%" stop-color="#52e3a4" stop-opacity="0.02"/></linearGradient></defs>
         <path d="${areaD}" fill="url(#sessAreaGrad)"/>
         <path d="${lineD}" fill="none" stroke="#52e3a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
         <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.4" fill="#ffe484" stroke="#111" stroke-width="1"/>`;
+      if (chartSvg !== lastSessionChartSvg) {
+        lastSessionChartSvg = chartSvg;
+        dom.sessionChartSvg.innerHTML = chartSvg;
+      }
       const rollingCps = runtime.recentEarnings.reduce((a, x) => a + x.amt, 0) / 15;
       if (dom.sessionRateSub) setText(dom.sessionRateSub, `+${fmtNum(rollingCps)}/s ${eraMeta().currencyShort}`);
     }
 
     if (dom.bigHitsList) {
       const hits = rootState.bigHits || [];
-      if (!hits.length) {
-        dom.bigHitsList.innerHTML = `<div style="font-size:11px;color:#9d8c70;padding:8px 10px;border:1px dashed var(--border-stone);border-radius:8px;text-align:center;">Land a Big Win (5%+ Prestige Goal) or complete any Bonus Round to populate your Hall of Hits!</div>`;
-      } else {
-        dom.bigHitsList.innerHTML = hits.map((h) => {
+      const hitsHtml = !hits.length
+        ? `<div style="font-size:11px;color:#9d8c70;padding:8px 10px;border:1px dashed var(--border-stone);border-radius:8px;text-align:center;">Land a Big Win (5%+ Prestige Goal) or complete any Bonus Round to populate your Hall of Hits!</div>`
+        : hits.map((h) => {
           const cls = h.kind === 'jackpot' ? 'hit-jp' : h.kind === 'bonus' ? 'hit-bonus' : '';
           return `<div class="big-hit-row ${cls}">
             <div class="big-hit-left">
@@ -9089,23 +9102,26 @@
             </div>
           </div>`;
         }).join('');
+      if (hitsHtml !== lastBigHitsHtml) {
+        lastBigHitsHtml = hitsHtml;
+        dom.bigHitsList.innerHTML = hitsHtml;
       }
     }
   }
 
   function renderStats() {
-    dom.stLifetime.textContent = fmtNum(state.lifetimeCredits);
-    dom.stRun.textContent = fmtNum(state.runCredits);
-    dom.stSpins.textContent = fmtNum(state.stats.spins, 0);
-    dom.stStreak.textContent = String(state.stats.bestStreak);
-    dom.stBigWins.textContent = String(state.stats.bigWins || 0);
-    dom.stPops.textContent = fmtNum(state.stats.vesselPops, 0);
-    dom.stVaults.textContent = `${state.stats.vaults} / ${state.stats.grands}`;
-    dom.stBounties.textContent = String(state.stats.bounties || 0);
-    dom.stBiggest.textContent = fmtNum(state.stats.biggestWin);
-    dom.stAsc.textContent = state.ascensions >= 5 ? `P4 / M${state.ascensions - 4}` : String(state.ascensions);
+    setText(dom.stLifetime, fmtNum(state.lifetimeCredits));
+    setText(dom.stRun, fmtNum(state.runCredits));
+    setText(dom.stSpins, fmtNum(state.stats.spins, 0));
+    setText(dom.stStreak, String(state.stats.bestStreak));
+    setText(dom.stBigWins, String(state.stats.bigWins || 0));
+    setText(dom.stPops, fmtNum(state.stats.vesselPops, 0));
+    setText(dom.stVaults, `${state.stats.vaults} / ${state.stats.grands}`);
+    setText(dom.stBounties, String(state.stats.bounties || 0));
+    setText(dom.stBiggest, fmtNum(state.stats.biggestWin));
+    setText(dom.stAsc, state.ascensions >= 5 ? `P4 / M${state.ascensions - 4}` : String(state.ascensions));
     if (dom.hallOfFameList) {
-      dom.hallOfFameList.innerHTML = ERA_ORDER.map((id) => {
+      const hofHtml = ERA_ORDER.map((id) => {
         const er = rootState.eras[id];
         const m = ERA_META[id];
         const unl = Boolean(rootState.unlockedEras[id]);
@@ -9117,6 +9133,10 @@
           <span class="big-hit-amt">${big > 0 ? `${fmtNum(big)} ${m.currencyShort}` : '—'}</span>
         </div>`;
       }).join('');
+      if (hofHtml !== lastHofHtml) {
+        lastHofHtml = hofHtml;
+        dom.hallOfFameList.innerHTML = hofHtml;
+      }
     }
     renderSessionChartAndHistory();
   }
@@ -9797,6 +9817,7 @@
   updateSpeedDialsUI();
   rebuildLiveStripsAndMath({ immediate: true });
   applyEraLayoutAndTheme();
+  centerActiveEraTab(false);
   applyProgressiveRevealUI();
   runtime.wasPrestigeReady = isPrestigeReady();
   runtime.sessionPoints = [state.runCredits];

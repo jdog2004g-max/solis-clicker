@@ -17,6 +17,8 @@ html, body {
   margin: 0;
   padding: 0;
   min-height: 100%;
+  width: 100%;
+  max-width: 100%;
   background-color: #0b0a08;
   color: #f3e6cc;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -24,6 +26,7 @@ html, body {
   line-height: 1.38;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .clicker-app {
@@ -47,6 +50,9 @@ html, body {
 
   position: relative;
   min-height: 100vh;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   display: flex;
   flex-direction: column;
   background:
@@ -1147,6 +1153,7 @@ html, body {
 .kpi-label { font-size: 11px; color: var(--sand-muted); }
 .kpi-val { font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--sand-text); margin-top: 2px; }
 
+.table-scroll-wrap { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-bottom: 12px; }
 .data-table { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
 .data-table th, .data-table td { padding: 5px 4px; text-align: left; border-bottom: 1px solid rgba(255, 232, 185, 0.08); }
 .data-table th { color: var(--sand-muted); font-weight: 600; }
@@ -2547,14 +2554,15 @@ html, body {
 .clicker-app.low-fx .cabinet-outer.cabinet-shake { animation: none; }
 
 @media (max-width: 1080px) {
-  .workspace-grid { grid-template-columns: 1fr; }
-  .right-pane { max-height: none; }
+  .workspace-grid { grid-template-columns: minmax(0, 1fr); }
+  .right-pane { max-height: none; min-width: 0; max-width: 100%; }
 }
 /* =========================================================================
    MOBILE APP SHELL (<= 820px) — Desktop Layout (> 820px) Remains Unchanged
    ========================================================================= */
 @media (max-width: 820px) {
-  html, body { overscroll-behavior-y: none; background-color: #120e0a; }
+  html, body { overscroll-behavior-y: none; background-color: #120e0a; overflow-x: clip; max-width: 100%; }
+  .clicker-app { width: 100%; max-width: 100%; overflow-x: clip; }
   .clicker-app::before { display: none; }
   .sym-cell-inner, .vol-card, .seal-btn, .p-node { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
@@ -2627,8 +2635,11 @@ html, body {
   .workspace-grid {
     padding: 6px 8px calc(130px + env(safe-area-inset-bottom));
     gap: 6px;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: 100%;
   }
-  .left-pane { gap: 6px; }
+  .left-pane { gap: 6px; min-width: 0; max-width: 100%; }
   .clicker-app[data-mobile-view="play"] .right-pane { display: none; }
   .clicker-app[data-mobile-view="shop"] .cabinet-outer,
   .clicker-app[data-mobile-view="shop"] .patron-bar,
@@ -2679,7 +2690,7 @@ html, body {
   .res-box > span[id$="Lbl"] { font-size: 9.5px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* 4. Ultra-Compact Single-Screen Cabinet (5×3, 6×4 Greece, 5×4 Rome & 6×5 Norse) */
-  .cabinet-outer { padding: 6px; border-radius: 12px; --cell-h: 74px; }
+  .cabinet-outer { padding: 6px; border-radius: 12px; --cell-h: 74px; min-width: 0; max-width: 100%; overflow-x: clip; }
   .cabinet-outer.has-jp { --cell-h: 68px; }
   .cabinet-outer.has-jp.has-vessels { --cell-h: 64px; }
   .cabinet-outer.grid-4row { --cell-h: 62px; }
@@ -2706,9 +2717,13 @@ html, body {
   .vessel-title { font-size: 9.5px; letter-spacing: 0.02em; }
   .vessel-badge { font-size: 8.5px; padding: 0 5px; }
 
-  .cabinet-mode-strip { padding: 3px 7px; margin-bottom: 5px; font-size: 10px; gap: 5px; }
-  .mode-pill { font-size: 9.5px; padding: 1px 6px; }
-  #modeRight { font-size: 10px; }
+  .cabinet-mode-strip { padding: 3px 7px; margin-bottom: 5px; font-size: 10px; gap: 5px; min-width: 0; max-width: 100%; overflow: hidden; }
+  .cabinet-mode-strip > div { min-width: 0; }
+  .cabinet-mode-strip > div:first-child { flex: 1 1 auto; overflow: hidden; }
+  .cabinet-mode-strip > div:last-child { flex: 0 1 auto; max-width: 48%; overflow: hidden; }
+  .mode-pill { font-size: 9px; padding: 1px 5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
+  #modeInfo { display: none; }
+  #modeRight { font-size: 9.5px; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .cascade-mult-pill { font-size: 9.5px; padding: 1px 6px; }
 
   .reels-viewport { gap: 4px; padding: 5px; border-radius: 8px; }
@@ -2729,37 +2744,49 @@ html, body {
   .win-stops-tag { display: none; }
 
   /* 5. Compact Patron Bar & Volatility / Smart Stops Deck (Spin moved to Sticky Thumb Dock) */
-  .patron-bar { padding: 5px 8px; gap: 4px; border-radius: 10px; }
-  .patron-left { width: 100%; justify-content: space-between; gap: 6px; }
+  .patron-bar { padding: 5px 8px; gap: 4px; border-radius: 10px; min-width: 0; max-width: 100%; }
+  .patron-left { width: 100%; min-width: 0; justify-content: space-between; gap: 6px; }
   .patron-kicker { font-size: 9.5px; }
-  .patron-gods-group { flex: 1; justify-content: flex-end; gap: 4px; }
+  .patron-gods-group { flex: 1; min-width: 0; justify-content: flex-end; gap: 4px; }
   .patron-god-btn { padding: 4px 8px; font-size: 11px; }
-  .patron-right { width: 100%; justify-content: flex-start; }
-  .patron-passive-txt { font-size: 10px; text-align: left; }
+  .patron-right { width: 100%; min-width: 0; margin-left: 0; justify-content: flex-start; }
+  .patron-passive-txt { font-size: 10px; text-align: left; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
   #btnPatronActive { display: none; }
 
-  .spin-deck { grid-template-columns: 1fr; padding: 6px 8px; gap: 5px; border-radius: 10px; }
+  .spin-deck { grid-template-columns: minmax(0, 1fr); padding: 6px 8px; gap: 5px; border-radius: 10px; min-width: 0; max-width: 100%; }
   .spin-controls { display: none; }
-  .deck-head { font-size: 10px; }
-  .deck-mid-row { gap: 5px; }
+  .deck-head { font-size: 10px; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+  .vol-status-title { min-width: 0; overflow-wrap: anywhere; }
+  .deck-mid-row { gap: 5px; min-width: 0; max-width: 100%; }
+  .vol-toggle-group { max-width: 100%; }
   .vol-btn { padding: 4px 8px; font-size: 11px; }
   .buff-chip { font-size: 9.5px; padding: 1px 6px; }
   .smart-stops-row { gap: 4px; }
   .stop-pill { padding: 3px 8px; font-size: 10.5px; }
 
   /* 6. Shop Pane on Mobile (Clean Full-Height Scrollable View) */
-  .right-pane { border-radius: 12px; overflow: visible; }
+  .right-pane { border-radius: 12px; min-width: 0; max-width: 100%; overflow-x: clip; overflow-y: visible; }
   .shop-tabs { display: none; }
-  .shop-body { overflow: visible; padding: 8px; }
+  .shop-body { min-width: 0; max-width: 100%; overflow-x: clip; overflow-y: visible; padding: 8px; }
+  .shop-pane { min-width: 0; max-width: 100%; }
+  .buy-mode-bar { flex-wrap: wrap; gap: 6px; }
+  .subtab-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .subtab-btn { padding: 6px 4px; font-size: 10.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mobile-only-subtab { display: inline-flex; justify-content: center; }
   .mobile-math-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border-stone);
   }
-  .buy-btn { min-width: 84px; padding: 8px 10px; font-size: 12px; }
+  .data-table { font-size: 10px; }
+  .data-table th, .data-table td { padding: 4px 2px; }
+  .wonder-card, .upg-card, .vol-card, .prestige-hero, .ladder-row, .kpi-card, .bounty-card, .big-hit-row, .pantheon-hero {
+    min-width: 0; max-width: 100%;
+  }
+  .wonder-card > div, .ladder-row > span, .gate-row > span { min-width: 0; overflow-wrap: anywhere; }
+  .buy-btn { width: auto; min-width: 82px; max-width: 108px; padding: 8px 8px; font-size: 11.5px; }
   .upg-card { padding: 8px 9px; }
-  .pantheon-tree { grid-template-columns: 1fr; }
-  .trophy-grid, .pick-seal-grid { grid-template-columns: 1fr; }
+  .pantheon-tree { grid-template-columns: minmax(0, 1fr); }
+  .trophy-grid, .pick-seal-grid { grid-template-columns: minmax(0, 1fr); }
   .overlay-card { padding: 14px 16px; }
   .overlay-title { font-size: 19px; }
   .overlay-amount { font-size: 24px; }

@@ -14,7 +14,7 @@
   <link rel="icon" type="image/png" sizes="180x180" href="icon-180.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a1208'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23f6d378'/%3E%3Cpolygon points='16,6 19,16 16,26 13,16' fill='%23b82328'/%3E%3C/svg%3E" />
   <meta name="description" content="Authentic slot-first incremental game built on the Sanctum of Solis 243-Ways Web Crypto CSPRNG engine with true slow-burn Prestige pacing, Relic Crafting, Temple Bounties, Pick-a-Relic Free Spins, and flying-orb Sun Vault Hold & Respin." />
-  <link rel="stylesheet" href="styles.css?v=20" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body>
   <div id="app" class="clicker-app" data-mobile-view="play">
@@ -520,12 +520,14 @@
             </div>
 
             <div class="section-h">Live Customized Base Reel Strips</div>
-            <table class="data-table" style="margin-bottom:12px;">
-              <thead>
-                <tr><th>Reel</th><th class="num">Len</th><th id="mTopColHdr" class="num">TOP</th><th class="num">W</th><th class="num">GW</th><th id="mOrbColHdr" class="num">ORB</th><th class="num">Scat</th><th class="num">BLK</th></tr>
-              </thead>
-              <tbody id="mStripBody"></tbody>
-            </table>
+            <div class="table-scroll-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Reel</th><th class="num">Len</th><th id="mTopColHdr" class="num">TOP</th><th class="num">W</th><th class="num">GW</th><th id="mOrbColHdr" class="num">ORB</th><th class="num">Scat</th><th class="num">BLK</th></tr>
+                </thead>
+                <tbody id="mStripBody"></tbody>
+              </table>
+            </div>
 
             <div class="section-h">25,000-Spin Live CSPRNG Verifier</div>
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
@@ -670,8 +672,8 @@
     <div id="toastStack" class="toast-stack" aria-live="polite"></div>
   </div>
 
-  <script src="math.js?v=20"></script>
-  <script src="eras.js?v=20"></script>
-  <script src="game.js?v=20"></script>
+  <script src="math.js?v=21"></script>
+  <script src="eras.js?v=21"></script>
+  <script src="game.js?v=21"></script>
 </body>
 </html>
