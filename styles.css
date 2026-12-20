@@ -2467,26 +2467,58 @@ html, body {
   background: radial-gradient(circle, #ffffff 0%, #8cf8ff 52%, transparent 100%);
   box-shadow: 0 0 8px rgba(120, 232, 255, 0.75);
 }
-/* Space Age Spectacle: Split-Booster Badges, Satellite Laser Beams, Rocket Ignition Plume & Mission Control CRT */
-.split-ways-badge {
-  position: absolute; top: 3px; right: 3px; z-index: 4;
-  padding: 1px 5px; border-radius: 5px;
-  background: rgba(6, 28, 42, 0.92);
-  border: 1px solid #5cf5a4;
-  color: #a8ffd6;
-  font-family: var(--font-mono); font-size: 9.5px; font-weight: 900; line-height: 1.1;
-  box-shadow: 0 0 10px rgba(92, 245, 164, 0.45);
-  pointer-events: none;
+/* Space Age Spectacle: Live Split-Reel Expansion, Satellite Laser Beams, Rocket Ignition Plume & Mission Control CRT */
+.reel-strip-track.reel-split-expanded .sym-cell {
+  overflow: hidden;
+  transition: height 0.38s cubic-bezier(0.22, 1, 0.36, 1), padding 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.30s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reel-strip-track.reel-split-expanded .sym-cell svg {
+  width: auto;
+  height: 86%;
+  max-width: 86%;
+  max-height: 86%;
+}
+.reel-strip-track.reel-split-expanded.split-expanded-active .sym-cell {
+  height: calc(var(--cell-h) * var(--grid-rows, 4) / var(--col-rows, 4));
+}
+.reel-strip-track.reel-split-expanded .sym-cell.split-born-cell {
+  height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  opacity: 0;
+  transform: scaleY(0.15) scaleX(0.76);
+  transition-delay: var(--split-delay, 0ms);
+}
+.reel-strip-track.reel-split-expanded.split-expanded-active .sym-cell.split-born-cell {
+  height: calc(var(--cell-h) * var(--grid-rows, 4) / var(--col-rows, 4));
+  padding: 2px;
+  opacity: 1;
+  transform: scaleY(1) scaleX(1);
+}
+.sym-cell.split-expanded-cell .sym-cell-inner {
+  border-color: rgba(92, 245, 164, 0.72);
+  background: radial-gradient(circle at 50% 45%, rgba(92, 245, 164, 0.16), rgba(8, 22, 36, 0.45));
+  box-shadow: inset 0 0 12px rgba(92, 245, 164, 0.22);
+}
+.sym-cell.split-charge-pulse .sym-cell-inner {
+  animation: splitChargePulse 0.18s ease-out forwards;
+  border-color: #82ffbe;
+  box-shadow: inset 0 0 18px rgba(120, 255, 190, 0.55), 0 0 18px rgba(92, 245, 164, 0.65);
+}
+@keyframes splitChargePulse {
+  0%   { transform: scale(1); }
+  65%  { transform: scale(1.08); }
+  100% { transform: scale(0.96); }
 }
 .sym-cell.split-boost-pop .sym-cell-inner {
-  animation: splitBoostPop 0.42s cubic-bezier(0.18, 1.32, 0.36, 1);
-  border-color: #5cf5a4;
-  box-shadow: inset 0 0 14px rgba(92, 245, 164, 0.4), 0 0 14px rgba(92, 245, 164, 0.35);
+  animation: splitBoostPop 0.44s cubic-bezier(0.18, 1.32, 0.36, 1);
+  border-color: #6cffb2;
+  box-shadow: inset 0 0 15px rgba(92, 245, 164, 0.42), 0 0 14px rgba(92, 245, 164, 0.36);
 }
 @keyframes splitBoostPop {
-  0%   { transform: scale(0.84); filter: brightness(1.9); }
-  55%  { transform: scale(1.08); filter: brightness(1.3); }
-  100% { transform: scale(1);    filter: brightness(1); }
+  0%   { transform: scale(0.86); }
+  55%  { transform: scale(1.06); }
+  100% { transform: scale(1); }
 }
 .reel-col.split-reel-locked {
   box-shadow: inset 0 0 0 1.5px rgba(92, 245, 164, 0.72), inset 0 0 18px rgba(92, 245, 164, 0.16);

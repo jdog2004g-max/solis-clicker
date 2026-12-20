@@ -1980,7 +1980,7 @@
     return parts.join('  ·  ') + (tags.length ? `  [${tags.join(' + ')}]` : '');
   }
 
-  function makeCellHTML(sym, orbPrize, wildMult, stake, extraCls = '', duelMult = null, duelReveal = false, runeSpot = 0, radarLock = 0, radarPop = false, splitFactor = 0) {
+  function makeCellHTML(sym, orbPrize, wildMult, stake, extraCls = '', duelMult = null, duelReveal = false, runeSpot = 0, radarLock = 0, radarPop = false, dataRow = -1, inlineStyle = '') {
     const orbSym = eraCfg().orbSym;
     let badge = '';
     if (sym === orbSym && orbPrize) {
@@ -1989,9 +1989,6 @@
     }
     if (duelMult && sym !== 'GEAR_MULT' && sym !== 'SPLIT_BOOST') {
       badge += `<span class="duel-mult-badge${duelReveal ? ' duel-pop-reveal' : ''}">${duelMult}×</span>`;
-    }
-    if (splitFactor >= 2) {
-      badge += `<span class="split-ways-badge">${splitFactor}×W</span>`;
     }
     let runeCls = '';
     if (runeSpot >= 2) {
@@ -2003,20 +2000,52 @@
     }
     const gwCls = (sym === 'GW' || sym === 'GW_G' || sym === 'GW_R' || sym === 'GW_N' || sym === 'GW_C' || sym === 'GW_I' || sym === 'GW_W' || sym === 'GW_A') ? ' golden-wild-cell' : '';
     const blkCls = sym === 'BLANK' ? ' blank-cell' : '';
-    return `<div class="sym-cell ${extraCls}${gwCls}${blkCls}${runeCls}" data-sym="${sym}"><div class="sym-cell-inner">${getSymbolSVG(sym, wildMult, duelMult)}${badge}</div></div>`;
+    const rowAttr = dataRow >= 0 ? ` data-row="${dataRow}"` : '';
+    const styleAttr = inlineStyle ? ` style="${inlineStyle}"` : '';
+    return `<div class="sym-cell ${extraCls}${gwCls}${blkCls}${runeCls}" data-sym="${sym}"${rowAttr}${styleAttr}><div class="sym-cell-inner">${getSymbolSVG(sym, wildMult, duelMult)}${badge}</div></div>`;
   }
 
   function renderStaticGrid(grid, orbPrizes, wildMult, stake, opts = {}) {
-    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null, gearValGrid = null, gearLitSet = null, gearSpinSet = null, gearRevealSet = null, gearHideVal = false, radarLocks = null, newRadarSet = null, paraDropSet = null, splitMap = null, splitPopSet = null, lockedSplits = null } = opts;
+    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null, gearValGrid = null, gearLitSet = null, gearSpinSet = null, gearRevealSet = null, gearHideVal = false, radarLocks = null, newRadarSet = null, paraDropSet = null, splitMap = null, splitPopSet = null, splitChargeSet = null, lockedSplits = null, splitAnimate = false } = opts;
     const { cols, rows } = eraMeta();
+    const cfg = eraCfg();
+    const animateTracks = [];
     for (let c = 0; c < cols; c++) {
       const track = dom.reelTracks[c];
       track.classList.remove('fast-blur');
       track.style.transform = '';
       if (dom.reelCols[c]) dom.reelCols[c].classList.toggle('split-reel-locked', Boolean(lockedSplits && lockedSplits[c] >= 2));
+      const rowUnits = [];
+      let colTotalRows = 0;
+      for (let r = 0; r < rows; r++) {
+        const sym = grid[c][r], key = `${c},${r}`;
+        let u = 1;
+        if (splitMap && splitMap[key] && splitMap[key].factor >= 2) {
+          u = splitMap[key].factor;
+        } else if (r === 0 && lockedSplits && lockedSplits[c] >= 2 && sym !== 'BLANK' && sym !== cfg.orbSym && !cfg.isScatter(sym)) {
+          u = lockedSplits[c];
+        }
+        rowUnits.push(u);
+        colTotalRows += u;
+      }
+      const isExpandedCol = colTotalRows > rows;
+      if (isExpandedCol) {
+        track.style.setProperty('--col-rows', String(colTotalRows));
+        track.classList.add('reel-split-expanded');
+        if (splitAnimate) {
+          track.classList.remove('split-expanded-active');
+          animateTracks.push(track);
+        } else {
+          track.classList.add('split-expanded-active');
+        }
+      } else {
+        track.classList.remove('reel-split-expanded', 'split-expanded-active');
+        track.style.removeProperty('--col-rows');
+      }
       let html = '';
       for (let r = 0; r < rows; r++) {
         const sym = grid[c][r], key = `${c},${r}`, clsList = [];
+        const u = rowUnits[r];
         if (strikeMask && strikeMask[c]?.[r]) clsList.push('cascade-strike');
         else if (shatterMask && shatterMask[c]?.[r]) clsList.push('cascade-shatter');
         else if (anyWin && winCellMask) clsList.push(winCellMask[c][r] ? 'win-hit' : 'win-dim');
@@ -2029,6 +2058,8 @@
         if (gearSpinSet && gearSpinSet.has(key)) clsList.push('gear-spinning');
         if (gearRevealSet && gearRevealSet.has(key)) clsList.push('gear-reveal-pop');
         if (paraDropSet && paraDropSet.has(key)) clsList.push('para-drop-anim');
+        if (splitChargeSet && splitChargeSet.has(key)) clsList.push('split-charge-pulse');
+        if (u >= 2) clsList.push('split-expanded-cell');
         if (splitPopSet && splitPopSet.has(key)) clsList.push('split-boost-pop');
         let dm = duelMults ? duelMults[key] : (stickyMap && stickyMap[key] ? stickyMap[key].mult : null);
         if (!dm && sym === 'GEAR_MULT') {
@@ -2039,10 +2070,22 @@
         const rSpot = runeSpots && runeSpots[c] ? (runeSpots[c][r] || 0) : 0;
         const rLock = radarLocks && radarLocks[key] ? radarLocks[key] : 0;
         const rPop = Boolean(newRadarSet && newRadarSet.has(key));
-        const spFactor = Math.max(splitMap && splitMap[key] ? splitMap[key].factor : 0, lockedSplits && lockedSplits[c] >= 2 ? lockedSplits[c] : 0);
-        html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, clsList.join(' '), dm, rev, rSpot, rLock, rPop, spFactor);
+        const baseCls = clsList.join(' ');
+        for (let copy = 0; copy < u; copy++) {
+          const isBorn = splitAnimate && u >= 2 && copy > 0;
+          const cellCls = isBorn ? `${baseCls} split-born-cell` : baseCls;
+          const cellStyle = isBorn ? `--split-delay:${copy * 45}ms;` : '';
+          html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, cellCls, dm, rev, rSpot, rLock, rPop, r, cellStyle);
+        }
       }
       track.innerHTML = html;
+    }
+    if (animateTracks.length > 0) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          for (const tr of animateTracks) tr.classList.add('split-expanded-active');
+        });
+      });
     }
   }
 
@@ -2090,8 +2133,17 @@
 
   function getCellCenterInViewport(col, row) {
     const colEl = dom.reelCols[col];
-    const cellH = getCellHeight();
+    const track = dom.reelTracks[col];
     const cx = colEl ? (colEl.offsetLeft + colEl.offsetWidth * 0.5) : ((col + 0.5) * 90);
+    if (track) {
+      const cells = track.querySelectorAll(`.sym-cell[data-row="${row}"]`);
+      if (cells.length > 0) {
+        let sumY = 0;
+        for (const el of cells) sumY += el.offsetTop + el.offsetHeight * 0.5;
+        return { cx, cy: (colEl ? colEl.offsetTop : 0) + sumY / cells.length };
+      }
+    }
+    const cellH = getCellHeight();
     const cy = (row + 0.5) * cellH + (colEl ? colEl.offsetTop : 0);
     return { cx, cy };
   }
@@ -3195,6 +3247,8 @@
 
       const startY = -(fillerCount + rows) * cellH;
       const track = dom.reelTracks[c];
+      track.classList.remove('reel-split-expanded', 'split-expanded-active');
+      track.style.removeProperty('--col-rows');
       track.innerHTML = html;
       track.style.transform = `translateY(${Math.round(startY)}px)`;
       track.classList.add('fast-blur');
@@ -7234,7 +7288,7 @@
         missionMult = Math.min(10, missionMult + 1);
         showCascadeMultPill(missionMult, 'MISSION');
       }
-      await animateApolloReveal(ev, orbPrizes, h.wildMult, stake, lockedSplits);
+      await animateApolloReveal(ev, orbPrizes, h.wildMult, stake, lockedSplits, rawGrid);
       runtime.currentGrid = ev.resolvedGrid.map((col) => [...col]);
 
       if (ev.totalWin > 0) {
@@ -8307,18 +8361,38 @@
     }
   }
 
-  async function animateApolloReveal(ev, orbPrizes, wildMult, stake, lockedSplits = null) {
+  async function animateApolloReveal(ev, orbPrizes, wildMult, stake, lockedSplits = null, rawGrid = null) {
     const splitPopSet = new Set(ev.splitEvents.map((s) => `${s.col},${s.row}`));
+    const hasLockedSplit = Boolean(lockedSplits && Object.values(lockedSplits).some((f) => f >= 2));
+    const preLaserGrid = (rawGrid && ev.laserEvents.length > 0)
+      ? rawGrid.map((col, c) => col.map((s, r) => (ev.splitMap[`${c},${r}`] ? ev.splitMap[`${c},${r}`].sym : s)))
+      : ev.resolvedGrid;
     if (ev.splitEvents.length > 0 && !document.hidden) {
       sfx.telemetryBeep();
-      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
-        duelMults: ev.laserMap, splitMap: ev.splitMap, splitPopSet, lockedSplits,
+      if (rawGrid) {
+        renderStaticGrid(rawGrid, orbPrizes, wildMult, stake, { splitChargeSet: splitPopSet, lockedSplits: null });
+        await sleep(Math.round(145 / getActiveSpinSpeed()));
+      }
+      renderStaticGrid(preLaserGrid, orbPrizes, wildMult, stake, {
+        splitMap: ev.splitMap, splitPopSet, lockedSplits, splitAnimate: true,
       });
       spawnGridWinPopup(ev.splitEvents.map((s) => ({ col: s.col, row: s.row })), `${ev.totalWays.toLocaleString()} WAYS!`);
+      await sleep(Math.round(440 / getActiveSpinSpeed()));
+    } else if (hasLockedSplit && !document.hidden) {
+      sfx.telemetryBeep();
+      const lockedPopSet = new Set();
+      for (const [cStr, f] of Object.entries(lockedSplits)) if (f >= 2) lockedPopSet.add(`${cStr},0`);
+      renderStaticGrid(preLaserGrid, orbPrizes, wildMult, stake, {
+        splitMap: ev.splitMap, splitPopSet: lockedPopSet, lockedSplits, splitAnimate: true,
+      });
       await sleep(Math.round(340 / getActiveSpinSpeed()));
     }
     if (ev.laserEvents.length > 0 && !document.hidden && dom.fxOverlaySvg) {
       sfx.laserZap();
+      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+        duelMults: ev.laserMap, revealDuelSet: new Set(ev.laserEvents.map((l) => `${l.col},${l.row}`)),
+        splitMap: ev.splitMap, lockedSplits,
+      });
       const vpW = dom.reelsViewport.clientWidth || 420;
       const lines = ev.laserEvents.map((le) => {
         const pt = getCellCenterInViewport(le.col, le.row);
@@ -8326,10 +8400,6 @@
                 <line class="apollo-laser-core" x1="${(vpW * 0.5).toFixed(1)}" y1="-6" x2="${pt.cx.toFixed(1)}" y2="${pt.cy.toFixed(1)}"/>`;
       }).join('');
       dom.fxOverlaySvg.innerHTML = lines;
-      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
-        duelMults: ev.laserMap, revealDuelSet: new Set(ev.laserEvents.map((l) => `${l.col},${l.row}`)),
-        splitMap: ev.splitMap, lockedSplits,
-      });
       spawnGridWinPopup(ev.laserEvents.map((l) => ({ col: l.col, row: l.row })), `LASER WILD ${ev.laserEvents.map((l) => `${l.mult}×`).join(' + ')}!`);
       await sleep(Math.round(380 / getActiveSpinSpeed()));
       clearFxOverlay();
@@ -8354,7 +8424,7 @@
       runtime.hotStreak = 0;
     }
 
-    await animateApolloReveal(ev, orbPrizes, h.wildMult, stake, null);
+    await animateApolloReveal(ev, orbPrizes, h.wildMult, stake, null, grid);
     runtime.currentGrid = ev.resolvedGrid.map((col) => [...col]);
     setAmbienceIntensity(runtime.hotStreak >= 2);
 
