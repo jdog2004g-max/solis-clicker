@@ -761,17 +761,18 @@ html, body {
 
 /* Overlays + Interactive Pick-a-Relic Mini-Game */
 .cabinet-overlay {
-  display: none; position: absolute; inset: 0; z-index: 15;
-  align-items: center; justify-content: center; padding: 16px;
+  display: none; position: absolute; inset: 0; z-index: 28;
+  align-items: center; justify-content: center; padding: 14px;
   background: radial-gradient(circle at 50% 45%, rgba(30, 19, 8, 0.9), rgba(8, 6, 4, 0.95));
   border-radius: 14px; text-align: center; cursor: pointer;
+  overflow-y: auto;
 }
 .cabinet-overlay.active { display: flex; animation: ovFade 0.2s ease-out; }
 .cabinet-overlay.no-backdrop-dismiss { cursor: default; }
 @keyframes ovFade { from { opacity: 0; } to { opacity: 1; } }
 
 .overlay-card {
-  max-width: 470px; width: 100%; padding: 20px 24px; border-radius: 14px;
+  max-width: 470px; width: 100%; max-height: 100%; overflow-y: auto; padding: 18px 22px; border-radius: 14px;
   background: linear-gradient(180deg, #322414, #19120b);
   border: 2px solid var(--gold-bright);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.88), 0 0 36px rgba(246, 198, 72, 0.28);
@@ -1404,7 +1405,7 @@ html, body {
 /* =========================================================================
    GREECE LIGHTNING CASCADES, ROME DUEL CLASH, AMBIENCE & SPRING UI POLISH
    ========================================================================= */
-.cabinet-outer > *:not(.era-ambience):not(.cabinet-overlay):not(.cabinet-event-fx) { position: relative; z-index: 1; }
+.cabinet-outer > *:not(.era-ambience):not(.cabinet-overlay):not(.cabinet-event-fx):not(.bonus-curtain) { position: relative; z-index: 1; }
 
 /* Subtle Era Ambient Particle Layer */
 .era-ambience {
@@ -1491,7 +1492,7 @@ html, body {
 /* Full-Cabinet Trigger FX: Olympus Lightning Storm & Poseidon Tidal Wave */
 .cabinet-outer > .cabinet-event-fx {
   display: none;
-  position: absolute; inset: 0; z-index: 14;
+  position: absolute; inset: 0; z-index: 18;
   border-radius: inherit; overflow: hidden; pointer-events: none;
 }
 .cabinet-outer > .cabinet-event-fx.storm-active,

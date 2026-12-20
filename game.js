@@ -126,6 +126,7 @@
       pantheonFilter: 'all',
       spinSpeedIdx: 2,
       bonusSpeedIdx: 2,
+      bonusMode: 'interactive',
       buyMode: '1',
       eras: {
         egypt: defaultEraState('egypt'),
@@ -234,6 +235,9 @@
       pantheonFilter: typeof p.pantheonFilter === 'string' ? p.pantheonFilter : 'all',
       spinSpeedIdx: (typeof p.spinSpeedIdx === 'number' && p.spinSpeedIdx >= 0 && p.spinSpeedIdx <= 4) ? Math.round(p.spinSpeedIdx) : 2,
       bonusSpeedIdx: (typeof p.bonusSpeedIdx === 'number' && p.bonusSpeedIdx >= 0 && p.bonusSpeedIdx <= 4) ? Math.round(p.bonusSpeedIdx) : 2,
+      bonusMode: (p.bonusMode === 'autoWatch' || p.bonusMode === 'fast' || p.bonusMode === 'interactive')
+        ? p.bonusMode
+        : (eras[activeEra]?.fastBonusOn ? 'fast' : 'interactive'),
       buyMode: (p.buyMode === '5' || p.buyMode === 'all') ? p.buyMode : '1',
       eras,
       lastSavedAt: p.lastSavedAt || Date.now(),
@@ -1048,6 +1052,25 @@
     });
   }
 
+  function getBonusMode() {
+    const m = rootState.bonusMode || 'interactive';
+    if (m === 'fast' && !isFastBonusUnlocked()) return 'interactive';
+    return (m === 'autoWatch' || m === 'fast') ? m : 'interactive';
+  }
+  function syncFastBonusFlag() {
+    state.fastBonusOn = (getBonusMode() === 'fast');
+  }
+
+  function cleanupTransientFx() {
+    document.querySelectorAll('.flying-orb, .flying-orb-trail, .bonus-curtain, .hold-era-fx, .hold-val-pop, .grid-win-popup').forEach((el) => el.remove());
+    document.querySelectorAll('.bonus-pop-source').forEach((el) => el.classList.remove('bonus-pop-source'));
+    if (dom.vessels) {
+      for (const k of ['B', 'G', 'R']) {
+        if (dom.vessels[k]) dom.vessels[k].classList.remove('vessel-shimmer', 'vessel-burst-pop', 'vessel-feed');
+      }
+    }
+  }
+
   function abortActiveSpinOrBonus() {
     runtime.runToken = (runtime.runToken || 0) + 1;
     runtime.countUpToken = (runtime.countUpToken || 0) + 1;
@@ -1069,6 +1092,7 @@
       dom.cabinetEventFx.className = 'cabinet-event-fx';
       dom.cabinetEventFx.innerHTML = '';
     }
+    cleanupTransientFx();
     clearSuspenseVisuals();
     clearFxOverlay();
     hideCascadeMultPill();
@@ -1610,14 +1634,16 @@
     });
   }
 
-  // Punchy ~1s Era-themed transition curtain into non-FS bonuses (respects Bonus Speed & Fast-Bonus)
+  // Punchy ~1s Era-themed transition curtain directly ON the reels (respects Bonus Speed & Fast-Bonus)
   async function showBonusCurtain(kicker, title, eraKey = eraId()) {
-    if (state.fastBonusOn || document.hidden || !dom.cabinetOuter) return;
+    const mount = dom.reelsViewport || dom.cabinetOuter;
+    if (state.fastBonusOn || document.hidden || !mount) return;
     ensureMobilePlayForBonus();
+    mount.querySelectorAll('.bonus-curtain').forEach((el) => el.remove());
     const cur = document.createElement('div');
     cur.className = `bonus-curtain curtain-${eraKey}`;
     cur.innerHTML = `<div class="bonus-curtain-bar"></div><div class="bonus-curtain-inner"><div class="bonus-curtain-kicker">${kicker}</div><div class="bonus-curtain-title">${title}</div></div>`;
-    dom.cabinetOuter.appendChild(cur);
+    mount.appendChild(cur);
     sfx.vesselPop();
     const dur = scaleBonusMs(920, 300);
     try {
@@ -1672,44 +1698,47 @@
     }, () => { finishRoll(); });
   }
 
-  // Reusable interactive bonus selector: full manual play + 3.5s Auto-Pick countdown when Auto-Play is active
-  function waitForInteractiveChoice(items, { defaultIndex = 0, hintEl = null, countdownMs = 3500 } = {}) {
+  // Reusable interactive bonus selector:
+  // - Bonus: Interactive (default) waits for YOU to click a choice (never auto-clicks!)
+  // - Bonus: Auto-Watch auto-chooses after a brisk beat while still playing the full animated bonus!
+  function waitForInteractiveChoice(items, { defaultIndex = 0, hintEl = null, countdownMs = 1050, onAutoPick = null } = {}) {
     return abortablePromise((resolve) => {
       let settled = false;
       let timerId = null;
       let tickId = null;
       const cleanups = [];
-      const finish = (val) => {
+      const finish = (val, wasAuto = false) => {
         if (settled) return;
         settled = true;
         if (timerId) clearTimeout(timerId);
         if (tickId) clearInterval(tickId);
         for (const fn of cleanups) fn();
         if (hintEl) hintEl.textContent = '';
+        if (wasAuto && onAutoPick) onAutoPick(val);
         resolve(val);
       };
       items.forEach((it, idx) => {
         const el = it.el || it;
         const val = Object.prototype.hasOwnProperty.call(it, 'value') ? it.value : idx;
         if (!el || el.disabled) return;
-        const onClick = () => finish(val);
+        const onClick = (ev) => { if (ev) ev.stopPropagation(); finish(val, false); };
         el.addEventListener('click', onClick);
         cleanups.push(() => el.removeEventListener('click', onClick));
       });
-      if (state.autoPlayOn && items.length > 0) {
+      if (getBonusMode() === 'autoWatch' && items.length > 0) {
         const safeIdx = Math.min(items.length - 1, Math.max(0, defaultIndex));
         const defIt = items[safeIdx];
         const defVal = Object.prototype.hasOwnProperty.call(defIt, 'value') ? defIt.value : safeIdx;
-        const waitMs = Math.max(900, Math.round(countdownMs / Math.sqrt(getBonusSpeed())));
+        const waitMs = Math.max(420, Math.round(countdownMs / Math.sqrt(getBonusSpeed())));
         const endAt = performance.now() + waitMs;
         const updateHint = () => {
           if (!hintEl || settled) return;
           const rem = Math.max(0, (endAt - performance.now()) / 1000);
-          hintEl.textContent = `Auto-Play: auto-selecting in ${rem.toFixed(1)}s (tap any choice to override)`;
+          hintEl.textContent = `Auto-Watch: choosing in ${rem.toFixed(1)}s (click to choose yourself)`;
         };
         updateHint();
         tickId = setInterval(updateHint, 100);
-        timerId = setTimeout(() => finish(defVal), waitMs);
+        timerId = setTimeout(() => finish(defVal, true), waitMs);
       } else if (hintEl) {
         hintEl.textContent = '';
       }
@@ -1758,38 +1787,34 @@
         ${sealSVG}
         <span class="seal-title">SEAL ${['I', 'II', 'III'][i]}</span>
         <span class="seal-desc">Click to Crack</span>
-      </button>`).join('')}</div>`;
+      </button>`).join('')}</div><div id="pickRelicAutoHint" class="auto-pick-hint"></div>`;
 
-    return abortablePromise((resolve) => {
-      const btns = Array.from(dom.ovCustomArea.querySelectorAll('.seal-btn'));
-      let picked = false;
-      btns.forEach((btn) => {
-        btn.addEventListener('click', async (ev) => {
-          ev.stopPropagation();
-          if (picked) return;
-          picked = true;
-          const idx = Number(btn.dataset.seal);
-          const chosen = options[idx];
-          sfx.sealCrack();
-          const r = btn.getBoundingClientRect();
-          spawnParticleBurst(r.left + r.width / 2, r.top + r.height / 2, '#ffe484', 20);
-          btns.forEach((b, bi) => {
-            b.disabled = true;
-            const o = options[bi];
-            b.classList.toggle('chosen', bi === idx);
-            b.classList.toggle('unpicked', bi !== idx);
-            b.querySelector('.seal-title').textContent = o.title;
-            b.querySelector('.seal-desc').textContent = bi === idx ? 'WON!' : o.desc;
-          });
-          dom.ovSub.textContent = `Seal cracked! Granted ${chosen.title} for this entire Free Spins bonus!`;
-          await sleep(scaleBonusMs(1100, 320));
-          dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
-          dom.ovCustomArea.innerHTML = '';
-          dom.ovBtn.style.display = 'inline-block';
-          resolve(chosen);
-        });
-      });
+    const btns = Array.from(dom.ovCustomArea.querySelectorAll('.seal-btn'));
+    const idx = await waitForInteractiveChoice(
+      btns.map((el, i) => ({ el, value: i })),
+      { defaultIndex: csprngInt(3), hintEl: $('pickRelicAutoHint'), countdownMs: 1050 }
+    );
+    const btn = btns[idx];
+    const chosen = options[idx];
+    sfx.sealCrack();
+    if (btn) {
+      const r = btn.getBoundingClientRect();
+      spawnParticleBurst(r.left + r.width / 2, r.top + r.height / 2, '#ffe484', 20);
+    }
+    btns.forEach((b, bi) => {
+      b.disabled = true;
+      const o = options[bi];
+      b.classList.toggle('chosen', bi === idx);
+      b.classList.toggle('unpicked', bi !== idx);
+      b.querySelector('.seal-title').textContent = o.title;
+      b.querySelector('.seal-desc').textContent = bi === idx ? 'WON!' : o.desc;
     });
+    dom.ovSub.textContent = `Seal cracked! Granted ${chosen.title} for this entire Free Spins bonus!`;
+    await sleep(scaleBonusMs(1050, 320));
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+    return chosen;
   }
 
   /* ----- Big Hits History, Session Sparkline & Auto-Play Smart Stops ----- */
@@ -2105,61 +2130,74 @@
       orb.style.left = `${startX.toFixed(1)}px`;
       orb.style.top = `${startY.toFixed(1)}px`;
       document.body.appendChild(orb);
-      orbs.push({ orb, startX, startY, endX: tRect.left + tRect.width * 0.5, endY: tRect.top + tRect.height * 0.5, key: sc.key, info });
+      const failTimer = setTimeout(() => orb.remove(), flyMs + 700);
+      orbs.push({ orb, failTimer, startX, startY, endX: tRect.left + tRect.width * 0.5, endY: tRect.top + tRect.height * 0.5, key: sc.key, info });
     }
     if (!orbs.length) return;
 
-    // Force layout so the browser always paints the symbol start position before flying to the vessel
-    void orbs[0].orb.offsetWidth;
-    for (const o of orbs) {
-      o.orb.style.left = `${o.endX.toFixed(1)}px`;
-      o.orb.style.top = `${o.endY.toFixed(1)}px`;
-      o.orb.style.transform = 'translate(-50%, -50%) scale(0.62)';
-    }
-
-    // Spawn luminous trail sparkles along each orb's path so the flight toward the vessel is unmistakably visible
-    if (!rootState.lowFx) {
-      [0.33, 0.66].forEach((frac) => {
-        setTimeout(() => {
-          for (const o of orbs) {
-            const tr = document.createElement('div');
-            tr.className = 'flying-orb-trail';
-            tr.style.background = o.info.color;
-            tr.style.boxShadow = `0 0 10px 3px ${o.info.color}`;
-            tr.style.left = `${(o.startX + (o.endX - o.startX) * frac).toFixed(1)}px`;
-            tr.style.top = `${(o.startY + (o.endY - o.startY) * (frac * 0.92)).toFixed(1)}px`;
-            document.body.appendChild(tr);
-            setTimeout(() => tr.remove(), 350);
-          }
-        }, Math.round(flyMs * frac));
-      });
-    }
-
-    await sleep(flyMs + 25);
-    sourceCells.forEach((el) => el.classList.remove('bonus-pop-source'));
-
+    const trailTimers = [];
     const hitKeys = [...new Set(orbs.map((o) => o.key))];
-    for (const o of orbs) {
-      o.orb.remove();
-      const didPop = Boolean(poppedMask & o.info.bit);
-      spawnParticleBurst(o.endX, o.endY, o.info.color, didPop ? 20 : 10);
-    }
-
-    sfx.vesselShimmer();
-    hitKeys.forEach((k) => dom.vessels[k].classList.add('vessel-shimmer'));
-    const teaseMs = state.fastBonusOn ? 200 : Math.max(180, Math.round((poppedMask ? 400 : 300) / Math.sqrt(spd)));
-    await sleep(teaseMs);
-    hitKeys.forEach((k) => dom.vessels[k].classList.remove('vessel-shimmer'));
-
-    if (poppedMask) {
-      const poppedKeys = hitKeys.filter((k) => Boolean(poppedMask & FEATURE_INFO[k].bit));
-      if (poppedKeys.length) {
-        sfx.vesselPop();
-        triggerCabinetShake();
-        poppedKeys.forEach((k) => dom.vessels[k].classList.add('vessel-burst-pop'));
-        await sleep(state.fastBonusOn ? 200 : 320);
-        poppedKeys.forEach((k) => dom.vessels[k].classList.remove('vessel-burst-pop'));
+    try {
+      // Force layout so the browser always paints the symbol start position before flying to the vessel
+      void orbs[0].orb.offsetWidth;
+      for (const o of orbs) {
+        o.orb.style.left = `${o.endX.toFixed(1)}px`;
+        o.orb.style.top = `${o.endY.toFixed(1)}px`;
+        o.orb.style.transform = 'translate(-50%, -50%) scale(0.62)';
       }
+
+      // Spawn luminous trail sparkles along each orb's path so the flight toward the vessel is unmistakably visible
+      if (!rootState.lowFx) {
+        [0.33, 0.66].forEach((frac) => {
+          const tid = setTimeout(() => {
+            for (const o of orbs) {
+              const tr = document.createElement('div');
+              tr.className = 'flying-orb-trail';
+              tr.style.background = o.info.color;
+              tr.style.boxShadow = `0 0 10px 3px ${o.info.color}`;
+              tr.style.left = `${(o.startX + (o.endX - o.startX) * frac).toFixed(1)}px`;
+              tr.style.top = `${(o.startY + (o.endY - o.startY) * (frac * 0.92)).toFixed(1)}px`;
+              document.body.appendChild(tr);
+              setTimeout(() => tr.remove(), 350);
+            }
+          }, Math.round(flyMs * frac));
+          trailTimers.push(tid);
+        });
+      }
+
+      await sleep(flyMs + 25);
+      sourceCells.forEach((el) => el.classList.remove('bonus-pop-source'));
+
+      for (const o of orbs) {
+        clearTimeout(o.failTimer);
+        o.orb.remove();
+        const didPop = Boolean(poppedMask & o.info.bit);
+        spawnParticleBurst(o.endX, o.endY, o.info.color, didPop ? 20 : 10);
+      }
+
+      sfx.vesselShimmer();
+      hitKeys.forEach((k) => dom.vessels[k].classList.add('vessel-shimmer'));
+      const teaseMs = state.fastBonusOn ? 200 : Math.max(180, Math.round((poppedMask ? 400 : 300) / Math.sqrt(spd)));
+      await sleep(teaseMs);
+      hitKeys.forEach((k) => dom.vessels[k].classList.remove('vessel-shimmer'));
+
+      if (poppedMask) {
+        const poppedKeys = hitKeys.filter((k) => Boolean(poppedMask & FEATURE_INFO[k].bit));
+        if (poppedKeys.length) {
+          sfx.vesselPop();
+          triggerCabinetShake();
+          poppedKeys.forEach((k) => dom.vessels[k].classList.add('vessel-burst-pop'));
+          await sleep(state.fastBonusOn ? 200 : 320);
+          poppedKeys.forEach((k) => dom.vessels[k].classList.remove('vessel-burst-pop'));
+        }
+      }
+    } finally {
+      for (const tid of trailTimers) clearTimeout(tid);
+      for (const o of orbs) { clearTimeout(o.failTimer); o.orb.remove(); }
+      sourceCells.forEach((el) => el.classList.remove('bonus-pop-source'));
+      hitKeys.forEach((k) => {
+        if (dom.vessels[k]) dom.vessels[k].classList.remove('vessel-shimmer', 'vessel-burst-pop');
+      });
     }
   }
 
@@ -4438,7 +4476,7 @@
 
     const spinBtn = $('btnSpinDualWheel');
     const hintEl = $('dualWheelAutoHint');
-    await waitForInteractiveChoice([spinBtn], { defaultIndex: 0, hintEl, countdownMs: 3500 });
+    await waitForInteractiveChoice([spinBtn], { defaultIndex: 0, hintEl, countdownMs: 1100 });
     spinBtn.disabled = true;
     sfx.vesselPop();
 
@@ -4644,7 +4682,7 @@
       const items = doors.map((el, i) => ({ el, value: `door_${i}` }));
       if (bankBtn) items.push({ el: bankBtn, value: 'bank' });
       const defIdx = floor >= 3 ? items.length - 1 : csprngInt(3);
-      const choice = await waitForInteractiveChoice(items, { defaultIndex: defIdx, hintEl: $('mazeAutoHint'), countdownMs: 3500 });
+      const choice = await waitForInteractiveChoice(items, { defaultIndex: defIdx, hintEl: $('mazeAutoHint'), countdownMs: 1100 });
 
       doors.forEach((b) => { b.disabled = true; });
       if (bankBtn) bankBtn.disabled = true;
@@ -5113,7 +5151,7 @@
       tacticBtns.forEach((b) => { b.disabled = false; b.classList.remove('picked'); });
       const choice = await waitForInteractiveChoice(
         tacticBtns.map((el) => ({ el, value: el.dataset.t })),
-        { defaultIndex: 1, hintEl, countdownMs: 3500 }
+        { defaultIndex: 1, hintEl, countdownMs: 1100 }
       );
       tacticBtns.forEach((b) => { b.disabled = true; if (b.dataset.t === choice) b.classList.add('picked'); });
       const legBoost = choice === 'risk' ? 1.85 : choice === 'turbo' ? 1.45 : 1.0;
@@ -6037,7 +6075,7 @@
       stanceBtns.forEach((b) => { b.disabled = false; b.classList.remove('picked'); });
       const stance = await waitForInteractiveChoice(
         stanceBtns.map((el) => ({ el, value: el.dataset.st })),
-        { defaultIndex: 1, hintEl, countdownMs: 3500 }
+        { defaultIndex: 1, hintEl, countdownMs: 1100 }
       );
       stanceBtns.forEach((b) => { b.disabled = true; if (b.dataset.st === stance) b.classList.add('picked'); });
 
@@ -6170,7 +6208,7 @@
       const btns = Array.from(dom.ovCustomArea.querySelectorAll('[data-atk]'));
       const pick = await waitForInteractiveChoice(
         btns.map((el) => ({ el, value: el.dataset.atk })),
-        { defaultIndex: 0, hintEl: $('dragonAutoHint'), countdownMs: 3500 }
+        { defaultIndex: 0, hintEl: $('dragonAutoHint'), countdownMs: 1100 }
       );
       btns.forEach((b) => { b.disabled = true; });
       const chosenBtn = btns.find((b) => b.dataset.atk === pick) || btns[0];
@@ -6720,7 +6758,7 @@
       tacticBtns.forEach((b) => { b.disabled = false; b.classList.remove('picked'); });
       const choice = await waitForInteractiveChoice(
         tacticBtns.map((el) => ({ el, value: el.dataset.t })),
-        { defaultIndex: 1, hintEl, countdownMs: 3500 }
+        { defaultIndex: 1, hintEl, countdownMs: 1100 }
       );
       tacticBtns.forEach((b) => { b.disabled = true; if (b.dataset.t === choice) b.classList.add('picked'); });
       boilerBoostSum += choice === 'over' ? 1.9 : choice === 'stoke' ? 1.5 : 1.0;
@@ -6844,7 +6882,7 @@
       const btns = Array.from(dom.ovCustomArea.querySelectorAll('[data-vault-dial]'));
       const pickIdx = await waitForInteractiveChoice(
         btns.map((el, i) => ({ el, value: i })),
-        { defaultIndex: 1, hintEl: $('vaultAutoHint'), countdownMs: 3500 }
+        { defaultIndex: 1, hintEl: $('vaultAutoHint'), countdownMs: 1100 }
       );
       btns.forEach((b) => { b.disabled = true; });
       sfx.safeDialClick(); triggerHaptic(16);
@@ -7329,7 +7367,7 @@
       tacticBtns.forEach((b) => { b.disabled = false; b.classList.remove('picked'); });
       const choice = await waitForInteractiveChoice(
         tacticBtns.map((el) => ({ el, value: el.dataset.t })),
-        { defaultIndex: 1, hintEl, countdownMs: 3500 }
+        { defaultIndex: 1, hintEl, countdownMs: 1100 }
       );
       tacticBtns.forEach((b) => { b.disabled = true; if (b.dataset.t === choice) b.classList.add('picked'); });
 
@@ -7453,7 +7491,7 @@
       const openBtns = Array.from(dom.ovCustomArea.querySelectorAll('[data-enigma-rotor]:not([disabled])'));
       const pickRotor = await waitForInteractiveChoice(
         openBtns.map((el) => ({ el, value: Number(el.dataset.enigmaRotor) })),
-        { defaultIndex: 0, hintEl: $('enigmaAutoHint'), countdownMs: 3500 }
+        { defaultIndex: 0, hintEl: $('enigmaAutoHint'), countdownMs: 1100 }
       );
       openBtns.forEach((b) => { b.disabled = true; });
       const drumEl = $(`enigmaDrum${pickRotor}`);
@@ -7925,7 +7963,7 @@
       tacticBtns.forEach((b) => { b.disabled = false; b.classList.remove('picked'); });
       const choice = await waitForInteractiveChoice(
         tacticBtns.map((el) => ({ el, value: el.dataset.t })),
-        { defaultIndex: 1, hintEl, countdownMs: 3500 }
+        { defaultIndex: 1, hintEl, countdownMs: 1100 }
       );
       tacticBtns.forEach((b) => { b.disabled = true; if (b.dataset.t === choice) b.classList.add('picked'); });
 
@@ -8074,15 +8112,16 @@
       };
       sweepRaf = requestAnimationFrame(runSweep);
 
+      let wasAutoPicked = false;
       try {
-        await waitForInteractiveChoice([burnBtn], { defaultIndex: 0, hintEl, countdownMs: 3500 });
+        await waitForInteractiveChoice([burnBtn], { defaultIndex: 0, hintEl, countdownMs: 1100, onAutoPick: () => { wasAutoPicked = true; } });
       } finally {
         cancelAnimationFrame(sweepRaf);
       }
 
       if (burnBtn) burnBtn.disabled = true;
-      // If Auto-Play fired automatically, give a crisp Nominal/Perfect alignment
-      const effPos = state.autoPlayOn ? (44 + csprngInt(13)) : needlePos;
+      // Only auto-align when Auto-Watch fired; manual clicks always use your real needle timing!
+      const effPos = wasAutoPicked ? (44 + csprngInt(13)) : needlePos;
       if (needleEl) needleEl.style.left = `${effPos.toFixed(1)}%`;
       const dist = Math.abs(effPos - 50);
       const isPerfect = dist <= 11;
@@ -8184,6 +8223,8 @@
   async function executeSpin(isAuto = false) {
     if (runtime.phase !== 'IDLE') return;
     hideSymbolPopover();
+    cleanupTransientFx();
+    syncFastBonusFlag();
     const spinToken = runtime.runToken;
     runtime.phase = 'SPINNING';
     runtime.slamBoost = 1;
@@ -9576,7 +9617,8 @@
     if (vCnt > 0) dom.vesselsStrip.classList.add(`unlocked-${vCnt}`);
     for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('revealed', vKeys.includes(k));
 
-    dom.btnFastBonus.style.display = isFastBonusUnlocked() ? 'inline-flex' : 'none';
+    dom.btnFastBonus.style.display = 'inline-flex';
+    syncFastBonusFlag();
     const autoUnlocked = getEffAutoLevel() >= 1;
     dom.btnAutoToggle.classList.toggle('unlocked', autoUnlocked);
     if (dom.mobBtnAuto) dom.mobBtnAuto.classList.toggle('unlocked', autoUnlocked);
@@ -9858,8 +9900,10 @@
       }
     }
 
-    dom.btnFastBonus.classList.toggle('active', state.fastBonusOn);
-    setText(dom.btnFastBonus, state.fastBonusOn ? 'Bonus: Fast Auto' : 'Bonus: Interactive');
+    syncFastBonusFlag();
+    const bMode = getBonusMode();
+    dom.btnFastBonus.classList.toggle('active', bMode !== 'interactive');
+    setText(dom.btnFastBonus, bMode === 'fast' ? 'Bonus: Fast Skip' : bMode === 'autoWatch' ? 'Bonus: Auto-Watch' : 'Bonus: Interactive');
     setText(dom.btnNotation, rootState.scientific ? 'Format: Sci' : 'Format: K/M/B');
     dom.btnNotation.classList.toggle('active', rootState.scientific);
     setText(dom.btnSound, rootState.soundOn ? 'SFX: On' : 'SFX: Off');
@@ -11150,8 +11194,23 @@
   });
 
   dom.btnFastBonus.addEventListener('click', () => {
-    if (!isFastBonusUnlocked()) return;
-    state.fastBonusOn = !state.fastBonusOn; updateHud(); saveState();
+    const cur = getBonusMode();
+    const fastAvail = isFastBonusUnlocked();
+    const next = cur === 'interactive'
+      ? 'autoWatch'
+      : (cur === 'autoWatch' && fastAvail)
+        ? 'fast'
+        : 'interactive';
+    rootState.bonusMode = next;
+    syncFastBonusFlag();
+    updateHud();
+    saveState();
+    const msg = next === 'interactive'
+      ? 'Interactive bonuses now wait for your clicks!'
+      : next === 'autoWatch'
+        ? 'Auto-chooses interactive picks while still playing the full animated bonus!'
+        : 'Instant Fast-Skip enabled for rapid bonus resolution!';
+    showToast(`Bonus Mode: ${next === 'fast' ? 'Fast Skip' : next === 'autoWatch' ? 'Auto-Watch' : 'Interactive'}`, msg);
   });
   dom.btnFxMode.addEventListener('click', () => {
     rootState.lowFx = !rootState.lowFx;
