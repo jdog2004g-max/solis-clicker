@@ -2833,8 +2833,9 @@
     const sharedSplitSym = revealPool[csprngInt(revealPool.length)];
 
     // 1. Collect bonus coords & resolve Split-Boosters (2× or 3× ways per cell!)
+    const addedInCol = [0, 0, 0, 0, 0];
     for (let c = 0; c < 5; c++) {
-      for (let r = 0; r < 4; r++) {
+      for (let r = 0; r < resolvedGrid[c].length; r++) {
         const s = resolvedGrid[c][r];
         if (s === 'LUNAR_POD') podCoords.push({ col: c, row: r });
         else if (s === 'ORBIT_FS') orbitCoords.push({ col: c, row: r });
@@ -2843,9 +2844,23 @@
         else if (s === 'SPLIT_BOOST' && (isFs || h.volatility !== 'extreme')) {
           const factor = (csprngInt(100) < (h.volatility === 'high' || isFs ? 48 : 35)) ? 3 : 2;
           resolvedGrid[c][r] = sharedSplitSym;
-          splitMap[`${c},${r}`] = { factor, sym: sharedSplitSym };
-          splitEvents.push({ col: c, row: r, factor, sym: sharedSplitSym });
-          if (isFs) nextLockedSplits[c] = Math.max(nextLockedSplits[c] || 1, factor);
+          if (isFs) {
+            const curRows = resolvedGrid[c].length + addedInCol[c];
+            const targetRows = curRows >= 7 ? 7
+              : curRows === 6 ? (factor >= 3 ? 7 : 6)
+              : curRows === 5 ? 6
+              : (3 + factor);
+            const delta = Math.max(0, targetRows - curRows);
+            if (delta > 0) {
+              addedInCol[c] += delta;
+              nextLockedSplits[c] = (curRows + delta) - 3;
+              splitMap[`${c},${r}`] = { factor: 1 + delta, sym: sharedSplitSym };
+              splitEvents.push({ col: c, row: r, factor: 1 + delta, sym: sharedSplitSym });
+            }
+          } else {
+            splitMap[`${c},${r}`] = { factor, sym: sharedSplitSym };
+            splitEvents.push({ col: c, row: r, factor, sym: sharedSplitSym });
+          }
         }
       }
     }
@@ -2856,7 +2871,7 @@
       if (csprngInt(100) < laserChance) {
         const cands = [];
         for (let c = 1; c <= 3; c++) {
-          for (let r = 0; r < 4; r++) {
+          for (let r = 0; r < resolvedGrid[c].length; r++) {
             const s = resolvedGrid[c][r];
             if (s !== 'LUNAR_POD' && !isApolloScatter(s) && s !== 'BLANK' && !isApolloWild(s)) {
               cands.push({ col: c, row: r });
@@ -2875,27 +2890,24 @@
       }
     }
 
-    // 3. Compute dynamic Ways across all 5 reels (locked split expands top cell on reel, fresh splits stack up to 7/col -> 16,807 ways!)
+    // 3. Compute dynamic Ways across all 5 reels (in FS, resolvedGrid[c] already holds 4..7 real symbols!)
     const colWays = [0, 0, 0, 0, 0];
     let totalWays = 1;
     for (let c = 0; c < 5; c++) {
       let cSum = 0;
-      const lockedF = isFs ? (nextLockedSplits[c] || 1) : 1;
-      for (let r = 0; r < 4; r++) {
-        const baseCellF = (r === 0 ? lockedF : 1);
-        const cellF = Math.max(baseCellF, splitMap[`${c},${r}`]?.factor || 1);
-        cSum += cellF;
+      for (let r = 0; r < resolvedGrid[c].length; r++) {
+        cSum += splitMap[`${c},${r}`]?.factor || 1;
       }
       colWays[c] = cSum;
       totalWays *= cSum;
     }
 
     // 4. Evaluate 5-reel Split-Booster Ways Payouts + Orbital Laser Wild multipliers
-    const winCellMask = Array.from({ length: 5 }, () => [false, false, false, false]);
+    const winCellMask = Array.from({ length: 5 }, (_, c) => new Array(resolvedGrid[c].length).fill(false));
     const wins = [];
     let totalWin = 0;
     let orbitalWildCount = laserEvents.length;
-    for (let c = 0; c < 5; c++) for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 5; c++) for (let r = 0; r < resolvedGrid[c].length; r++) {
       if (isApolloWild(resolvedGrid[c][r]) && !laserMap[`${c},${r}`]) orbitalWildCount++;
     }
 
@@ -2908,11 +2920,9 @@
       const symCoords = [];
       for (let c = 0; c < 5; c++) {
         let matchUnits = 0;
-        const lockedF = isFs ? (nextLockedSplits[c] || 1) : 1;
-        for (let r = 0; r < 4; r++) {
+        for (let r = 0; r < resolvedGrid[c].length; r++) {
           const s = resolvedGrid[c][r];
-          const baseCellF = (r === 0 ? lockedF : 1);
-          const unit = Math.max(baseCellF, splitMap[`${c},${r}`]?.factor || 1);
+          const unit = splitMap[`${c},${r}`]?.factor || 1;
           if (s === sym) {
             matchUnits += unit;
             symCoords.push({ col: c, row: r });
@@ -2955,9 +2965,12 @@
     let total = 0, guard = 0;
     while (spinsLeft > 0 && guard < 120) {
       spinsLeft--; guard++;
-      const grid = stripsFs.map((st) => {
+      const grid = stripsFs.map((st, c) => {
         const L = st.length, s = csprngInt(L);
-        return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
+        const colRows = 4 + ((lockedSplits[c] >= 2) ? (lockedSplits[c] - 1) : 0);
+        const col = new Array(colRows);
+        for (let r = 0; r < colRows; r++) col[r] = st[(s + r) % L];
+        return col;
       });
       const ev = evaluateApolloGrid(grid, h, h.bonusPayMult * 0.68 * missionMult, stake, { lockedSplits, isFs: true });
       lockedSplits = ev.lockedSplits;

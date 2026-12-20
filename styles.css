@@ -2470,8 +2470,12 @@ html, body {
 }
 /* Space Age Spectacle: Live Split-Reel Expansion, Satellite Laser Beams, Rocket Ignition Plume & Mission Control CRT */
 .reel-strip-track.reel-split-expanded .sym-cell {
+  height: calc(var(--cell-h) * var(--grid-rows, 4) / var(--prev-col-rows, var(--grid-rows, 4)));
   overflow: hidden;
   transition: height 0.38s cubic-bezier(0.22, 1, 0.36, 1), padding 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.30s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reel-strip-track.fast-blur .sym-cell {
+  transition: none !important;
 }
 .reel-strip-track.reel-split-expanded .sym-cell svg {
   width: auto;

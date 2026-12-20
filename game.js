@@ -2362,7 +2362,7 @@
   }
 
   function renderStaticGrid(grid, orbPrizes, wildMult, stake, opts = {}) {
-    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null, gearValGrid = null, gearLitSet = null, gearSpinSet = null, gearRevealSet = null, gearHideVal = false, radarLocks = null, newRadarSet = null, paraDropSet = null, splitMap = null, splitPopSet = null, splitChargeSet = null, lockedSplits = null, splitAnimate = false } = opts;
+    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null, gearValGrid = null, gearLitSet = null, gearSpinSet = null, gearRevealSet = null, gearHideVal = false, radarLocks = null, newRadarSet = null, paraDropSet = null, splitMap = null, splitPopSet = null, splitChargeSet = null, lockedSplits = null, splitAnimate = false, animateCols = null } = opts;
     const { cols, rows } = eraMeta();
     const cfg = eraCfg();
     const animateTracks = [];
@@ -2371,24 +2371,23 @@
       track.classList.remove('fast-blur');
       track.style.transform = '';
       if (dom.reelCols[c]) dom.reelCols[c].classList.toggle('split-reel-locked', Boolean(lockedSplits && lockedSplits[c] >= 2));
+      const colLen = grid[c].length;
       const rowUnits = [];
       let colTotalRows = 0;
-      for (let r = 0; r < rows; r++) {
-        const sym = grid[c][r], key = `${c},${r}`;
-        let u = 1;
-        if (splitMap && splitMap[key] && splitMap[key].factor >= 2) {
-          u = splitMap[key].factor;
-        } else if (r === 0 && lockedSplits && lockedSplits[c] >= 2 && sym !== 'BLANK' && sym !== cfg.orbSym && !cfg.isScatter(sym)) {
-          u = lockedSplits[c];
-        }
+      for (let r = 0; r < colLen; r++) {
+        const key = `${c},${r}`;
+        const u = (splitMap && splitMap[key] && splitMap[key].factor >= 2) ? splitMap[key].factor : 1;
         rowUnits.push(u);
         colTotalRows += u;
       }
+      const prevColRows = colLen;
       const isExpandedCol = colTotalRows > rows;
+      const shouldAnimCol = Boolean(splitAnimate && (!animateCols || animateCols.has(c)) && colTotalRows > prevColRows);
       if (isExpandedCol) {
         track.style.setProperty('--col-rows', String(colTotalRows));
+        track.style.setProperty('--prev-col-rows', String(prevColRows));
         track.classList.add('reel-split-expanded');
-        if (splitAnimate) {
+        if (shouldAnimCol) {
           track.classList.remove('split-expanded-active');
           animateTracks.push(track);
         } else {
@@ -2397,9 +2396,10 @@
       } else {
         track.classList.remove('reel-split-expanded', 'split-expanded-active');
         track.style.removeProperty('--col-rows');
+        track.style.removeProperty('--prev-col-rows');
       }
       let html = '';
-      for (let r = 0; r < rows; r++) {
+      for (let r = 0; r < colLen; r++) {
         const sym = grid[c][r], key = `${c},${r}`, clsList = [];
         const u = rowUnits[r];
         if (strikeMask && strikeMask[c]?.[r]) clsList.push('cascade-strike');
@@ -2428,7 +2428,7 @@
         const rPop = Boolean(newRadarSet && newRadarSet.has(key));
         const baseCls = clsList.join(' ');
         for (let copy = 0; copy < u; copy++) {
-          const isBorn = splitAnimate && u >= 2 && copy > 0;
+          const isBorn = shouldAnimCol && u >= 2 && copy > 0;
           const cellCls = isBorn ? `${baseCls} split-born-cell` : baseCls;
           const cellStyle = isBorn ? `--split-delay:${copy * 45}ms;` : '';
           html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, cellCls, dm, rev, rSpot, rLock, rPop, r, cellStyle);
@@ -3564,7 +3564,7 @@
       }
 
       let hasTopOrW = false;
-      for (let r = 0; r < rows; r++) {
+      for (let r = 0; r < grid[c].length; r++) {
         const s = grid[c][r];
         if (s === orbSym) orbSoFar++;
         else if (isSc(s)) scSoFar++;
@@ -3581,50 +3581,43 @@
       const fillerCount = extraRows[c] + (isSusp ? 10 : 0);
       const st = strips[c], L = st.length;
       const lockedF = (lockedSplits && lockedSplits[c] >= 2) ? lockedSplits[c] : 1;
-      const sym0 = grid[c][0];
-      const u0 = (lockedF >= 2 && sym0 !== 'BLANK' && sym0 !== orbSym && !isSc(sym0)) ? lockedF : 1;
-      const targetCellsCount = (rows - 1) + u0;
-      const isLockedSplitCol = targetCellsCount > rows;
-      const colCellH = isLockedSplitCol ? ((cellH * rows) / targetCellsCount) : cellH;
+      const targetCellsCount = grid[c].length;
+      const isExpandedCol = targetCellsCount > rows;
+      const colCellH = isExpandedCol ? ((cellH * rows) / targetCellsCount) : cellH;
       let html = '';
 
-      for (let r = 0; r < rows; r++) {
+      for (let r = 0; r < targetCellsCount; r++) {
         const sym = grid[c][r], key = `${c},${r}`, clsList = [];
         if (rubySet && rubySet.has(key)) clsList.push('ruby-strike');
         if (surgeSet && surgeSet.has(key)) clsList.push('emerald-surge');
         if (stickyMap && stickyMap[key]) clsList.push('sticky-duel-cell');
         const dm = duelMults ? duelMults[key] : (stickyMap && stickyMap[key] ? stickyMap[key].mult : null);
         const rSpot = runeSpots && runeSpots[c] ? (runeSpots[c][r] || 0) : 0;
-        const copies = (r === 0 && isLockedSplitCol) ? u0 : 1;
-        if (copies >= 2) clsList.push('split-expanded-cell');
-        const clsStr = clsList.join(' ');
-        for (let cp = 0; cp < copies; cp++) {
-          html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, clsStr, dm, false, rSpot, 0, false, r);
-        }
+        html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, clsList.join(' '), dm, false, rSpot, 0, false, r);
       }
-      const startOff = (stops[c] + rows) % L;
-      const effFiller = fillerCount + (isLockedSplitCol ? 4 : 0);
+      const startOff = (stops[c] + targetCellsCount) % L;
+      const effFiller = fillerCount + (isExpandedCol ? 4 : 0);
       for (let k = 0; k < effFiller; k++) {
         const sym = st[(startOff + k) % L];
         html += makeCellHTML(sym, sym === orbSym ? ORB_TABLE[1] : null, wildMult, stake);
       }
-      for (let r = 0; r < rows; r++) {
-        const prevSym = (runtime.currentGrid[c] && runtime.currentGrid[c][r]) || topSym;
-        const pCopies = (r === 0 && isLockedSplitCol && prevSym !== 'BLANK' && prevSym !== orbSym && !isSc(prevSym)) ? lockedF : 1;
-        for (let cp = 0; cp < pCopies; cp++) {
-          html += makeCellHTML(prevSym, prevSym === orbSym ? ORB_TABLE[1] : null, wildMult, stake, pCopies >= 2 ? 'split-expanded-cell' : '');
-        }
+      const prevCol = runtime.currentGrid[c] || [];
+      for (let r = 0; r < targetCellsCount; r++) {
+        const prevSym = (r < prevCol.length) ? prevCol[r] : st[(startOff + effFiller + r) % L];
+        html += makeCellHTML(prevSym, prevSym === orbSym ? ORB_TABLE[1] : null, wildMult, stake);
       }
 
       const startY = -(effFiller + targetCellsCount) * colCellH;
       const track = dom.reelTracks[c];
       if (dom.reelCols[c]) dom.reelCols[c].classList.toggle('split-reel-locked', lockedF >= 2);
-      if (isLockedSplitCol) {
+      if (isExpandedCol) {
         track.style.setProperty('--col-rows', String(targetCellsCount));
+        track.style.setProperty('--prev-col-rows', String(targetCellsCount));
         track.classList.add('reel-split-expanded', 'split-expanded-active');
       } else {
         track.classList.remove('reel-split-expanded', 'split-expanded-active');
         track.style.removeProperty('--col-rows');
+        track.style.removeProperty('--prev-col-rows');
       }
       track.innerHTML = html;
       track.style.transform = `translateY(${Math.round(startY)}px)`;
@@ -7440,9 +7433,24 @@
     const locked = {};
     const hitTiers = new Set();
     for (const pt of initCoords) {
+      let row = pt.row;
+      if (row >= 4 || locked[`${pt.col},${row}`]) {
+        row = -1;
+        for (let rr = 0; rr < 4; rr++) {
+          if (!locked[`${pt.col},${rr}`]) { row = rr; break; }
+        }
+        if (row < 0) {
+          outer: for (let cc = 0; cc < 5; cc++) {
+            for (let rr = 0; rr < 4; rr++) {
+              if (!locked[`${cc},${rr}`]) { locked[`${cc},${rr}`] = null; pt.col = cc; row = rr; break outer; }
+            }
+          }
+        }
+      }
+      if (row < 0) continue;
       const p = E.drawEraOrbPrize('apollo', hasMastery());
       if (p.tier) hitTiers.add(p.tier);
-      locked[`${pt.col},${pt.row}`] = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'POD', mod: null };
+      locked[`${pt.col},${row}`] = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'POD', mod: null };
     }
 
     const livesState = { maxLives: h.holdStartLives };
@@ -7645,10 +7653,16 @@
       dom.modeRight.textContent = `${guard} of ${totalSpins} Spins · ${missionMult}×`;
 
       const stops = sampleStops(LIVE_FS_STRIPS);
-      const rawGrid = buildGrid(LIVE_FS_STRIPS, stops);
+      const rawGrid = LIVE_FS_STRIPS.map((st, c) => {
+        const L = st.length, s = stops[c];
+        const colRows = 4 + ((lockedSplits[c] >= 2) ? (lockedSplits[c] - 1) : 0);
+        const col = new Array(colRows);
+        for (let r = 0; r < colRows; r++) col[r] = st[(s + r) % L];
+        return col;
+      });
       const orbPrizes = {};
       if (hasP1()) {
-        for (let c = 0; c < 5; c++) for (let r = 0; r < 4; r++) if (rawGrid[c][r] === 'LUNAR_POD') orbPrizes[`${c},${r}`] = E.drawEraOrbPrize('apollo', hasMastery());
+        for (let c = 0; c < 5; c++) for (let r = 0; r < rawGrid[c].length; r++) if (rawGrid[c][r] === 'LUNAR_POD') orbPrizes[`${c},${r}`] = E.drawEraOrbPrize('apollo', hasMastery());
       }
       await animateReelsToTarget(LIVE_FS_STRIPS, stops, rawGrid, orbPrizes, h.wildMult, stake, { lockedSplits });
 
@@ -7660,7 +7674,14 @@
         showCascadeMultPill(missionMult, 'MISSION');
       }
       await animateApolloReveal(ev, orbPrizes, h.wildMult, stake, lockedSplits, rawGrid, prevLockedSplits);
-      runtime.currentGrid = ev.resolvedGrid.map((col) => [...col]);
+      runtime.currentGrid = ev.resolvedGrid.map((col, c) => {
+        const flat = [];
+        for (let r = 0; r < col.length; r++) {
+          const cnt = ev.splitMap[`${c},${r}`]?.factor || 1;
+          for (let cp = 0; cp < cnt; cp++) flat.push(col[r]);
+        }
+        return flat;
+      });
 
       if (ev.totalWin > 0) {
         totalBonusWin += ev.totalWin;
@@ -7684,6 +7705,7 @@
     }
 
     for (let c = 0; c < 5; c++) if (dom.reelCols[c]) dom.reelCols[c].classList.remove('split-reel-locked');
+    runtime.currentGrid = runtime.currentGrid.map((col) => col.slice(0, 4));
     hideCascadeMultPill();
     runtime.activeFeatureMask = 0;
     updateVesselsUI();
@@ -8825,7 +8847,7 @@
 
   async function animateApolloReveal(ev, orbPrizes, wildMult, stake, lockedSplits = null, rawGrid = null, prevLockedSplits = null) {
     const splitPopSet = new Set(ev.splitEvents.map((s) => `${s.col},${s.row}`));
-    const hasNewLockedSplit = Boolean(lockedSplits && Object.entries(lockedSplits).some(([cStr, f]) => f >= 2 && f > ((prevLockedSplits && prevLockedSplits[cStr]) || 1)));
+    const animateCols = new Set(ev.splitEvents.map((s) => s.col));
     const preLaserGrid = (rawGrid && ev.laserEvents.length > 0)
       ? rawGrid.map((col, c) => col.map((s, r) => (ev.splitMap[`${c},${r}`] ? ev.splitMap[`${c},${r}`].sym : s)))
       : ev.resolvedGrid;
@@ -8836,18 +8858,10 @@
         await sleep(Math.round(145 / getActiveSpinSpeed()));
       }
       renderStaticGrid(preLaserGrid, orbPrizes, wildMult, stake, {
-        splitMap: ev.splitMap, splitPopSet, lockedSplits, splitAnimate: true,
+        splitMap: ev.splitMap, splitPopSet, lockedSplits, splitAnimate: true, animateCols,
       });
       spawnGridWinPopup(ev.splitEvents.map((s) => ({ col: s.col, row: s.row })), `${ev.totalWays.toLocaleString()} WAYS!`);
       await sleep(Math.round(440 / getActiveSpinSpeed()));
-    } else if (hasNewLockedSplit && !document.hidden) {
-      sfx.telemetryBeep();
-      const lockedPopSet = new Set();
-      for (const [cStr, f] of Object.entries(lockedSplits)) if (f >= 2 && f > ((prevLockedSplits && prevLockedSplits[cStr]) || 1)) lockedPopSet.add(`${cStr},0`);
-      renderStaticGrid(preLaserGrid, orbPrizes, wildMult, stake, {
-        splitMap: ev.splitMap, splitPopSet: lockedPopSet, lockedSplits, splitAnimate: true,
-      });
-      await sleep(Math.round(340 / getActiveSpinSpeed()));
     }
     if (ev.laserEvents.length > 0 && !document.hidden && dom.fxOverlaySvg) {
       sfx.laserZap();
