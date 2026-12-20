@@ -14,7 +14,7 @@
   <link rel="icon" type="image/png" sizes="180x180" href="icon-180.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a1208'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23f6d378'/%3E%3Cpolygon points='16,6 19,16 16,26 13,16' fill='%23b82328'/%3E%3C/svg%3E" />
   <meta name="description" content="Authentic slot-first incremental game built on the Sanctum of Solis 243-Ways Web Crypto CSPRNG engine with true slow-burn Prestige pacing, Relic Crafting, Temple Bounties, Pick-a-Relic Free Spins, and flying-orb Sun Vault Hold & Respin." />
-  <link rel="stylesheet" href="styles.css?v=40" />
+  <link rel="stylesheet" href="styles.css?v=41" />
 </head>
 <body>
   <div id="app" class="clicker-app" data-mobile-view="play">
@@ -100,6 +100,10 @@
         <button id="eraBtnModern" class="era-tab locked" data-era="modern" type="button">
           <span class="era-tab-title">IX. Modern 🔒</span>
           <span id="eraSubModern" class="era-tab-sub">Space P4</span>
+        </button>
+        <button id="eraBtnBlackjack" class="era-tab locked era-tab-bj" data-era="blackjack" type="button">
+          <span class="era-tab-title">X. Blackjack 🔒</span>
+          <span id="eraSubBlackjack" class="era-tab-sub">Modern P4</span>
         </button>
       </div>
 
@@ -624,6 +628,165 @@
       </aside>
     </main>
 
+    <!-- X. GRAND VIP BLACKJACK WORKSPACE (Hidden while playing Slots I–IX) -->
+    <main id="blackjackWorkspace" class="bj-workspace" aria-label="Grand VIP Blackjack Salon">
+      <section class="bj-left-pane">
+        <div class="resource-hud bj-hud">
+          <div class="res-box primary">
+            <span class="res-label">Blackjack Chips</span>
+            <span id="bjChipsVal" class="res-val" style="color:#fde047;">0</span>
+            <span id="bjChipsSub" class="res-sub">Mastery Chips: +0 earned</span>
+          </div>
+          <div class="res-box">
+            <span class="res-label">VIP Table</span>
+            <span id="bjTableNameVal" class="res-val">Downtown</span>
+            <span id="bjTableLimitsLbl" style="font-size:11px;color:#b8a68a;">Min 5 · Max 250</span>
+          </div>
+          <div class="res-box">
+            <span class="res-label">Hot-Shoe Streak</span>
+            <span id="bjStreakVal" class="res-val" style="color:#52e3a4;">0</span>
+            <span id="bjStreakMultLbl" style="font-size:11px;color:#b8a68a;">1.00× Win Mult</span>
+          </div>
+          <div class="res-box">
+            <span class="res-label">Shoe · Bank</span>
+            <span id="bjShoeVal" class="res-val" style="color:#7dd3fc;">312 / 312</span>
+            <span id="bjCrownVal" style="font-size:11px;color:#b8a68a;">Bank Breaks: 0</span>
+          </div>
+        </div>
+
+        <div id="bjCabinet" class="bj-cabinet" data-felt="emerald">
+          <div class="bj-table-top-row">
+            <span id="bjTableTag" class="bj-table-tag">I. DOWNTOWN LOUNGE · 6-DECK S17 · 3:2 BJ</span>
+            <span id="bjShoePill" class="bj-shoe-pill">CUT: 78</span>
+          </div>
+
+          <!-- Dealer Zone -->
+          <div class="bj-zone bj-dealer-zone">
+            <div class="bj-zone-hdr">
+              <span class="bj-zone-label">DEALER</span>
+              <span id="bjDealerTotal" class="bj-total-badge">—</span>
+            </div>
+            <div id="bjDealerCards" class="bj-cards-row"></div>
+          </div>
+
+          <!-- Felt Center Arc & Live Callouts -->
+          <div class="bj-center-arc">
+            <div class="bj-felt-rules">BLACKJACK PAYS 3 TO 2 · DEALER STANDS ON ALL 17</div>
+            <div id="bjBannerMsg" class="bj-banner-msg">Place your wager and press DEAL</div>
+            <div id="bjSideBetMsg" class="bj-sidebet-msg"></div>
+          </div>
+
+          <!-- Player Hands Zone (1 or 2 Split Hands) -->
+          <div id="bjPlayerHands" class="bj-player-hands"></div>
+
+          <!-- Insurance Prompt (only when Dealer shows Ace) -->
+          <div id="bjInsuranceBar" class="bj-insurance-bar" style="display:none;">
+            <span id="bjInsuranceTxt">Dealer shows an Ace! Take Insurance (2:1)?</span>
+            <div class="bj-ins-btns">
+              <button id="bjInsYesBtn" class="bj-act-btn bj-btn-gold" type="button">INSURE</button>
+              <button id="bjInsNoBtn" class="bj-act-btn" type="button">NO THANKS</button>
+            </div>
+          </div>
+
+          <!-- Betting Tray -->
+          <div id="bjBetControls" class="bj-bet-controls">
+            <div class="bj-wager-tabs" role="group" aria-label="Select Wager Spot">
+              <button class="bj-spot-btn active" data-bj-spot="main" type="button">
+                <span>MAIN BET</span><strong id="bjSpotMainVal">0</strong>
+              </button>
+              <button class="bj-spot-btn" data-bj-spot="pp" type="button">
+                <span>PERFECT PAIRS (25:1)</span><strong id="bjSpotPpVal">0</strong>
+              </button>
+              <button class="bj-spot-btn" data-bj-spot="t213" type="button">
+                <span>21+3 (100:1)</span><strong id="bjSpot213Val">0</strong>
+              </button>
+            </div>
+            <div id="bjChipRack" class="bj-chip-rack"></div>
+            <div class="bj-bet-actions">
+              <button id="bjClearBetBtn" class="bj-util-btn" type="button">Clear</button>
+              <button id="bjRebetBtn" class="bj-util-btn" type="button">Rebet</button>
+              <button id="bjDoubleBetBtn" class="bj-util-btn" type="button">2×</button>
+              <button id="bjMaxBetBtn" class="bj-util-btn" type="button">Max</button>
+              <button id="bjDealBtn" class="bj-deal-btn" type="button">DEAL</button>
+            </div>
+            <div id="bjRebuyBar" class="bj-rebuy-bar" style="display:none;">
+              <span>Running low on chips?</span>
+              <button id="bjRebuyBtn" class="bj-util-btn" type="button">Lounge Comp (+100 Chips)</button>
+            </div>
+          </div>
+
+          <!-- Active Hand Actions -->
+          <div id="bjActionControls" class="bj-action-controls" style="display:none;">
+            <button id="bjHitBtn" class="bj-act-btn bj-btn-hit" type="button">HIT <small>H</small></button>
+            <button id="bjStandBtn" class="bj-act-btn bj-btn-stand" type="button">STAND <small>S</small></button>
+            <button id="bjDoubleBtn" class="bj-act-btn bj-btn-gold" type="button">DOUBLE <small>D</small></button>
+            <button id="bjSplitBtn" class="bj-act-btn bj-btn-split" type="button">SPLIT <small>P</small></button>
+            <button id="bjSurrenderBtn" class="bj-act-btn bj-btn-surr" type="button">SURRENDER</button>
+          </div>
+
+          <!-- Result Controls -->
+          <div id="bjResultControls" class="bj-result-controls" style="display:none;">
+            <button id="bjRebetDealBtn" class="bj-deal-btn" type="button">REBET &amp; DEAL</button>
+            <button id="bjNewBetBtn" class="bj-util-btn" type="button">CHANGE BET</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="right-pane bj-right-pane" aria-label="VIP Tables, Salon Cosmetics, Mastery Chips and Casino Stats">
+        <nav class="shop-tabs bj-shop-tabs" role="tablist">
+          <button class="bj-tab-btn active" data-bj-pane="bjPaneTables" type="button">Tables</button>
+          <button class="bj-tab-btn" data-bj-pane="bjPaneCosmetics" type="button">Salon</button>
+          <button class="bj-tab-btn" data-bj-pane="bjPaneMastery" type="button">Mastery</button>
+          <button class="bj-tab-btn" data-bj-pane="bjPaneStats" type="button">Stats</button>
+        </nav>
+
+        <div class="shop-body">
+          <div id="bjPaneTables" class="bj-pane active">
+            <div id="bjBankBreakCard" class="bj-bank-card">
+              <div class="bj-bank-top">
+                <span class="bj-bank-kicker">GRAND MASTERY · BREAK THE BANK</span>
+                <span id="bjBankCount" class="bj-bank-badge">×0</span>
+              </div>
+              <div id="bjBankDesc" class="bj-bank-desc">Reach 25.0M Chips to Break the Bank — scales all VIP Table limits &amp; crowns your Salon!</div>
+              <div class="bounty-bar-row">
+                <div class="bounty-track"><div id="bjBankFill" class="bounty-fill"></div></div>
+                <span id="bjBankProgTxt" style="font-family:var(--font-mono);font-size:11px;color:#d6c3a1;">0%</span>
+                <button id="bjBankBreakBtn" class="buy-btn" type="button" disabled style="min-width:82px;padding:4px 8px;">BREAK</button>
+              </div>
+            </div>
+            <div class="section-h">5 Escalating VIP Tables</div>
+            <div id="bjTablesList" class="bj-tables-list"></div>
+          </div>
+
+          <div id="bjPaneCosmetics" class="bj-pane">
+            <div class="section-h" style="margin-top:0;">Luxury Table Felts</div>
+            <div id="bjFeltsGrid" class="bj-cosmetics-grid"></div>
+            <div class="section-h">Luxury Card Backs</div>
+            <div id="bjBacksGrid" class="bj-cosmetics-grid"></div>
+          </div>
+
+          <div id="bjPaneMastery" class="bj-pane">
+            <div class="pantheon-hero">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="font-family:var(--font-display);font-size:13px;font-weight:800;color:#fde047;">9-SLOT MASTERY CHIP LEDGER</span>
+                <span id="bjMasteryTotalVal" style="font-family:var(--font-mono);font-size:12px;font-weight:800;color:#52e3a4;">+0</span>
+              </div>
+              <p style="margin:4px 0 0;font-size:11px;color:#d6c3a1;">
+                Every Mastery level (Prestige V+) on ANY of the 9 slots awards <strong>50 × Mastery Tier</strong> Blackjack Chips (retroactive + live!).
+              </p>
+            </div>
+            <div id="bjMasteryLedger" class="bj-mastery-ledger"></div>
+          </div>
+
+          <div id="bjPaneStats" class="bj-pane">
+            <div id="bjStatsGrid" class="kpi-grid"></div>
+            <div class="section-h">High-Roller Hall of Fame (Last 20)</div>
+            <div id="bjHallOfFame" class="big-hits-list"></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
     <!-- Offline Progress Modal -->
     <div id="offlineModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Offline Progress Summary">
       <div class="modal-card" style="text-align:center;">
@@ -695,14 +858,22 @@
           <span>Stats</span>
         </button>
       </nav>
+      <nav id="bjMobileNav" class="bj-mobile-nav" role="tablist" aria-label="Blackjack Mobile Navigation">
+        <button class="bj-mob-btn active" data-bj-mob="table" type="button"><span>Table</span></button>
+        <button class="bj-mob-btn" data-bj-mob="bjPaneTables" type="button"><span>Tables</span></button>
+        <button class="bj-mob-btn" data-bj-mob="bjPaneCosmetics" type="button"><span>Salon</span></button>
+        <button class="bj-mob-btn" data-bj-mob="bjPaneMastery" type="button"><span>Mastery</span></button>
+        <button class="bj-mob-btn" data-bj-mob="bjPaneStats" type="button"><span>Stats</span></button>
+      </nav>
     </div>
 
     <div id="symPopover" class="sym-popover" role="tooltip" aria-hidden="true"></div>
     <div id="toastStack" class="toast-stack" aria-live="polite"></div>
   </div>
 
-  <script src="math.js?v=40"></script>
-  <script src="eras.js?v=40"></script>
-  <script src="game.js?v=40"></script>
+  <script src="math.js?v=41"></script>
+  <script src="eras.js?v=41"></script>
+  <script src="blackjack.js?v=41"></script>
+  <script src="game.js?v=41"></script>
 </body>
 </html>

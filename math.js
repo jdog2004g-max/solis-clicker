@@ -138,7 +138,7 @@
     },
     modern: {
       id: 'modern', name: 'The Quantum Spire', era: 'modern', reqAsc: 4,
-      buffText: '+400% All-Era Payouts, +1 Base Wild Mult & +25% All-Era Bonus Power!',
+      buffText: '+400% All-Era Payouts, +1 Base Wild Mult, +25% Bonus Power & unlocks X. Grand VIP Blackjack!',
       allPayMult: 4.00, bonusMult: 1.25, wildAdd: 1,
     },
   };
