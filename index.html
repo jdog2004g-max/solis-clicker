@@ -14,7 +14,7 @@
   <link rel="icon" type="image/png" sizes="180x180" href="icon-180.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a1208'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23f6d378'/%3E%3Cpolygon points='16,6 19,16 16,26 13,16' fill='%23b82328'/%3E%3C/svg%3E" />
   <meta name="description" content="Authentic slot-first incremental game built on the Sanctum of Solis 243-Ways Web Crypto CSPRNG engine with true slow-burn Prestige pacing, Relic Crafting, Temple Bounties, Pick-a-Relic Free Spins, and flying-orb Sun Vault Hold & Respin." />
-  <link rel="stylesheet" href="styles.css?v=28" />
+  <link rel="stylesheet" href="styles.css?v=29" />
 </head>
 <body>
   <div id="app" class="clicker-app" data-mobile-view="play">
@@ -92,6 +92,10 @@
         <button id="eraBtnWwii" class="era-tab locked" data-era="wwii" type="button">
           <span class="era-tab-title">VII. WWII 🔒</span>
           <span id="eraSubWwii" class="era-tab-sub">Industrial P4</span>
+        </button>
+        <button id="eraBtnApollo" class="era-tab locked" data-era="apollo" type="button">
+          <span class="era-tab-title">VIII. Space 🔒</span>
+          <span id="eraSubApollo" class="era-tab-sub">WWII P4</span>
         </button>
       </div>
 
@@ -501,7 +505,7 @@
                 <span id="pantheonPtsVal" style="font-family:var(--font-mono);font-size:12px;font-weight:800;color:#78c0ff;">0 Pantheon Pts</span>
               </div>
               <p style="margin:4px 0 0;font-size:11px;color:#d6c3a1;">
-                Every Prestige across all <strong>7 Civilization Eras</strong> (Egypt through World War II) awards Pantheon Points! Spend them on permanent cross-Era blessings.
+                Every Prestige across all <strong>8 Civilization Eras</strong> (Egypt through Space Age) awards Pantheon Points! Spend them on permanent cross-Era blessings.
               </p>
             </div>
 
@@ -510,7 +514,7 @@
 
             <div class="section-h">Branching Pantheon Constellations</div>
             <div id="pantheonFilterBar" class="pantheon-filter-bar" role="tablist" aria-label="Filter Pantheon Branch">
-              <button class="pf-pill active" data-pfilter="all" type="button">All (7)</button>
+              <button class="pf-pill active" data-pfilter="all" type="button">All (8)</button>
               <button class="pf-pill" data-pfilter="solar" type="button">Egypt</button>
               <button class="pf-pill" data-pfilter="olympus" type="button">Greece</button>
               <button class="pf-pill" data-pfilter="imperial" type="button">Rome</button>
@@ -518,6 +522,7 @@
               <button class="pf-pill" data-pfilter="camelot" type="button">England</button>
               <button class="pf-pill" data-pfilter="industrial" type="button">Industrial</button>
               <button class="pf-pill" data-pfilter="victory" type="button">WWII</button>
+              <button class="pf-pill" data-pfilter="apollo" type="button">Space Age</button>
             </div>
             <div id="pantheonTree" class="pantheon-tree"></div>
           </div>
@@ -691,8 +696,8 @@
     <div id="toastStack" class="toast-stack" aria-live="polite"></div>
   </div>
 
-  <script src="math.js?v=28"></script>
-  <script src="eras.js?v=28"></script>
-  <script src="game.js?v=28"></script>
+  <script src="math.js?v=29"></script>
+  <script src="eras.js?v=29"></script>
+  <script src="game.js?v=29"></script>
 </body>
 </html>

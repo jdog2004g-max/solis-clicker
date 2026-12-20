@@ -812,6 +812,135 @@
   const ORIG_WWII_STRIPS = generateWwiiBaseStrips();
 
   /* =========================================================================
+     ERA VIII: SPACE AGE — MISSION CONTROL APOLLO (5×4 SPLIT-BOOSTER WAYS)
+     ========================================================================= */
+  const APOLLO_REG = ['SATURN', 'LANDER', 'ASTRONAUT', 'CAPSULE', 'SATELLITE', 'ROVER', 'CONSOLE', 'HELMET', 'PATCH'];
+  const APOLLO_REG_SET = new Set(APOLLO_REG);
+  const APOLLO_SCATTERS = new Set(['ORBIT_FS', 'ROCKET_STG', 'EAGLE_PAD']);
+  const isApolloScatter = (s) => APOLLO_SCATTERS.has(s);
+  const isApolloWild = (s) => s === 'W_A' || s === 'GW_A';
+
+  const APOLLO_SYM_META = {
+    SATURN: 'Saturn V Heavy Rocket', LANDER: 'Apollo Lunar Module', ASTRONAUT: 'Apollo Astronaut',
+    CAPSULE: 'Command Service Module', SATELLITE: 'Orbital Relay Satellite', ROVER: 'Lunar Surface Rover',
+    CONSOLE: 'Mission Control CRT', HELMET: 'Gold-Visor Helmet', PATCH: 'Flight Mission Patch',
+    SPLIT_BOOST: 'Orbital Split-Booster (2×–3× Ways)', W_A: 'Orbital Laser Wild (2×–6×)', GW_A: 'Golden Apollo Wild (2×)',
+    LUNAR_POD: 'Lunar Supply Pod', ORBIT_FS: 'Apollo Orbital Scatter', ROCKET_STG: '3-Stage Rocket Scatter',
+    EAGLE_PAD: 'Eagle Descent Scatter', BLANK: 'Deep Space Debris',
+  };
+
+  // 5×4 Split-Booster Ways (1,024 base ways expanding dynamically up to 16,807+!)
+  const APOLLO_PAYTABLE = {
+    SATURN:    { 3: 3.4,  4: 9.0,  5: 26.0 },
+    LANDER:    { 3: 2.5,  4: 6.5,  5: 18.5 },
+    ASTRONAUT: { 3: 1.8,  4: 4.8,  5: 13.5 },
+    CAPSULE:   { 3: 1.4,  4: 3.7,  5: 10.5 },
+    SATELLITE: { 3: 1.1,  4: 2.9,  5: 7.8  },
+    ROVER:     { 3: 0.85, 4: 2.2,  5: 5.8  },
+    CONSOLE:   { 3: 0.65, 4: 1.65, 5: 4.5  },
+    HELMET:    { 3: 0.52, 4: 1.32, 5: 3.5  },
+    PATCH:     { 3: 0.40, 4: 1.02, 5: 2.6  },
+  };
+
+  const APOLLO_JACKPOTS = {
+    MINI:  { name: 'MINI',  seed: 26,    contrib: 0.009 },
+    MINOR: { name: 'MINOR', seed: 100,   contrib: 0.013 },
+    MAJOR: { name: 'MAJOR', seed: 420,   contrib: 0.017 },
+    GRAND: { name: 'GRAND', seed: 2500,  contrib: 0.022 },
+    SUPER: { name: 'SUPER', seed: 18000, contrib: 0.012, masteryOnly: true },
+  };
+
+  const APOLLO_POD_TABLE = [
+    { label: '2×',    mult: 2.0,   weight: 158, tier: null },
+    { label: '3×',    mult: 3.0,   weight: 138, tier: null },
+    { label: '5×',    mult: 5.0,   weight: 115, tier: null },
+    { label: '8×',    mult: 8.0,   weight: 86,  tier: null },
+    { label: '12×',   mult: 12.0,  weight: 52,  tier: null },
+    { label: '18×',   mult: 18.0,  weight: 28,  tier: null },
+    { label: '32×',   mult: 32.0,  weight: 17,  tier: null },
+    { label: 'MINI',  mult: 26.0,  weight: 26,  tier: 'MINI' },
+    { label: 'MINOR', mult: 100.0, weight: 7,   tier: 'MINOR' },
+    { label: 'MAJOR', mult: 420.0, weight: 3,   tier: 'MAJOR' },
+  ];
+  const APOLLO_POD_LUT = [];
+  for (const e of APOLLO_POD_TABLE) for (let i = 0; i < e.weight; i++) APOLLO_POD_LUT.push(e);
+
+  const APOLLO_SANCTUMS = [
+    { id: 0, name: 'I. Pad 39A Launch Complex',  mult: 1.0,  cost: 0,               desc: 'Cape Kennedy launch gantry on countdown to liftoff.' },
+    { id: 1, name: 'II. Houston Mission Control', mult: 1.6,  cost: 45000000,        desc: '1.6× ALL Lunar Credit payouts & jackpots this run.' },
+    { id: 2, name: 'III. Low Earth Orbit Dock',   mult: 2.8,  cost: 4200000000,      desc: '2.8× ALL Lunar Credit payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Translunar Injection',    mult: 5.0,  cost: 460000000000,    desc: '5.0× ALL Lunar Credit payouts & jackpots this run.' },
+    { id: 4, name: 'V. Sea of Tranquility Base',  mult: 10.0, cost: 60000000000000,  desc: '10× ALL Lunar Credit payouts & jackpots this run.' },
+  ];
+
+  const APOLLO_LADDER = [
+    { tier: 1, roman: 'I',   title: 'Lunar Landing Hold & Extreme',     short: 'Lunar Pods, Thruster Column Boosts (×1.5), Docking Collectors & Extreme Vol', desc: 'Unveils Lunar Landing Hold & Spin! Thruster Orbs fire ×1.5 column boosts while Docking Collectors vacuum every locked Lunar Pod!' },
+    { tier: 2, roman: 'II',  title: 'Apollo Orbital Free Spins',        short: 'Persistent Locked Split-Booster Reels (up to 16,807+ Ways) & Climbing Mission Mult', desc: 'Unveils Apollo Orbital Free Spins! Split-Boosters lock onto reels for the entire bonus while Orbital Wilds climb a never-resetting Mission Multiplier!' },
+    { tier: 3, roman: 'III', title: '3-Stage Rocket Ascent',            short: 'Interactive Liftoff → Stratosphere → Lunar Orbit + 2×–5× Thrust Ring', desc: 'Unveils 3-Stage Rocket Ascent! Ride Saturn V through 3 telemetry stages with a 2×–5× Thrust Ring for Cosmic Jackpots or Super Orbital FS!' },
+    { tier: 4, roman: 'IV',  title: 'Eagle Lunar Descent & Base Wonder', short: 'Interactive 3-Burn Moon Landing, 2× Mastery & Tranquility Lunar Base!', desc: 'Completes the Space Age! Unlocks Eagle Lunar Descent and lets you erect TRANQUILITY LUNAR BASE across all 8 Eras!' },
+    { tier: 5, roman: 'V',   title: 'Deep Space Pioneer: Mastery',      short: 'Golden Apollo 2× Wilds, APOLLO SUPER Jackpot & Endless Missions', desc: 'Chart the stars with Golden Apollo 2× Wilds and the APOLLO SUPER Jackpot!' },
+  ];
+
+  const APOLLO_UPGRADES = [
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'NASA Mission Budget',          max: 35, baseCost: 200000,    growth: 2.54, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Split-Booster Calibration',    max: 30, baseCost: 320000,    growth: 2.68, effectText: (l) => `Split-Booster ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Apollo Guidance Computer',     max: 5,  baseCost: 400000,    growth: 3.45, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
+    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Orbital Telemetry & Streak',   max: 8,  baseCost: 540000,    growth: 3.00, effectText: (l) => `Laser Wild power +${Math.floor(l / 2)}× & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
+    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'F-1 Cryogenic Turbopump',      max: 4,  baseCost: 680000,    growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
+    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Satellite Laser Optics',       max: 4,  baseCost: 1400000,   growth: 7.50, effectText: (l) => `Orbital Laser Wild Mult +${l}× → +${l + 1}×` },
+    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'Orbital Relay (+Craft Wild)',  max: 6,  baseCost: 2000000,   growth: 4.55, effectText: (l) => `+${l} → +${l + 1} crafted Orbital Wilds (Craft tab)` },
+    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Promote Patches (→ Saturn V)', max: 8,  baseCost: 2700000,   growth: 4.15, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Flight Patches upgraded on strips` },
+    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'Lunar Cargo (+Craft Pod)',     max: 6,  baseCost: 8500000,   growth: 5.05, effectText: (l) => `+${l} → +${l + 1} crafted Lunar Supply Pods (Craft tab)` },
+    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Thruster & Docking Mastery',   max: 6,  baseCost: 12500000,  growth: 4.85, effectText: (l) => `${16 + l * 3}% Thruster/Docking rate · ${(1 + l * 0.45).toFixed(2)}× Pod value` },
+    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Apollo Gold Foil Reserve',     max: 10, baseCost: 9500000,   growth: 4.05, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Pods & Jackpots` },
+    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',          max: 1,  baseCost: 16000000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for Space Age' },
+    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',            max: 1,  baseCost: 42000000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for Space Age' },
+    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Deep Space Dish (+Craft Scat)',max: 6,  baseCost: 24000000,  growth: 5.15, effectText: (l) => `+${l} → +${l + 1} crafted Orbital/Ascent/Descent Scatters` },
+    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Houston Telemetry Boost',      max: 8,  baseCost: 21000000,  growth: 4.45, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
+    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Apollo Program Mastery',       max: 6,  baseCost: 36000000,  growth: 4.85, effectText: (l) => `Orbital/Ascent/Descent pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
+    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',         max: 1,  baseCost: 220000000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
+  ];
+
+  const APOLLO_BOUNTIES = [
+    { id: 'aSpins12',   minP: 0, type: 'spins',       goal: 12, text: 'Spin the 5×4 Apollo Control Grid 12 times',    multEv: 5 },
+    { id: 'aSplit3',    minP: 0, type: 'splitHits',   goal: 3,  text: 'Score 3 Split-Booster or Laser Wild wins',     multEv: 7 },
+    { id: 'aSat3',      minP: 0, type: 'topSymWays',  goal: 3,  text: 'Land 3 Saturn V Heavy Rocket ways wins',       multEv: 6 },
+    { id: 'aBigWin1',   minP: 0, type: 'bigWins',     goal: 1,  text: 'Land a Big Win (5%+ of Prestige Goal)',        multEv: 7 },
+    { id: 'aVault1',    minP: 1, type: 'vaults',      goal: 1,  text: 'Complete a Lunar Landing Hold & Spin',         multEv: 7 },
+    { id: 'aOrbs18',    minP: 1, type: 'orbsLanded',  goal: 18, text: 'Land 18 Lunar Supply Pods on the reels',       multEv: 6 },
+    { id: 'aFs1',       minP: 2, type: 'freeSpins',   goal: 1,  text: 'Trigger Apollo Orbital Free Spins',            multEv: 7 },
+    { id: 'aAscent1',   minP: 3, type: 'ascents',     goal: 1,  text: 'Complete a 3-Stage Rocket Ascent',             multEv: 8 },
+  ];
+
+  function generateApolloBaseStrips() {
+    const weights = [
+      ['SATURN', 4], ['LANDER', 5], ['ASTRONAUT', 6], ['CAPSULE', 6],
+      ['SATELLITE', 7], ['ROVER', 8], ['CONSOLE', 8], ['HELMET', 9], ['PATCH', 9],
+      ['SPLIT_BOOST', 2],
+    ];
+    const strips = [];
+    for (let r = 0; r < 5; r++) {
+      const arr = [];
+      let seed = 1969 + r * 281;
+      const next = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
+      for (const [sym, cnt] of weights) for (let i = 0; i < cnt; i++) arr.push(sym);
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = next() % (i + 1);
+        const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+      }
+      if (r >= 1 && r <= 3) { arr.splice(16, 0, 'W_A'); arr.splice(44, 0, 'W_A'); }
+      arr.splice(7, 0, 'LUNAR_POD', 'LUNAR_POD');
+      arr.splice(36, 0, 'LUNAR_POD', 'LUNAR_POD');
+      arr.splice(4, 0, 'ORBIT_FS');
+      arr.splice(27, 0, 'ROCKET_STG');
+      arr.splice(51, 0, 'EAGLE_PAD');
+      strips.push(arr);
+    }
+    return strips;
+  }
+  const ORIG_APOLLO_STRIPS = generateApolloBaseStrips();
+
+  /* =========================================================================
      ERA THRESHOLDS & MILESTONES
      ========================================================================= */
   function getEraPrestigeThreshold(eraId, asc) {
@@ -839,6 +968,14 @@
       if (asc === 2) return 7200000000000;
       if (asc === 3) return 3800000000000000;
       return Math.round(380000000000000000 * Math.pow(20, asc - 4));
+    }
+    if (eraId === 'apollo') {
+      // Era VIII smooth escalating curve for 7 built Wonders & full Pantheon
+      if (asc === 0) return 68000000;
+      if (asc === 1) return 62000000000;
+      if (asc === 2) return 48000000000000;
+      if (asc === 3) return 26000000000000000;
+      return Math.round(2800000000000000000 * Math.pow(20, asc - 4));
     }
     const scale = eraId === 'norse' ? 1.55 : eraId === 'rome' ? 1.35 : 1.15;
     if (asc === 0) return Math.round(9000 * scale);
@@ -895,6 +1032,15 @@
       if (asc === 4) return { label: 'Decrypt 2 Enigma Codebreakers this run', cur: f.enigmas || 0, req: 2 };
       const reqV = 3 + Math.min(6, asc - 4);
       return { label: `Supreme Mastery: Complete ${reqV} Battleship Strikes`, cur: f.vaults || 0, req: reqV };
+    }
+    if (eraId === 'apollo') {
+      if (asc === 0) return { label: 'Score 5 Split-Booster or Laser Wild wins this run', cur: f.splitHits || 0, req: 5 };
+      if (asc === 1) return { label: 'Complete 4 Lunar Landing Hold & Spins', cur: f.vaults || 0, req: 4 };
+      if (asc === 2) return { label: 'Trigger 3 Apollo Orbital Free Spins this run', cur: f.freeSpins || 0, req: 3 };
+      if (asc === 3) return { label: 'Complete 3 3-Stage Rocket Ascents this run', cur: f.ascents || 0, req: 3 };
+      if (asc === 4) return { label: 'Land 2 Eagle Lunar Descents this run', cur: f.descents || 0, req: 2 };
+      const reqV = 3 + Math.min(6, asc - 4);
+      return { label: `Apollo Mastery: Complete ${reqV} Lunar Landings`, cur: f.vaults || 0, req: reqV };
     }
     // Norse Valhalla
     if (asc === 0) return { label: 'Hit 3 Large Clusters (8+ symbols) this run', cur: f.clusters8 || 0, req: 3 };
@@ -972,19 +1118,20 @@
     const isCamelot = eraId === 'camelot';
     const isIndustrial = eraId === 'industrial';
     const isWwii = eraId === 'wwii';
-    const orig = isGreece ? ORIG_GREECE_STRIPS : isNorse ? ORIG_NORSE_STRIPS : isCamelot ? ORIG_CAMELOT_STRIPS : isIndustrial ? ORIG_IND_STRIPS : isWwii ? ORIG_WWII_STRIPS : ORIG_ROME_STRIPS;
+    const isApollo = eraId === 'apollo';
+    const orig = isGreece ? ORIG_GREECE_STRIPS : isNorse ? ORIG_NORSE_STRIPS : isCamelot ? ORIG_CAMELOT_STRIPS : isIndustrial ? ORIG_IND_STRIPS : isWwii ? ORIG_WWII_STRIPS : isApollo ? ORIG_APOLLO_STRIPS : ORIG_ROME_STRIPS;
     const cols = (isGreece || isNorse || isIndustrial) ? 6 : 5;
-    const orbSym = isGreece ? 'PEARL' : isNorse ? 'BIFROST' : isCamelot ? 'SOVEREIGN' : isIndustrial ? 'BULLION' : isWwii ? 'BOND' : 'DENARIUS';
-    const wildSym = isGreece ? 'W_G' : isNorse ? 'W_N' : isCamelot ? 'W_C' : isIndustrial ? 'W_I' : isWwii ? 'W_W' : 'W_R';
-    const gWildSym = isGreece ? 'GW_G' : isNorse ? 'GW_N' : isCamelot ? 'GW_C' : isIndustrial ? 'GW_I' : isWwii ? 'GW_W' : 'GW_R';
-    const low1 = isGreece ? 'OMEGA' : isNorse ? 'RUNE' : isCamelot ? 'ROSE' : isIndustrial ? 'WRENCH' : isWwii ? 'DOG_TAGS' : 'COIN_LOW';
-    const low2 = isGreece ? 'LAUREL' : isNorse ? 'AXE' : isCamelot ? 'CROWN' : isIndustrial ? 'LAMP' : isWwii ? 'RADIO' : 'SWORD';
-    const top1 = isGreece ? 'ZEUS' : isNorse ? 'ODIN' : isCamelot ? 'ARTHUR' : isIndustrial ? 'LOCO' : isWwii ? 'SPITFIRE' : 'CAESAR';
-    const top2 = isGreece ? 'ATHENA' : isNorse ? 'THOR' : isCamelot ? 'DRAGON' : isIndustrial ? 'FACTORY' : isWwii ? 'BATTLESHIP' : 'GLAD';
-    const sc1 = isGreece ? 'BOLT' : isNorse ? 'RAGNAROK' : isCamelot ? 'SIEGE' : isIndustrial ? 'BOILER' : isWwii ? 'BLITZ_FS' : 'ARENA';
-    const sc2 = isGreece ? 'ORACLE' : isNorse ? 'YGGDRASIL' : isCamelot ? 'JOUST' : isIndustrial ? 'RAIL' : isWwii ? 'CONVOY' : 'RACE';
-    const sc3 = isGreece ? 'LABYRINTH' : isNorse ? null : isCamelot ? 'LAIR' : isIndustrial ? 'SAFE' : isWwii ? 'CIPHER' : 'TRIUMPH';
-    const regPool = isGreece ? GREECE_REG : isNorse ? NORSE_REG : isCamelot ? CAMELOT_REG : isIndustrial ? IND_REG : isWwii ? WWII_REG : ROME_REG;
+    const orbSym = isGreece ? 'PEARL' : isNorse ? 'BIFROST' : isCamelot ? 'SOVEREIGN' : isIndustrial ? 'BULLION' : isWwii ? 'BOND' : isApollo ? 'LUNAR_POD' : 'DENARIUS';
+    const wildSym = isGreece ? 'W_G' : isNorse ? 'W_N' : isCamelot ? 'W_C' : isIndustrial ? 'W_I' : isWwii ? 'W_W' : isApollo ? 'W_A' : 'W_R';
+    const gWildSym = isGreece ? 'GW_G' : isNorse ? 'GW_N' : isCamelot ? 'GW_C' : isIndustrial ? 'GW_I' : isWwii ? 'GW_W' : isApollo ? 'GW_A' : 'GW_R';
+    const low1 = isGreece ? 'OMEGA' : isNorse ? 'RUNE' : isCamelot ? 'ROSE' : isIndustrial ? 'WRENCH' : isWwii ? 'DOG_TAGS' : isApollo ? 'PATCH' : 'COIN_LOW';
+    const low2 = isGreece ? 'LAUREL' : isNorse ? 'AXE' : isCamelot ? 'CROWN' : isIndustrial ? 'LAMP' : isWwii ? 'RADIO' : isApollo ? 'HELMET' : 'SWORD';
+    const top1 = isGreece ? 'ZEUS' : isNorse ? 'ODIN' : isCamelot ? 'ARTHUR' : isIndustrial ? 'LOCO' : isWwii ? 'SPITFIRE' : isApollo ? 'SATURN' : 'CAESAR';
+    const top2 = isGreece ? 'ATHENA' : isNorse ? 'THOR' : isCamelot ? 'DRAGON' : isIndustrial ? 'FACTORY' : isWwii ? 'BATTLESHIP' : isApollo ? 'LANDER' : 'GLAD';
+    const sc1 = isGreece ? 'BOLT' : isNorse ? 'RAGNAROK' : isCamelot ? 'SIEGE' : isIndustrial ? 'BOILER' : isWwii ? 'BLITZ_FS' : isApollo ? 'ORBIT_FS' : 'ARENA';
+    const sc2 = isGreece ? 'ORACLE' : isNorse ? 'YGGDRASIL' : isCamelot ? 'JOUST' : isIndustrial ? 'RAIL' : isWwii ? 'CONVOY' : isApollo ? 'ROCKET_STG' : 'RACE';
+    const sc3 = isGreece ? 'LABYRINTH' : isNorse ? null : isCamelot ? 'LAIR' : isIndustrial ? 'SAFE' : isWwii ? 'CIPHER' : isApollo ? 'EAGLE_PAD' : 'TRIUMPH';
+    const regPool = isGreece ? GREECE_REG : isNorse ? NORSE_REG : isCamelot ? CAMELOT_REG : isIndustrial ? IND_REG : isWwii ? WWII_REG : isApollo ? APOLLO_REG : ROME_REG;
 
     const filterFn = (strips) => strips.map((st, r) => st.map((sym, idx) => {
       if (sym === orbSym && !h.hasP1) return regPool[(r * 5 + idx * 3) % regPool.length];
@@ -1067,7 +1214,7 @@
     }
 
     // 5. Volatility Base-Strip Transformation + Era-Specific High-Vol Injections
-    const isSc = isGreece ? isGreeceScatter : isNorse ? isNorseScatter : isCamelot ? isCamelotScatter : isIndustrial ? isIndustrialScatter : isWwii ? isWwiiScatter : isRomeScatter;
+    const isSc = isGreece ? isGreeceScatter : isNorse ? isNorseScatter : isCamelot ? isCamelotScatter : isIndustrial ? isIndustrialScatter : isWwii ? isWwiiScatter : isApollo ? isApolloScatter : isRomeScatter;
     if (h.volatility === 'high') {
       if (isCamelot) {
         // Excalibur Charge: +2 extra Mystery Shields across the strips
@@ -1081,6 +1228,12 @@
           base[r].splice(22, 0, 'GEAR_MULT');
           fs[r].splice(22, 0, 'GEAR_MULT');
         }
+      } else if (isApollo) {
+        // Overthrust: +2 extra Split-Boosters on strips (reels 1 & 3)!
+        base[1].splice(19, 0, 'SPLIT_BOOST');
+        base[3].splice(31, 0, 'SPLIT_BOOST');
+        fs[1].splice(19, 0, 'SPLIT_BOOST');
+        fs[3].splice(31, 0, 'SPLIT_BOOST');
       }
       for (let r = 0; r < cols; r++) {
         base[r] = base[r].map((sym, idx) => ((sym === low1 || sym === low2) && (idx % 5 !== 0)) ? 'BLANK' : sym);
@@ -1116,6 +1269,10 @@
     if (eraId === 'wwii') {
       if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 15000, tier: 'SUPER' };
       return WWII_BOND_LUT[csprngInt(WWII_BOND_LUT.length)];
+    }
+    if (eraId === 'apollo') {
+      if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 18000, tier: 'SUPER' };
+      return APOLLO_POD_LUT[csprngInt(APOLLO_POD_LUT.length)];
     }
     if (masteryActive && csprngInt(1000) < 2) return { label: 'SUPER', mult: 10000, tier: 'SUPER' };
     return ROME_DENARIUS_LUT[csprngInt(ROME_DENARIUS_LUT.length)];
@@ -2596,6 +2753,266 @@
     return { total: intelMult * h.bonusPayMult * ps * stake + chestWin, chestTier, intelMult };
   }
 
+  /* =========================================================================
+     ERA VIII: SPACE AGE — SPLIT-BOOSTER WAYS, SATELLITE LASERS & 4 BONUSES
+     ========================================================================= */
+  function rollApolloLaserMult(h) {
+    const basePool = [2, 2, 3, 3, 4, 5, 6];
+    const bonus = Math.min(4, Math.floor((h.upg.wildMult || 0) + Math.floor((h.upg.hotStreak || 0) / 2)));
+    return Math.min(10, basePool[csprngInt(basePool.length)] + bonus);
+  }
+
+  function evaluateApolloGrid(rawGrid, h, globalMult = 1, stake = 1, opts = {}) {
+    const { lockedSplits = null, isFs = false } = opts || {};
+    const resolvedGrid = rawGrid.map((col) => [...col]);
+    const nextLockedSplits = lockedSplits ? { ...lockedSplits } : {};
+    const splitMap = {}; // "c,r" -> { factor: 2|3, sym }
+    const laserMap = {}; // "c,r" -> mult (2..10)
+    const splitEvents = [];
+    const laserEvents = [];
+    const podCoords = [], orbitCoords = [], ascentCoords = [], descentCoords = [];
+    const revealPool = ['SATURN', 'LANDER', 'ASTRONAUT', 'CAPSULE', 'SATELLITE', 'ROVER'];
+    const sharedSplitSym = revealPool[csprngInt(revealPool.length)];
+
+    // 1. Collect bonus coords & resolve Split-Boosters (2× or 3× ways per cell!)
+    for (let c = 0; c < 5; c++) {
+      for (let r = 0; r < 4; r++) {
+        const s = resolvedGrid[c][r];
+        if (s === 'LUNAR_POD') podCoords.push({ col: c, row: r });
+        else if (s === 'ORBIT_FS') orbitCoords.push({ col: c, row: r });
+        else if (s === 'ROCKET_STG') ascentCoords.push({ col: c, row: r });
+        else if (s === 'EAGLE_PAD') descentCoords.push({ col: c, row: r });
+        else if (s === 'SPLIT_BOOST' && (isFs || h.volatility !== 'extreme')) {
+          const factor = (csprngInt(100) < (h.volatility === 'high' || isFs ? 48 : 35)) ? 3 : 2;
+          resolvedGrid[c][r] = sharedSplitSym;
+          splitMap[`${c},${r}`] = { factor, sym: sharedSplitSym };
+          splitEvents.push({ col: c, row: r, factor, sym: sharedSplitSym });
+          if (isFs) nextLockedSplits[c] = Math.max(nextLockedSplits[c] || 1, factor);
+        }
+      }
+    }
+
+    // 2. Satellite Laser Sweep: beams down 2×–6× Orbital Wilds onto reels 1..3!
+    if (isFs || h.volatility !== 'extreme') {
+      const laserChance = isFs ? 30 : (h.volatility === 'high' ? 24 : 16);
+      if (csprngInt(100) < laserChance) {
+        const cands = [];
+        for (let c = 1; c <= 3; c++) {
+          for (let r = 0; r < 4; r++) {
+            const s = resolvedGrid[c][r];
+            if (s !== 'LUNAR_POD' && !isApolloScatter(s) && s !== 'BLANK' && !isApolloWild(s)) {
+              cands.push({ col: c, row: r });
+            }
+          }
+        }
+        const zapCount = Math.min(cands.length, isFs ? (1 + (csprngInt(100) < 35 ? 1 : 0)) : 1);
+        for (let z = 0; z < zapCount; z++) {
+          const idx = csprngInt(cands.length);
+          const pt = cands.splice(idx, 1)[0];
+          const m = rollApolloLaserMult(h);
+          resolvedGrid[pt.col][pt.row] = 'W_A';
+          laserMap[`${pt.col},${pt.row}`] = m;
+          laserEvents.push({ col: pt.col, row: pt.row, mult: m });
+        }
+      }
+    }
+
+    // 3. Compute dynamic Ways across all 5 reels (locked split expands top cell on reel, fresh splits stack up to 7/col -> 16,807 ways!)
+    const colWays = [0, 0, 0, 0, 0];
+    let totalWays = 1;
+    for (let c = 0; c < 5; c++) {
+      let cSum = 0;
+      const lockedF = isFs ? (nextLockedSplits[c] || 1) : 1;
+      for (let r = 0; r < 4; r++) {
+        const baseCellF = (r === 0 ? lockedF : 1);
+        const cellF = Math.max(baseCellF, splitMap[`${c},${r}`]?.factor || 1);
+        cSum += cellF;
+      }
+      colWays[c] = cSum;
+      totalWays *= cSum;
+    }
+
+    // 4. Evaluate 5-reel Split-Booster Ways Payouts + Orbital Laser Wild multipliers
+    const winCellMask = Array.from({ length: 5 }, () => [false, false, false, false]);
+    const wins = [];
+    let totalWin = 0;
+    let orbitalWildCount = laserEvents.length;
+    for (let c = 0; c < 5; c++) for (let r = 0; r < 4; r++) {
+      if (isApolloWild(resolvedGrid[c][r]) && !laserMap[`${c},${r}`]) orbitalWildCount++;
+    }
+
+    const basePayScale = (h.payMult || 1) * globalMult;
+    for (const sym of APOLLO_REG) {
+      const pays = APOLLO_PAYTABLE[sym];
+      let len = 0;
+      let ways = 1;
+      let laserBonusSum = 0;
+      const symCoords = [];
+      for (let c = 0; c < 5; c++) {
+        let matchUnits = 0;
+        const lockedF = isFs ? (nextLockedSplits[c] || 1) : 1;
+        for (let r = 0; r < 4; r++) {
+          const s = resolvedGrid[c][r];
+          const baseCellF = (r === 0 ? lockedF : 1);
+          const unit = Math.max(baseCellF, splitMap[`${c},${r}`]?.factor || 1);
+          if (s === sym) {
+            matchUnits += unit;
+            symCoords.push({ col: c, row: r });
+          } else if (isApolloWild(s)) {
+            const wFactor = s === 'GW_A' ? Math.max(2, h.wildMult * 2) : h.wildMult;
+            matchUnits += unit * wFactor;
+            symCoords.push({ col: c, row: r });
+            if (laserMap[`${c},${r}`]) laserBonusSum += (laserMap[`${c},${r}`] - 1);
+          }
+        }
+        if (matchUnits === 0) break;
+        len++;
+        ways *= matchUnits;
+      }
+      if (len >= 3) {
+        const kindBoost = len === 5 ? (h.fiveKindBoost || 1) : (len === 4 ? (h.fourKindBoost || 1) : (h.lowKindBoost || 1));
+        const laserMult = laserBonusSum > 0 ? (1 + laserBonusSum * 0.35) : 1;
+        const amount = (pays[len] / BASE_COST) * ways * laserMult * kindBoost * basePayScale * stake;
+        totalWin += amount;
+        wins.push({ sym, len, ways, amount, wildProd: laserMult });
+        for (const pt of symCoords) if (pt.col < len) winCellMask[pt.col][pt.row] = true;
+      }
+    }
+
+    return {
+      resolvedGrid, totalWin, wins, winCellMask, totalWays, colWays,
+      splitMap, splitEvents, laserMap, laserEvents, lockedSplits: nextLockedSplits,
+      orbitalWildCount, podCoords, orbitCoords, ascentCoords, descentCoords,
+    };
+  }
+
+  function simLunarLandingFast(initCount, h, stake = 1, progMults = null) {
+    const jp = APOLLO_JACKPOTS;
+    const totalCells = 20;
+    const locked = {};
+    let placed = 0;
+    const n0 = Math.min(totalCells - 1, Math.max(6, initCount));
+    for (let c = 0; c < 5 && placed < n0; c++) {
+      for (let r = 0; r < 4 && placed < n0; r++) {
+        const p = drawEraOrbPrize('apollo', h.hasMastery);
+        const val = p.tier ? (jp[p.tier].seed + (progMults ? (progMults[p.tier] || 0) : 0)) * h.jackpotMult * stake : p.mult * h.orbCrownMult * stake;
+        locked[`${c},${r}`] = { val, tier: p.tier };
+        placed++;
+      }
+    }
+    let lives = h.holdStartLives, maxLives = h.holdStartLives, guard = 0;
+    const hitPermille = Math.min(185, h.holdHitPermille + 12);
+    const thrusterPermille = Math.min(260, 140 + (h.upg.vaultMastery || 0) * 20);
+    const dockPermille = Math.min(160, 75 + (h.upg.vaultMastery || 0) * 12);
+    const modPermille = Math.min(140, 55 + (h.pb?.modOrbBonusPct || 0) * 10);
+
+    while (lives > 0 && Object.keys(locked).length < totalCells && guard < 120) {
+      guard++;
+      let landed = false;
+      for (let c = 0; c < 5; c++) {
+        for (let r = 0; r < 4; r++) {
+          const k = `${c},${r}`;
+          if (locked[k]) continue;
+          if (csprngInt(1000) < hitPermille) {
+            landed = true;
+            const roll = csprngInt(1000);
+            if (roll < modPermille) {
+              const mo = drawModifierOrb(maxLives < 5);
+              if (mo.mod === 'COLLECT') {
+                let sum = 0;
+                for (const v of Object.values(locked)) sum += v.val;
+                locked[k] = { val: Math.max(stake * h.orbCrownMult * 4, sum), tier: null };
+              } else if (mo.mod === 'DOUBLE') {
+                const keys = Object.keys(locked);
+                for (let d = 0; d < Math.min(3, keys.length); d++) locked[keys[csprngInt(keys.length)]].val *= 2;
+                locked[k] = { val: stake * h.orbCrownMult * 3, tier: null };
+              } else {
+                maxLives = Math.min(5, maxLives + 1);
+                locked[k] = { val: stake * h.orbCrownMult * 3, tier: null };
+              }
+            } else if (roll < modPermille + thrusterPermille) {
+              for (let rr = 0; rr < 4; rr++) {
+                if (locked[`${c},${rr}`]) locked[`${c},${rr}`].val *= 1.5;
+              }
+              locked[k] = { val: stake * h.orbCrownMult * 5, tier: null };
+            } else if (roll < modPermille + thrusterPermille + dockPermille) {
+              let sum = 0;
+              for (const v of Object.values(locked)) sum += v.val;
+              locked[k] = { val: Math.max(stake * h.orbCrownMult * 5, sum * 0.65), tier: null };
+            } else {
+              const p = drawEraOrbPrize('apollo', h.hasMastery);
+              const val = p.tier ? (jp[p.tier].seed + (progMults ? (progMults[p.tier] || 0) : 0)) * h.jackpotMult * stake : p.mult * h.orbCrownMult * stake;
+              locked[k] = { val, tier: p.tier };
+            }
+          }
+        }
+      }
+      if (landed) lives = maxLives;
+      else lives--;
+    }
+
+    let total = 0;
+    for (const v of Object.values(locked)) total += v.val;
+    const isGrand = Object.keys(locked).length >= totalCells;
+    if (isGrand) total += (jp.GRAND.seed + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * stake;
+    return { total, lockedCount: Object.keys(locked).length, isGrand };
+  }
+
+  function simApolloOrbitalFsFast(stripsFs, h, stake = 1, progMults = null, bonusSpins = 0, seedSplits = null, startMult = 1) {
+    let spinsLeft = h.baseFsSpins + bonusSpins;
+    let lockedSplits = seedSplits ? { ...seedSplits } : (h.volatility === 'extreme' ? { 1: 3, 3: 3 } : {});
+    let missionMult = Math.max(h.volatility === 'extreme' ? 3 : 1, startMult);
+    let total = 0, guard = 0;
+    while (spinsLeft > 0 && guard < 120) {
+      spinsLeft--; guard++;
+      const grid = stripsFs.map((st) => {
+        const L = st.length, s = csprngInt(L);
+        return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
+      });
+      const ev = evaluateApolloGrid(grid, h, h.bonusPayMult * 0.68 * missionMult, stake, { lockedSplits, isFs: true });
+      lockedSplits = ev.lockedSplits;
+      if (ev.orbitalWildCount > 0) missionMult = Math.min(10, missionMult + 1);
+      total += ev.totalWin;
+      if (ev.orbitCoords.length >= 3) spinsLeft += 4;
+      if (h.hasP1 && ev.podCoords.length >= 6) {
+        total += simLunarLandingFast(ev.podCoords.length, h, stake, progMults).total;
+      }
+    }
+    return { total, missionMult, splitCount: Object.keys(lockedSplits).length, spinsPlayed: guard };
+  }
+
+  function simRocketAscentFast(stripsFs, h, stake = 1, progMults = null) {
+    const jp = APOLLO_JACKPOTS;
+    const ringMult = rollBonusRingMult();
+    const ps = h.payShare || 1;
+    let stageMult = 0, cleared = 0;
+    const baseStages = [14, 30, 58];
+    const clearOdds = [74, 60, 44];
+    for (let s = 0; s < 3; s++) {
+      stageMult += baseStages[s];
+      if (csprngInt(100) < clearOdds[s]) cleared++;
+    }
+    const ascentCash = stageMult * h.bonusPayMult * ps * ringMult * stake;
+    if (cleared === 3 && csprngInt(100) < 25) {
+      const fs = simApolloOrbitalFsFast(stripsFs, h, stake, progMults, ringMult, { 1: 3, 3: 3 }, 3);
+      return { total: ascentCash + fs.total, tier: 'SUPER_FS', cleared, ringMult };
+    }
+    const tier = cleared === 3 ? (csprngInt(100) < 9 ? 'GRAND' : 'MAJOR') : cleared === 2 ? (csprngInt(100) < 40 ? 'MAJOR' : 'MINOR') : cleared === 1 ? 'MINOR' : 'MINI';
+    const jpWin = (jp[tier].seed + (progMults ? (progMults[tier] || 0) : 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.72) * stake;
+    return { total: ascentCash + jpWin, tier, cleared, ringMult };
+  }
+
+  function simEagleDescentFast(h, stake = 1, progMults = null) {
+    const jp = APOLLO_JACKPOTS;
+    const ps = h.payShare || 1;
+    let burnMult = 0;
+    for (let i = 0; i < 3; i++) burnMult += 26 + csprngInt(50);
+    const rPad = csprngInt(100);
+    const chestTier = rPad < 24 ? 'MINI' : rPad < 68 ? 'MINOR' : rPad < 94 ? 'MAJOR' : 'GRAND';
+    const chestWin = (jp[chestTier].seed + (progMults ? (progMults[chestTier] || 0) : 0)) * h.jackpotMult * stake;
+    return { total: burnMult * h.bonusPayMult * ps * stake + chestWin, chestTier, burnMult };
+  }
+
   function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount = 2400) {
     const h = getEraHelpers(eraId, eraState, meta);
     const isGreece = eraId === 'greece';
@@ -2603,7 +3020,8 @@
     const isCamelot = eraId === 'camelot';
     const isIndustrial = eraId === 'industrial';
     const isWwii = eraId === 'wwii';
-    const jp = isGreece ? GREECE_JACKPOTS : isNorse ? NORSE_JACKPOTS : isCamelot ? CAMELOT_JACKPOTS : isIndustrial ? IND_JACKPOTS : isWwii ? WWII_JACKPOTS : ROME_JACKPOTS;
+    const isApollo = eraId === 'apollo';
+    const jp = isGreece ? GREECE_JACKPOTS : isNorse ? NORSE_JACKPOTS : isCamelot ? CAMELOT_JACKPOTS : isIndustrial ? IND_JACKPOTS : isWwii ? WWII_JACKPOTS : isApollo ? APOLLO_JACKPOTS : ROME_JACKPOTS;
     const progPerSpin = h.hasP1
       ? Object.values(jp).filter((j) => !j.masteryOnly || h.hasMastery).reduce((a, j) => a + j.contrib, 0) * h.jackpotMult
       : 0;
@@ -2749,6 +3167,36 @@
             ret += simEnigmaCipherFast(h, 1, null).total;
           }
         }
+      } else if (isApollo) {
+        const grid = stripsBase.map((st, c) => {
+          const L = st.length, s = stops[c];
+          return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
+        });
+        const ev = evaluateApolloGrid(grid, h, 1, 1);
+        baseWaysSum += ev.totalWin;
+        ret += ev.totalWin;
+        if (h.hasP1 && ev.podCoords.length >= 6) {
+          hrHits++;
+          ret += simLunarLandingFast(ev.podCoords.length, h, 1, null).total;
+        }
+        if (h.hasP2 && ev.orbitCoords.length > 0) {
+          if (ev.orbitCoords.length >= 3 || csprngInt(1000) < h.basePopPermille * ev.orbitCoords.length) {
+            fsHits++;
+            ret += simApolloOrbitalFsFast(stripsFs, h, 1, null).total;
+          }
+        }
+        if (h.hasP3 && ev.ascentCoords.length > 0) {
+          if (ev.ascentCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.85) * ev.ascentCoords.length) {
+            spHits++;
+            ret += simRocketAscentFast(stripsFs, h, 1, null).total;
+          }
+        }
+        if (h.hasP4 && ev.descentCoords.length > 0) {
+          if (ev.descentCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.75) * ev.descentCoords.length) {
+            spHits++;
+            ret += simEagleDescentFast(h, 1, null).total;
+          }
+        }
       } else {
         const grid = stripsBase.map((st, c) => {
           const L = st.length, s = stops[c];
@@ -2795,6 +3243,9 @@
         } else if (isWwii) {
           const g = stripsFs.map((s, c) => [s[st[c]], s[(st[c] + 1) % s.length], s[(st[c] + 2) % s.length], s[(st[c] + 3) % s.length]]);
           refSum += evaluateWwiiGrid(g, h, 1, 1).totalWin;
+        } else if (isApollo) {
+          const g = stripsFs.map((s, c) => [s[st[c]], s[(st[c] + 1) % s.length], s[(st[c] + 2) % s.length], s[(st[c] + 3) % s.length]]);
+          refSum += evaluateApolloGrid(g, h, 1, 1).totalWin;
         } else {
           const g = stripsFs.map((s, c) => [s[st[c]], s[(st[c] + 1) % s.length], s[(st[c] + 2) % s.length], s[(st[c] + 3) % s.length]]);
           refSum += evaluateRomeGrid(g, h, 1, 1, null).totalWin;
@@ -2824,9 +3275,50 @@
      ========================================================================= */
   function getEraSymbolSVG(eraId, sym, wildMult = 1, duelMult = null) {
     if (sym === 'BLANK') {
-      const stroke = eraId === 'greece' ? '#395575' : eraId === 'norse' ? '#3a6678' : eraId === 'camelot' ? '#5e4b3c' : eraId === 'industrial' ? '#7a5a3a' : eraId === 'wwii' ? '#4a644e' : '#63413a';
-      const fill = eraId === 'greece' ? '#0e1622' : eraId === 'norse' ? '#0b1822' : eraId === 'camelot' ? '#191412' : eraId === 'industrial' ? '#1a1410' : eraId === 'wwii' ? '#121914' : '#1a1110';
+      const stroke = eraId === 'greece' ? '#395575' : eraId === 'norse' ? '#3a6678' : eraId === 'camelot' ? '#5e4b3c' : eraId === 'industrial' ? '#7a5a3a' : eraId === 'wwii' ? '#4a644e' : eraId === 'apollo' ? '#365884' : '#63413a';
+      const fill = eraId === 'greece' ? '#0e1622' : eraId === 'norse' ? '#0b1822' : eraId === 'camelot' ? '#191412' : eraId === 'industrial' ? '#1a1410' : eraId === 'wwii' ? '#121914' : eraId === 'apollo' ? '#091220' : '#1a1110';
       return `<svg viewBox="0 0 100 100"><polygon points="22,14 78,14 86,22 86,78 78,86 22,86 14,78 14,22" fill="${fill}" stroke="${stroke}" stroke-width="2"/><polygon points="50,34 62,50 50,66 38,50" fill="none" stroke="${stroke}" stroke-width="1.8" opacity="0.65"/></svg>`;
+    }
+
+    if (eraId === 'apollo') {
+      switch (sym) {
+        case 'SATURN':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="#081326" stroke="#ffe484" stroke-width="2.6"/><circle cx="22" cy="24" r="1.8" fill="#8cf8ff"/><circle cx="78" cy="28" r="2" fill="#ffe89e"/><circle cx="76" cy="72" r="1.6" fill="#5cf5a4"/><polygon points="50,8 57,26 43,26" fill="#eef6ff" stroke="#5c789c" stroke-width="1.6"/><rect x="43" y="26" width="14" height="40" fill="#f4f8ff" stroke="#3c5270" stroke-width="1.6"/><rect x="43" y="34" width="14" height="6" fill="#182234"/><rect x="43" y="52" width="14" height="7" fill="#182234"/><polygon points="43,54 31,72 43,66" fill="#d4dee8" stroke="#5c789c" stroke-width="1.4"/><polygon points="57,54 69,72 57,66" fill="#d4dee8" stroke="#5c789c" stroke-width="1.4"/><polygon points="44,66 56,66 50,90" fill="#ff9e2c"/><polygon points="47,66 53,66 50,83" fill="#fff4a8"/></svg>`;
+        case 'LANDER':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="43" fill="#0b182c" stroke="#f6c854" stroke-width="2.4"/><polygon points="34,26 66,26 72,46 28,46" fill="#c8d6e6" stroke="#3a4c64" stroke-width="2"/><rect x="30" y="46" width="40" height="18" rx="3" fill="url(#gGoldSun)" stroke="#6e4406" stroke-width="2"/><polygon points="42,32 58,32 55,40 45,40" fill="#102840" stroke="#78e8ff" stroke-width="1.6"/><line x1="32" y1="64" x2="18" y2="82" stroke="#dce6f2" stroke-width="3" stroke-linecap="round"/><line x1="68" y1="64" x2="82" y2="82" stroke="#dce6f2" stroke-width="3" stroke-linecap="round"/><line x1="50" y1="64" x2="50" y2="82" stroke="#dce6f2" stroke-width="2.6"/><ellipse cx="18" cy="83" rx="6" ry="2.6" fill="#f6c854"/><ellipse cx="82" cy="83" rx="6" ry="2.6" fill="#f6c854"/><ellipse cx="50" cy="83" rx="6" ry="2.6" fill="#f6c854"/></svg>`;
+        case 'ASTRONAUT':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="43" fill="#0c1c34" stroke="#78e8ff" stroke-width="2.4"/><path d="M24,84 C26,64 36,56 50,56 C64,56 74,64 76,84 Z" fill="#e8f2fc" stroke="#4a6484" stroke-width="2.2"/><rect x="40" y="64" width="20" height="12" rx="3" fill="#243854" stroke="#ffe484" stroke-width="1.6"/><circle cx="46" cy="70" r="2.2" fill="#5cf5a4"/><circle cx="54" cy="70" r="2.2" fill="#ff7075"/><circle cx="50" cy="36" r="21" fill="#eef6ff" stroke="#5c789c" stroke-width="2.4"/><ellipse cx="50" cy="37" rx="14" ry="11" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><path d="M40,33 Q47,29 56,33" fill="none" stroke="#fffbe0" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+        case 'CAPSULE':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#0a1628" stroke="#9ec4e8" stroke-width="2.4"/><polygon points="50,16 74,56 26,56" fill="#d4e2f0" stroke="#4a6484" stroke-width="2.2"/><rect x="32" y="56" width="36" height="16" rx="3" fill="#647892" stroke="#dce8f4" stroke-width="1.8"/><polygon points="40,72 60,72 56,84 44,84" fill="#3a4658" stroke="#ffe484" stroke-width="1.6"/><circle cx="50" cy="38" r="6" fill="#0e2a4a" stroke="#78e8ff" stroke-width="2"/></svg>`;
+        case 'SATELLITE':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#091526" stroke="#5cf5a4" stroke-width="2.2"/><rect x="10" y="38" width="24" height="24" rx="2" fill="#184a82" stroke="#78e8ff" stroke-width="2"/><rect x="66" y="38" width="24" height="24" rx="2" fill="#184a82" stroke="#78e8ff" stroke-width="2"/><line x1="22" y1="38" x2="22" y2="62" stroke="#78e8ff" stroke-width="1.4"/><line x1="78" y1="38" x2="78" y2="62" stroke="#78e8ff" stroke-width="1.4"/><rect x="38" y="34" width="24" height="32" rx="4" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><path d="M38,24 Q50,14 62,24" fill="none" stroke="#5cf5a4" stroke-width="2.6" stroke-linecap="round"/><circle cx="50" cy="24" r="3" fill="#5cf5a4"/></svg>`;
+        case 'ROVER':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="41" fill="#121c2c" stroke="#c8d8e8" stroke-width="2.2"/><rect x="22" y="48" width="56" height="14" rx="3" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2"/><path d="M28,48 L36,30 L48,30 L48,48" fill="none" stroke="#dce8f4" stroke-width="2.8"/><circle cx="64" cy="32" r="10" fill="none" stroke="#ffe484" stroke-width="2.4"/><line x1="64" y1="42" x2="64" y2="48" stroke="#dce8f4" stroke-width="2.4"/><circle cx="30" cy="68" r="9" fill="#2c384a" stroke="#dce8f4" stroke-width="2.4"/><circle cx="70" cy="68" r="9" fill="#2c384a" stroke="#dce8f4" stroke-width="2.4"/></svg>`;
+        case 'CONSOLE':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="41" fill="#081422" stroke="#5cf5a4" stroke-width="2.2"/><rect x="18" y="24" width="64" height="42" rx="6" fill="#1c2a3a" stroke="#9eb8d2" stroke-width="2.4"/><rect x="24" y="30" width="52" height="30" rx="3" fill="#062218" stroke="#5cf5a4" stroke-width="1.6"/><path d="M28,52 Q44,34 72,38" fill="none" stroke="#5cf5a4" stroke-width="2.4"/><circle cx="70" cy="38" r="3" fill="#ffe484"/><rect x="26" y="70" width="48" height="10" rx="3" fill="#3a4c62" stroke="#9eb8d2" stroke-width="1.6"/></svg>`;
+        case 'HELMET':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#0c182a" stroke="#78b8e8" stroke-width="2.2"/><circle cx="50" cy="50" r="28" fill="#eef6ff" stroke="#4a6484" stroke-width="2.6"/><ellipse cx="50" cy="52" rx="19" ry="15" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="2.2"/><path d="M36,46 Q48,40 62,46" fill="none" stroke="#fffbe0" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+        case 'PATCH':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="#10244a" stroke="#ffe484" stroke-width="3"/><circle cx="50" cy="50" r="30" fill="none" stroke="#78e8ff" stroke-width="1.4" stroke-dasharray="4 3"/><polygon points="50,24 56,42 74,42 60,52 65,70 50,59 35,70 40,52 26,42 44,42" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.6"/></svg>`;
+        case 'SPLIT_BOOST': {
+          const sLbl = duelMult ? `${duelMult}× WAYS` : 'SPLIT';
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="#0b2438" stroke="#5cf5a4" stroke-width="3"/><path d="M24,38 L50,18 L76,38 M24,52 L50,32 L76,52" fill="none" stroke="#78f5ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><rect x="12" y="64" width="76" height="22" rx="6" fill="#061422" stroke="#5cf5a4" stroke-width="2"/><text x="50" y="79" text-anchor="middle" fill="#8cffc8" font-family="monospace" font-weight="900" font-size="13">${sLbl}</text></svg>`;
+        }
+        case 'W_A':
+        case 'GW_A': {
+          const isG = sym === 'GW_A';
+          const lbl = duelMult ? `ORBIT ${duelMult}×` : (isG ? 'APOLLO 2×' : 'ORBIT WILD');
+          return `<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="14" fill="${isG ? 'url(#gGoldenWild)' : '#12365c'}" stroke="#ffe89e" stroke-width="3"/><ellipse cx="50" cy="42" rx="30" ry="11" fill="none" stroke="#78f5ff" stroke-width="3" transform="rotate(-18 50 42)"/><circle cx="50" cy="42" r="14" fill="url(#gGoldSun)" stroke="#fff8cc" stroke-width="2.4"/><rect x="8" y="66" width="84" height="22" rx="5" fill="#071222" stroke="#ffe484" stroke-width="1.8"/><text x="50" y="81" text-anchor="middle" fill="#ffe794" font-family="Georgia,serif" font-weight="900" font-size="11">${lbl}</text></svg>`;
+        }
+        case 'LUNAR_POD':
+          return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="43" fill="url(#gOrbCore)" stroke="#fff4b8" stroke-width="3"/><polygon points="50,18 68,46 62,64 38,64 32,46" fill="#eef6ff" stroke="#5c3605" stroke-width="2"/><circle cx="50" cy="42" r="9" fill="#0b2442" stroke="#78e8ff" stroke-width="2"/><rect x="34" y="64" width="32" height="8" rx="3" fill="#d48c20" stroke="#5c3605" stroke-width="1.5"/></svg>`;
+        case 'ORBIT_FS':
+          return `<svg viewBox="0 0 100 100"><rect x="9" y="9" width="82" height="82" rx="16" fill="#0b264a" stroke="#78e8ff" stroke-width="3"/><circle cx="50" cy="40" r="18" fill="#184a82" stroke="#78e8ff" stroke-width="2"/><ellipse cx="50" cy="40" rx="34" ry="12" fill="none" stroke="#ffe484" stroke-width="2.6" transform="rotate(-15 50 40)"/><rect x="10" y="66" width="80" height="20" rx="5" fill="#051328" stroke="#78e8ff" stroke-width="1.6"/><text x="50" y="80" text-anchor="middle" fill="#b8f4ff" font-family="Georgia,serif" font-weight="800" font-size="11">ORBIT FS</text></svg>`;
+        case 'ROCKET_STG':
+          return `<svg viewBox="0 0 100 100"><rect x="9" y="9" width="82" height="82" rx="16" fill="#103828" stroke="#5cf5a4" stroke-width="3"/><polygon points="50,14 60,36 56,58 44,58 40,36" fill="#eef6ff" stroke="#5cf5a4" stroke-width="2"/><polygon points="44,58 56,58 50,70" fill="#ff9e2c"/><rect x="10" y="68" width="80" height="19" rx="5" fill="#061e14" stroke="#5cf5a4" stroke-width="1.6"/><text x="50" y="81" text-anchor="middle" fill="#a8ffd6" font-family="Georgia,serif" font-weight="800" font-size="11">ASCENT</text></svg>`;
+        case 'EAGLE_PAD':
+          return `<svg viewBox="0 0 100 100"><rect x="9" y="9" width="82" height="82" rx="16" fill="#3a1c0a" stroke="#ffe484" stroke-width="3"/><polygon points="34,26 66,26 70,52 30,52" fill="url(#gGoldSun)" stroke="#fff4b8" stroke-width="2"/><line x1="34" y1="52" x2="22" y2="66" stroke="#eef6ff" stroke-width="3"/><line x1="66" y1="52" x2="78" y2="66" stroke="#eef6ff" stroke-width="3"/><rect x="10" y="68" width="80" height="19" rx="5" fill="#200d04" stroke="#ffe484" stroke-width="1.6"/><text x="50" y="81" text-anchor="middle" fill="#ffe89e" font-family="Georgia,serif" font-weight="800" font-size="11">DESCENT</text></svg>`;
+      }
     }
 
     if (eraId === 'wwii') {
@@ -3073,6 +3565,9 @@
     if (eraId === 'wwii') {
       return `<svg viewBox="0 0 80 56" width="64" height="44" aria-hidden="true"><rect x="14" y="44" width="52" height="7" rx="2" fill="#8ea492" stroke="#ffe484" stroke-width="1.6"/><polygon points="34,44 37,14 43,14 46,44" fill="#d8e6dc" stroke="#ffe484" stroke-width="1.8"/><polygon points="40,4 43,11 50,12 45,16 46,23 40,19 34,23 35,16 30,12 37,11" fill="url(#gGoldSun)" stroke="#5c3605" stroke-width="1.2"/></svg>`;
     }
+    if (eraId === 'apollo') {
+      return `<svg viewBox="0 0 80 56" width="64" height="44" aria-hidden="true"><path d="M6,50 Q40,36 74,50 Z" fill="#8ca0b8" stroke="#dce8f4" stroke-width="1.6"/><path d="M22,42 A18,16 0 0,1 58,42 Z" fill="#183862" stroke="#78e8ff" stroke-width="2"/><line x1="40" y1="26" x2="40" y2="10" stroke="#ffe484" stroke-width="2.2"/><polygon points="40,10 54,14 40,18" fill="#ffe484"/><circle cx="16" cy="14" r="2.2" fill="#78e8ff"/><circle cx="64" cy="16" r="2.2" fill="#5cf5a4"/></svg>`;
+    }
     if (eraId === 'norse') {
       return `<svg viewBox="0 0 80 56" width="64" height="44" aria-hidden="true"><circle cx="40" cy="22" r="18" fill="#18544a" stroke="#78f5be" stroke-width="2"/><circle cx="28" cy="24" r="11" fill="#227564" opacity="0.9"/><circle cx="52" cy="24" r="11" fill="#227564" opacity="0.9"/><path d="M40,50 L40,22 M40,34 L28,22 M40,34 L52,22 M40,48 L24,52 M40,48 L56,52" stroke="#ffe484" stroke-width="3.5" stroke-linecap="round"/></svg>`;
     }
@@ -3140,6 +3635,16 @@
         wildReels: [1, 2, 3], cols: 5, rows: 4,
       };
     }
+    if (eraId === 'apollo') {
+      return {
+        regSyms: APOLLO_REG, regSet: APOLLO_REG_SET, symMeta: APOLLO_SYM_META, paytable: APOLLO_PAYTABLE,
+        jackpots: APOLLO_JACKPOTS, sanctums: APOLLO_SANCTUMS, ladder: APOLLO_LADDER,
+        upgrades: APOLLO_UPGRADES, bounties: APOLLO_BOUNTIES,
+        isScatter: isApolloScatter, isWild: isApolloWild,
+        orbSym: 'LUNAR_POD', wildSym: 'W_A', gWildSym: 'GW_A', topSym: 'SATURN',
+        wildReels: [1, 2, 3], cols: 5, rows: 4,
+      };
+    }
     return {
       regSyms: M.REGULAR_SYMS, regSet: M.REG_SET, symMeta: M.SYM_META, paytable: M.PAYTABLE,
       jackpots: M.JACKPOTS, sanctums: M.SANCTUMS, ladder: M.PRESTIGE_LADDER,
@@ -3157,9 +3662,10 @@
     CAMELOT_REG, CAMELOT_SYM_META, CAMELOT_PAYTABLE, CAMELOT_JACKPOTS, CAMELOT_SANCTUMS, CAMELOT_LADDER, CAMELOT_UPGRADES, CAMELOT_BOUNTIES,
     IND_REG, IND_SYM_META, IND_PAYTABLE, IND_JACKPOTS, IND_SANCTUMS, IND_LADDER, IND_UPGRADES, IND_BOUNTIES,
     WWII_REG, WWII_SYM_META, WWII_PAYTABLE, WWII_JACKPOTS, WWII_SANCTUMS, WWII_LADDER, WWII_UPGRADES, WWII_BOUNTIES,
-    isGreeceScatter, isGreeceWild, isRomeScatter, isRomeWild, isNorseScatter, isNorseWild, isCamelotScatter, isCamelotWild, isIndustrialScatter, isIndustrialWild, isWwiiScatter, isWwiiWild,
+    APOLLO_REG, APOLLO_SYM_META, APOLLO_PAYTABLE, APOLLO_JACKPOTS, APOLLO_SANCTUMS, APOLLO_LADDER, APOLLO_UPGRADES, APOLLO_BOUNTIES,
+    isGreeceScatter, isGreeceWild, isRomeScatter, isRomeWild, isNorseScatter, isNorseWild, isCamelotScatter, isCamelotWild, isIndustrialScatter, isIndustrialWild, isWwiiScatter, isWwiiWild, isApolloScatter, isApolloWild,
     getEraConfig, getEraPrestigeThreshold, getEraPrestigeMilestone, getEraHelpers, buildEraStrips,
-    drawEraOrbPrize, rollGladiatorDuelMult, rollIndustrialGearMult, rollWwiiRadarMult, resolveGreeceCascades, evaluateRomeGrid, evaluateCamelotGrid, resolveIndustrialTumbles, evaluateWwiiGrid,
+    drawEraOrbPrize, rollGladiatorDuelMult, rollIndustrialGearMult, rollWwiiRadarMult, rollApolloLaserMult, resolveGreeceCascades, evaluateRomeGrid, evaluateCamelotGrid, resolveIndustrialTumbles, evaluateWwiiGrid, evaluateApolloGrid,
     createEmptyRuneSpots, cloneRuneSpots, getNorseClusterPay, resolveNorseClusters,
     simPoseidonCollectorFast, simOlympusFsFast, simOracleWheelFast, simLabyrinthFast,
     simCaesarTriumphFast, simColosseumFsFast, simChariotRaceFast,
@@ -3167,6 +3673,7 @@
     simDragonHoardFast, simCamelotSiegeFsFast, simJoustTournamentFast, simDragonLairFast,
     simIronFoundryFast, simSteamworksFsFast, simRailRaceFast, simVaultHeistFast,
     simBattleshipStrikeFast, simAirborneFsFast, simConvoyEscortFast, simEnigmaCipherFast,
+    simLunarLandingFast, simApolloOrbitalFsFast, simRocketAscentFast, simEagleDescentFast,
     rollBonusRingMult, runEraSample,
     getEraSymbolSVG, getWonderSVG,
   };

@@ -162,6 +162,23 @@ html, body {
     0 14px 38px rgba(0, 0, 0, 0.8),
     0 0 34px rgba(72, 204, 118, 0.20);
 }
+/* Era VIII: Retro-NASA 1969 Mission Control (Deep Cosmic Navy, Brushed Titanium, Apollo Gold Foil & Phosphor CRT Green) */
+.clicker-app.era-apollo {
+  background:
+    radial-gradient(ellipse 84% 56% at 26% 12%, rgba(42, 148, 224, 0.22), transparent 64%),
+    radial-gradient(ellipse 62% 48% at 84% 80%, rgba(242, 192, 68, 0.16), transparent 60%),
+    radial-gradient(ellipse 46% 36% at 50% 45%, rgba(72, 232, 152, 0.10), transparent 58%),
+    linear-gradient(180deg, #050a14 0%, #0b1628 52%, #050912 100%);
+}
+.clicker-app.era-apollo .cabinet-outer {
+  background: linear-gradient(160deg, #162438 0%, #0d1828 45%, #070e18 100%);
+  border-color: #f6cc62;
+  box-shadow:
+    inset 0 2px 0 rgba(120, 232, 255, 0.32),
+    inset 0 -3px 14px rgba(0, 0, 0, 0.85),
+    0 14px 38px rgba(0, 0, 0, 0.82),
+    0 0 38px rgba(72, 186, 255, 0.24);
+}
 
 .clicker-app.vol-extreme-app::after {
   content: '';
@@ -259,6 +276,7 @@ html, body {
 .era-tab.active[data-era="camelot"] { background: linear-gradient(180deg, #6b1622, #154530); border-color: #ffe484; color: #fff5d4; }
 .era-tab.active[data-era="industrial"] { background: linear-gradient(180deg, #754116, #3b1e0a); border-color: #f6c854; color: #fff0cc; }
 .era-tab.active[data-era="wwii"] { background: linear-gradient(180deg, #1e4a2c, #0f2618); border-color: #8cf5a2; color: #e6ffec; }
+.era-tab.active[data-era="apollo"] { background: linear-gradient(180deg, #133663, #08182e); border-color: #ffd966; color: #e6f4ff; }
 .era-tab.locked { opacity: 0.56; }
 .era-tab.ready-unlock { border-color: #52e3a4; box-shadow: 0 0 12px rgba(82, 227, 164, 0.45); opacity: 1; color: #c7ffe7; }
 .era-tab-title { font-family: var(--font-display); font-size: 11px; font-weight: 800; letter-spacing: 0.05em; }
@@ -1294,6 +1312,7 @@ html, body {
 .pantheon-col-hdr.camelot { background: linear-gradient(90deg, rgba(168, 28, 42, 0.28), rgba(28, 138, 92, 0.28)); color: #ffe89e; }
 .pantheon-col-hdr.industrial { background: linear-gradient(90deg, rgba(196, 108, 32, 0.30), rgba(112, 54, 18, 0.32)); color: #ffdc82; }
 .pantheon-col-hdr.victory { background: linear-gradient(90deg, rgba(46, 168, 86, 0.28), rgba(24, 72, 48, 0.34)); color: #a4ffbc; }
+.pantheon-col-hdr.apollo { background: linear-gradient(90deg, rgba(56, 152, 232, 0.28), rgba(240, 194, 76, 0.28)); color: #b8e4ff; }
 
 /* Session Earnings Sparkline & Big Hits History Feed */
 .session-chart-box {
@@ -2444,6 +2463,79 @@ html, body {
 @keyframes sonarSpinLoop { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
 /* Next Unlock Progress Tracker, Auto-Claim/Auto-Buy Pills, Pantheon Filters & Cosmetic Cabinet Skins */
+.amb-mote.amb-apollo {
+  background: radial-gradient(circle, #ffffff 0%, #8cf8ff 52%, transparent 100%);
+  box-shadow: 0 0 8px rgba(120, 232, 255, 0.75);
+}
+/* Space Age Spectacle: Split-Booster Badges, Satellite Laser Beams, Rocket Ignition Plume & Mission Control CRT */
+.split-ways-badge {
+  position: absolute; top: 3px; right: 3px; z-index: 4;
+  padding: 1px 5px; border-radius: 5px;
+  background: rgba(6, 28, 42, 0.92);
+  border: 1px solid #5cf5a4;
+  color: #a8ffd6;
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 900; line-height: 1.1;
+  box-shadow: 0 0 10px rgba(92, 245, 164, 0.45);
+  pointer-events: none;
+}
+.sym-cell.split-boost-pop .sym-cell-inner {
+  animation: splitBoostPop 0.42s cubic-bezier(0.18, 1.32, 0.36, 1);
+  border-color: #5cf5a4;
+  box-shadow: inset 0 0 14px rgba(92, 245, 164, 0.4), 0 0 14px rgba(92, 245, 164, 0.35);
+}
+@keyframes splitBoostPop {
+  0%   { transform: scale(0.84); filter: brightness(1.9); }
+  55%  { transform: scale(1.08); filter: brightness(1.3); }
+  100% { transform: scale(1);    filter: brightness(1); }
+}
+.reel-col.split-reel-locked {
+  box-shadow: inset 0 0 0 1.5px rgba(92, 245, 164, 0.72), inset 0 0 18px rgba(92, 245, 164, 0.16);
+}
+.apollo-laser-line {
+  fill: none; stroke: #60f5ff; stroke-width: 6.5; stroke-linecap: round;
+  stroke-dasharray: 420; stroke-dashoffset: 420;
+  animation: beamShoot 0.44s ease-out forwards;
+}
+.apollo-laser-core {
+  fill: none; stroke: #ffffff; stroke-width: 2.4; stroke-linecap: round;
+  stroke-dasharray: 420; stroke-dashoffset: 420;
+  animation: beamShoot 0.44s ease-out forwards;
+}
+.apollo-thruster-col {
+  position: absolute; top: 0; bottom: 0; z-index: 11; pointer-events: none;
+  border-radius: 7px;
+  background: linear-gradient(180deg, rgba(255, 232, 130, 0.18), rgba(255, 158, 44, 0.65) 65%, rgba(255, 248, 200, 0.92));
+  box-shadow: 0 0 22px rgba(255, 180, 56, 0.72);
+  animation: apolloThrusterRise 0.56s ease-out forwards;
+}
+@keyframes apolloThrusterRise {
+  0%   { opacity: 0; transform: scaleY(0.15); transform-origin: bottom; }
+  30%  { opacity: 1; transform: scaleY(1); transform-origin: bottom; }
+  100% { opacity: 0; transform: scaleY(1); transform-origin: bottom; }
+}
+.apollo-ignition-plume {
+  position: absolute; left: 50%; bottom: -10%; width: 72%; height: 95%;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse at 50% 95%, rgba(255, 250, 210, 0.92) 0%, rgba(255, 158, 44, 0.72) 34%, rgba(72, 202, 255, 0.28) 66%, transparent 85%);
+  animation: apolloPlumeBurst var(--fx-dur, 0.96s) ease-out forwards;
+}
+@keyframes apolloPlumeBurst {
+  0%   { opacity: 0; transform: translateX(-50%) scaleY(0.2); }
+  30%  { opacity: 1; transform: translateX(-50%) scaleY(1.06); }
+  100% { opacity: 0; transform: translateX(-50%) scaleY(1.18); }
+}
+.apollo-telemetry-crt {
+  margin: 6px auto 10px; padding: 8px 10px; border-radius: 10px;
+  background: linear-gradient(180deg, rgba(6, 26, 20, 0.94), rgba(4, 16, 22, 0.96));
+  border: 1.5px solid #5cf5a4;
+  box-shadow: inset 0 0 18px rgba(92, 245, 164, 0.16);
+  font-family: var(--font-mono); color: #9effcc;
+}
+.apollo-crt-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 11px; font-weight: 800;
+}
+
 .next-unlock-bar {
   display: flex; flex-direction: column; gap: 3px; width: 100%;
   padding: 5px 10px; border-radius: 9px; text-align: left; cursor: pointer;
@@ -2511,6 +2603,7 @@ html, body {
 .cabinet-outer.skin-emerald { border-color: #69f2b5 !important; box-shadow: inset 0 2px 0 rgba(204,255,228,0.48), 0 0 36px rgba(34,168,108,0.45) !important; }
 .cabinet-outer.skin-brass { border-color: #f6c854 !important; box-shadow: inset 0 2px 0 rgba(255,224,148,0.55), 0 0 38px rgba(232,138,38,0.48) !important; }
 .cabinet-outer.skin-starlight { border-color: #a8ffbe !important; box-shadow: inset 0 2px 0 rgba(230,255,238,0.55), 0 0 40px rgba(92,245,155,0.48) !important; }
+.cabinet-outer.skin-apollo { border-color: #ffe484 !important; box-shadow: inset 0 2px 0 rgba(140,248,255,0.55), 0 0 42px rgba(246,204,98,0.52) !important; }
 @keyframes swordSlash {
   0%   { stroke-dashoffset: 90; opacity: 0.2; }
   35%  { stroke-dashoffset: 0; opacity: 1; }

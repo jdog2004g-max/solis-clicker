@@ -54,6 +54,7 @@
         mysteryHits: 0, jousts: 0, lairs: 0,
         gearWins: 0, railRaces: 0, vaultHeists: 0,
         radarHits: 0, convoys: 0, enigmas: 0,
+        splitHits: 0, ascents: 0, descents: 0,
       },
       bounty: { id: cfg.bounties[0].id, prog: 0 },
       stats: {
@@ -106,8 +107,8 @@
     return {
       version: 5,
       activeEra: 'egypt',
-      unlockedEras: { egypt: true, greece: false, rome: false, norse: false, camelot: false, industrial: false, wwii: false },
-      wonders: { egypt: false, greece: false, rome: false, norse: false, camelot: false, industrial: false, wwii: false },
+      unlockedEras: { egypt: true, greece: false, rome: false, norse: false, camelot: false, industrial: false, wwii: false, apollo: false },
+      wonders: { egypt: false, greece: false, rome: false, norse: false, camelot: false, industrial: false, wwii: false, apollo: false },
       pantheon: { points: 0, totalPoints: 0, nodes: {} },
       trophies: {},
       autoStops: { onBonus: false, onBigWin: false, onPrestige: false },
@@ -134,6 +135,7 @@
         camelot: defaultEraState('camelot'),
         industrial: defaultEraState('industrial'),
         wwii: defaultEraState('wwii'),
+        apollo: defaultEraState('apollo'),
       },
       lastSavedAt: Date.now(),
     };
@@ -176,6 +178,7 @@
       camelot: hydrateEraState('camelot', p.eras?.camelot),
       industrial: hydrateEraState('industrial', p.eras?.industrial),
       wwii: hydrateEraState('wwii', p.eras?.wwii),
+      apollo: hydrateEraState('apollo', p.eras?.apollo),
     };
     const wonders = {
       egypt: Boolean(p.wonders?.egypt),
@@ -185,6 +188,7 @@
       camelot: Boolean(p.wonders?.camelot),
       industrial: Boolean(p.wonders?.industrial),
       wwii: Boolean(p.wonders?.wwii),
+      apollo: Boolean(p.wonders?.apollo),
     };
     const unlockedEras = {
       egypt: true,
@@ -194,6 +198,7 @@
       camelot: Boolean(p.unlockedEras?.camelot || wonders.norse),
       industrial: Boolean(p.unlockedEras?.industrial || wonders.camelot),
       wwii: Boolean(p.unlockedEras?.wwii || wonders.industrial),
+      apollo: Boolean(p.unlockedEras?.apollo || wonders.wwii),
     };
     const activeEra = (ERA_ORDER.includes(p.activeEra) && unlockedEras[p.activeEra]) ? p.activeEra : 'egypt';
     const pan = p.pantheon || {};
@@ -394,6 +399,7 @@
     { id: 'emerald',   name: 'Royal Emerald',      reqEra: 'camelot',    reqText: 'England P4' },
     { id: 'brass',     name: 'Victorian Brass',    reqEra: 'industrial', reqText: 'Industrial P4' },
     { id: 'starlight', name: 'Allied Starlight',   reqEra: 'wwii',       reqText: 'WWII P4' },
+    { id: 'apollo',    name: 'Apollo Gold Foil',   reqEra: 'apollo',     reqText: 'Space Age P4' },
   ];
   function isCabinetSkinUnlocked(sk) {
     if (!sk || !sk.reqEra) return true;
@@ -498,7 +504,7 @@
   let LIVE_BASE_STRIPS = [];
   let LIVE_FS_STRIPS = [];
   let LIVE_MATH = null;
-  const ERA_EV_CACHE = { egypt: 0.3835, greece: 0.56, rome: 0.65, norse: 0.54, camelot: 0.62, industrial: 0.62, wwii: 0.62 };
+  const ERA_EV_CACHE = { egypt: 0.3835, greece: 0.56, rome: 0.65, norse: 0.54, camelot: 0.62, industrial: 0.62, wwii: 0.62, apollo: 0.64 };
   let eraMathJobSeq = 0;
   let eraMathDebounceTimer = null;
 
@@ -747,6 +753,7 @@
         camelot:    [293.7, 349.2, 440.0, 493.9, 587.3, 698.5, 880.0],
         industrial: [261.6, 329.6, 392.0, 493.9, 587.3, 784.0, 1046.5],
         wwii:       [349.2, 440.0, 523.3, 698.5, 880.0, 1046.5, 1396.9],
+        apollo:     [261.6, 329.6, 370.0, 493.9, 587.3, 740.0, 1174.7],
       };
       const sc = scales[id] || scales.egypt;
       const notes = tier >= 2 ? sc : tier === 1 ? sc.slice(1, 6) : sc.slice(2, 5);
@@ -765,6 +772,9 @@
     artillerySalvo() { this.t(74, 0.36, 'sawtooth', 0.28, 0, 32); this.t(240, 0.18, 'triangle', 0.18, 0.04, 68); this.t(680, 0.14, 'sawtooth', 0.12, 0.08, 220); }
     safeDialClick() { this.t(920, 0.055, 'square', 0.11, 0, 540); this.t(1480, 0.08, 'triangle', 0.12, 0.035, 1120); }
     enigmaKey() { this.t(640, 0.05, 'triangle', 0.13, 0, 480); this.t(1180, 0.11, 'sine', 0.14, 0.04, 1560); }
+    telemetryBeep() { this.t(2525, 0.09, 'sine', 0.14, 0, 2525); this.t(2475, 0.07, 'sine', 0.1, 0.12, 2475); }
+    laserZap() { this.t(1680, 0.18, 'sawtooth', 0.14, 0, 420); this.t(980, 0.22, 'sine', 0.13, 0.02, 2240); }
+    rocketRumble() { this.t(68, 0.65, 'sawtooth', 0.24, 0, 42); this.t(110, 0.55, 'triangle', 0.2, 0.06, 74); this.t(2525, 0.11, 'sine', 0.11, 0.02, 2525); }
     vesselPop() { this.t(115, 0.36, 'triangle', 0.26, 0, 52); [523, 659, 784, 1046, 1318].forEach((f, i) => this.t(f, 0.32, 'sine', 0.18, 0.03 + i * 0.045)); }
     upgrade() { this.t(523.25, 0.11, 'triangle', 0.16, 0); this.t(783.99, 0.16, 'sine', 0.16, 0.06); }
     scarab() { [659, 880, 1174, 1568].forEach((f, i) => this.t(f, 0.22, 'sine', 0.18, i * 0.045)); }
@@ -779,8 +789,8 @@
 
   const dom = {
     app: $('app'), sanctumHeaderSub: $('sanctumHeaderSub'),
-    eraBtns: { egypt: $('eraBtnEgypt'), greece: $('eraBtnGreece'), rome: $('eraBtnRome'), norse: $('eraBtnNorse'), camelot: $('eraBtnCamelot'), industrial: $('eraBtnIndustrial'), wwii: $('eraBtnWwii') },
-    eraSubs: { egypt: $('eraSubEgypt'), greece: $('eraSubGreece'), rome: $('eraSubRome'), norse: $('eraSubNorse'), camelot: $('eraSubCamelot'), industrial: $('eraSubIndustrial'), wwii: $('eraSubWwii') },
+    eraBtns: { egypt: $('eraBtnEgypt'), greece: $('eraBtnGreece'), rome: $('eraBtnRome'), norse: $('eraBtnNorse'), camelot: $('eraBtnCamelot'), industrial: $('eraBtnIndustrial'), wwii: $('eraBtnWwii'), apollo: $('eraBtnApollo') },
+    eraSubs: { egypt: $('eraSubEgypt'), greece: $('eraSubGreece'), rome: $('eraSubRome'), norse: $('eraSubNorse'), camelot: $('eraSubCamelot'), industrial: $('eraSubIndustrial'), wwii: $('eraSubWwii'), apollo: $('eraSubApollo') },
     btnFastBonus: $('btnFastBonus'), btnFxMode: $('btnFxMode'), btnNotation: $('btnNotation'), btnSound: $('btnSound'),
     rngMasterVol: $('rngMasterVol'), masterVolVal: $('masterVolVal'),
     nextUnlockBar: $('nextUnlockBar'), nextUnlockLabel: $('nextUnlockLabel'), nextUnlockPct: $('nextUnlockPct'), nextUnlockFill: $('nextUnlockFill'),
@@ -932,6 +942,15 @@
         ['SHERMAN', 'SPITFIRE', 'ENIGMA', 'COMPASS'],
         ['RADAR', 'W_W', 'BATTLESHIP', 'RADIO'],
         ['ENIGMA', 'SHERMAN', 'MEDAL', 'DOG_TAGS'],
+      ];
+    }
+    if (id === 'apollo') {
+      return [
+        ['CONSOLE', 'SATURN', 'HELMET', 'PATCH'],
+        ['LANDER', 'W_A', 'SATELLITE', 'ROVER'],
+        ['ASTRONAUT', 'SATURN', 'SPLIT_BOOST', 'CAPSULE'],
+        ['SATELLITE', 'W_A', 'LANDER', 'HELMET'],
+        ['ROVER', 'ASTRONAUT', 'SATURN', 'PATCH'],
       ];
     }
     if (id === 'norse') {
@@ -1764,6 +1783,7 @@
       : eraId() === 'camelot' ? 'CAMELOT ROYAL JACKPOT!'
       : eraId() === 'industrial' ? 'IRONWORKS TYCOON JACKPOT!'
       : eraId() === 'wwii' ? 'SUPREME VICTORY JACKPOT!'
+      : eraId() === 'apollo' ? 'APOLLO TRANQUILITY JACKPOT!'
       : 'SOLAR JACKPOT WIN!';
     let hit = null;
     if (pct >= 35) {
@@ -1960,15 +1980,18 @@
     return parts.join('  ·  ') + (tags.length ? `  [${tags.join(' + ')}]` : '');
   }
 
-  function makeCellHTML(sym, orbPrize, wildMult, stake, extraCls = '', duelMult = null, duelReveal = false, runeSpot = 0, radarLock = 0, radarPop = false) {
+  function makeCellHTML(sym, orbPrize, wildMult, stake, extraCls = '', duelMult = null, duelReveal = false, runeSpot = 0, radarLock = 0, radarPop = false, splitFactor = 0) {
     const orbSym = eraCfg().orbSym;
     let badge = '';
     if (sym === orbSym && orbPrize) {
       const tierCls = orbPrize.tier ? ` tier-${orbPrize.tier.toLowerCase()}` : '';
       badge = `<span class="orb-label-badge${tierCls}">${getOrbLabelText(orbPrize, stake)}</span>`;
     }
-    if (duelMult && sym !== 'GEAR_MULT') {
+    if (duelMult && sym !== 'GEAR_MULT' && sym !== 'SPLIT_BOOST') {
       badge += `<span class="duel-mult-badge${duelReveal ? ' duel-pop-reveal' : ''}">${duelMult}×</span>`;
+    }
+    if (splitFactor >= 2) {
+      badge += `<span class="split-ways-badge">${splitFactor}×W</span>`;
     }
     let runeCls = '';
     if (runeSpot >= 2) {
@@ -1978,18 +2001,19 @@
     if (radarLock >= 2) {
       badge += `<span class="radar-lock-badge${radarPop ? ' radar-pop' : ''}"><span class="radar-lock-pill">${radarLock}×</span></span>`;
     }
-    const gwCls = (sym === 'GW' || sym === 'GW_G' || sym === 'GW_R' || sym === 'GW_N' || sym === 'GW_C' || sym === 'GW_I' || sym === 'GW_W') ? ' golden-wild-cell' : '';
+    const gwCls = (sym === 'GW' || sym === 'GW_G' || sym === 'GW_R' || sym === 'GW_N' || sym === 'GW_C' || sym === 'GW_I' || sym === 'GW_W' || sym === 'GW_A') ? ' golden-wild-cell' : '';
     const blkCls = sym === 'BLANK' ? ' blank-cell' : '';
     return `<div class="sym-cell ${extraCls}${gwCls}${blkCls}${runeCls}" data-sym="${sym}"><div class="sym-cell-inner">${getSymbolSVG(sym, wildMult, duelMult)}${badge}</div></div>`;
   }
 
   function renderStaticGrid(grid, orbPrizes, wildMult, stake, opts = {}) {
-    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null, gearValGrid = null, gearLitSet = null, gearSpinSet = null, gearRevealSet = null, gearHideVal = false, radarLocks = null, newRadarSet = null, paraDropSet = null } = opts;
+    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null, gearValGrid = null, gearLitSet = null, gearSpinSet = null, gearRevealSet = null, gearHideVal = false, radarLocks = null, newRadarSet = null, paraDropSet = null, splitMap = null, splitPopSet = null, lockedSplits = null } = opts;
     const { cols, rows } = eraMeta();
     for (let c = 0; c < cols; c++) {
       const track = dom.reelTracks[c];
       track.classList.remove('fast-blur');
       track.style.transform = '';
+      if (dom.reelCols[c]) dom.reelCols[c].classList.toggle('split-reel-locked', Boolean(lockedSplits && lockedSplits[c] >= 2));
       let html = '';
       for (let r = 0; r < rows; r++) {
         const sym = grid[c][r], key = `${c},${r}`, clsList = [];
@@ -2005,6 +2029,7 @@
         if (gearSpinSet && gearSpinSet.has(key)) clsList.push('gear-spinning');
         if (gearRevealSet && gearRevealSet.has(key)) clsList.push('gear-reveal-pop');
         if (paraDropSet && paraDropSet.has(key)) clsList.push('para-drop-anim');
+        if (splitPopSet && splitPopSet.has(key)) clsList.push('split-boost-pop');
         let dm = duelMults ? duelMults[key] : (stickyMap && stickyMap[key] ? stickyMap[key].mult : null);
         if (!dm && sym === 'GEAR_MULT') {
           if (gearSpinSet && gearSpinSet.has(key)) dm = '?';
@@ -2014,7 +2039,8 @@
         const rSpot = runeSpots && runeSpots[c] ? (runeSpots[c][r] || 0) : 0;
         const rLock = radarLocks && radarLocks[key] ? radarLocks[key] : 0;
         const rPop = Boolean(newRadarSet && newRadarSet.has(key));
-        html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, clsList.join(' '), dm, rev, rSpot, rLock, rPop);
+        const spFactor = Math.max(splitMap && splitMap[key] ? splitMap[key].factor : 0, lockedSplits && lockedSplits[c] >= 2 ? lockedSplits[c] : 0);
+        html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, clsList.join(' '), dm, rev, rSpot, rLock, rPop, spFactor);
       }
       track.innerHTML = html;
     }
@@ -2030,7 +2056,7 @@
       const left = ((i * 7.3 + (i % 3) * 4.1) % 94) + 3;
       const top = (id === 'rome' || id === 'camelot' || id === 'industrial') ? (68 + (i % 5) * 7) : id === 'norse' ? (6 + (i * 11) % 38) : id === 'greece' ? (12 + (i * 19) % 74) : (20 + (i * 23) % 72);
       const size = 3 + (i % 3) * 1.4;
-      const dur = (id === 'greece' ? 3.4 : (id === 'rome' || id === 'camelot' || id === 'industrial') ? 4.6 : (id === 'norse' || id === 'wwii') ? 5.2 : 6.2) + (i % 5) * 0.75;
+      const dur = (id === 'greece' ? 3.4 : (id === 'rome' || id === 'camelot' || id === 'industrial') ? 4.6 : (id === 'norse' || id === 'wwii' || id === 'apollo') ? 5.2 : 6.2) + (i % 5) * 0.75;
       const delay = -((i * 0.85) % dur);
       const sway = (i % 2 === 0 ? 1 : -1) * (10 + (i % 4) * 6);
       html += `<span class="amb-mote amb-${id}" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;--dur:${dur.toFixed(2)}s;--delay:${delay.toFixed(2)}s;--sway:${sway}px;"></span>`;
@@ -2932,6 +2958,9 @@
     if (sym === 'GEAR_MULT') {
       return { name, tag: 'GEAR MULTIPLIER', note: 'Rolls a 2×–50× Brass Gear Multiplier! All Gears on screen sum together to multiply winning Pay-Anywhere tumbles — and add permanently to the Total Factory Multiplier in Steamworks FS!' };
     }
+    if (sym === 'SPLIT_BOOST') {
+      return { name, tag: 'SPLIT-BOOSTER', note: 'Splits into 2× or 3× stacked matching symbols, dynamically expanding Ways up to 16,807+! Locks onto the entire reel during Apollo Orbital Free Spins!' };
+    }
     if (sym === cfg.gWildSym) {
       const note = id === 'rome'
         ? `Mastery Golden Gladiator Wild! Always clashes in a Duel for 4×–10× boosted multipliers and substitutes for all regular symbols.`
@@ -2941,7 +2970,9 @@
             ? `Mastery Golden Turbine Wild! Counts as 2 matching symbols on every Pay-Anywhere win!`
             : id === 'wwii'
               ? `Mastery Supreme Allied Wild! Substitutes for all regular symbols with ${(h.wildMult * 2).toFixed(0)}× Wild power & stacks with Radar Lock-On!`
-              : `Mastery 4th-Tier Golden Wild! Substitutes for all regular symbols with ${(h.wildMult * 2).toFixed(0)}× boosted Wild Multiplier.`;
+              : id === 'apollo'
+                ? `Mastery Golden Apollo Wild! Substitutes for all regular symbols with ${(h.wildMult * 2).toFixed(0)}× power & climbs the Mission Multiplier in Orbital FS!`
+                : `Mastery 4th-Tier Golden Wild! Substitutes for all regular symbols with ${(h.wildMult * 2).toFixed(0)}× boosted Wild Multiplier.`;
       return { name, tag: 'GOLDEN WILD · MASTERY', note };
     }
     if (sym === cfg.wildSym) {
@@ -2957,11 +2988,13 @@
                 ? `Steam Piston Wild: Substitutes for every 5+ symbol group on the 6×5 Pay-Anywhere board to complete 8+/10+/12+ tumbles!`
                 : id === 'wwii'
                   ? `Airborne Paratrooper Wild (Reels 2–4): Drops from C-47 transports with ${h.wildMult}× power and multiplies with Radar Lock-On crosshairs!`
-                  : `Substitutes for all regular symbols on Reels 2–4 with ${h.wildMult}× Wild Multiplier.`;
+                  : id === 'apollo'
+                    ? `Orbital Laser Wild (Reels 2–4): Beamed down by Satellite Sweeps carrying 2×–6×+ Multipliers, climbing the never-resetting Mission Mult in Orbital FS!`
+                    : `Substitutes for all regular symbols on Reels 2–4 with ${h.wildMult}× Wild Multiplier.`;
       return { name, tag: 'WILD SYMBOL', note };
     }
     if (sym === cfg.orbSym) {
-      const bonusName = id === 'greece' ? 'Poseidon Pearl Collector' : id === 'rome' ? 'Caesar Triumph Hold & Win' : id === 'norse' ? 'Valhalla Hoard Hold & Spin' : id === 'camelot' ? 'Dragon’s Hoard Hold & Spin' : id === 'industrial' ? 'Iron Foundry Hold & Spin' : id === 'wwii' ? 'Battleship Strike Hold & Spin' : 'Sun Vault Hold & Win';
+      const bonusName = id === 'greece' ? 'Poseidon Pearl Collector' : id === 'rome' ? 'Caesar Triumph Hold & Win' : id === 'norse' ? 'Valhalla Hoard Hold & Spin' : id === 'camelot' ? 'Dragon’s Hoard Hold & Spin' : id === 'industrial' ? 'Iron Foundry Hold & Spin' : id === 'wwii' ? 'Battleship Strike Hold & Spin' : id === 'apollo' ? 'Lunar Landing Hold & Spin' : 'Sun Vault Hold & Win';
       return { name, tag: 'HOLD & WIN ORB', note: `Carries instant cash prizes, Progressive Jackpots, or special Collector/Doubler/+1 Life Modifier Orbs. Land 6+ to trigger ${bonusName}!` };
     }
     if (cfg.isScatter(sym)) {
@@ -2989,6 +3022,9 @@
       if (sym === 'BLITZ_FS') return { name, tag: 'FREE SPINS SCATTER', note: `3+ Airborne Wings (or random Pop) trigger ${h.baseFsSpins} Airborne Assault Free Spins with persistent Radar Crosshairs upgrading 2×→4×→8×→16×!` };
       if (sym === 'CONVOY') return { name, tag: 'CONVOY SCATTER', note: 'Triggers the Atlantic Convoy Escort — navigate 3 naval sonar waves + 2×–5× Command Ring for Fleet Jackpots or Super Airborne FS!' };
       if (sym === 'CIPHER') return { name, tag: 'CODEBREAKER SCATTER', note: 'Triggers the Enigma Codebreaker — decrypt 3 Enigma Rotors for Ultra Intel payouts + a guaranteed Supreme Command Jackpot Chest!' };
+      if (sym === 'ORBIT_FS') return { name, tag: 'FREE SPINS SCATTER', note: `3+ Apollo Orbital Scatters (or random Pop) trigger ${h.baseFsSpins} Apollo Orbital Free Spins with persistent Locked Split Reels (up to 16,807+ Ways) & a never-resetting Mission Multiplier!` };
+      if (sym === 'ROCKET_STG') return { name, tag: 'ASCENT SCATTER', note: 'Triggers the 3-Stage Rocket Ascent — ride Liftoff → Stratosphere → Lunar Orbit with a 2×–5× Thrust Ring for Jackpots or Super Orbital FS!' };
+      if (sym === 'EAGLE_PAD') return { name, tag: 'DESCENT SCATTER', note: 'Triggers Eagle Lunar Descent — execute 3 interactive landing burns (Retro-Burn / Hover / Touchdown) for escalating Lunar Credits + a guaranteed Jackpot!' };
       return { name, tag: 'BONUS SCATTER', note: 'Triggers a signature Era Bonus round when 3+ land or on a lucky Vessel Pop.' };
     }
     const idx = cfg.regSyms.indexOf(sym);
@@ -3005,7 +3041,9 @@
               ? '6×5 Pay-Anywhere! Land 8+ matching symbols anywhere on screen to trigger Steam Tumbles & sum all Brass Gear Multipliers (2×–50×)!'
               : id === 'wwii'
                 ? '5×4 Tactical 1,024 Ways! Boosted by Sweeping Radar Lock-On crosshairs (2×–16×) & Airborne Paratrooper Wild Drops!'
-                : 'Pays left-to-right across 243 Ways (scaled by your live Stake, Sanctum & Hot Streak).';
+                : id === 'apollo'
+                  ? '5×4 Split-Booster Ways! Orbital Split-Boosters multiply ways dynamically up to 16,807+ alongside 2×–6× Satellite Laser Wilds!'
+                  : 'Pays left-to-right across 243 Ways (scaled by your live Stake, Sanctum & Hot Streak).';
     return { name, tag, note };
   }
 
@@ -6887,6 +6925,547 @@
   }
 
   /* =========================================================================
+     9G. ERA VIII: SPACE AGE BONUSES (LUNAR LANDING, ORBITAL FS, ASCENT & DESCENT)
+     ========================================================================= */
+  async function playApolloCabinetFx(kind) {
+    if (document.hidden || !dom.cabinetEventFx) return;
+    ensureMobilePlayForBonus('bonus', 'APOLLO MISSION IGNITION');
+    const durMs = scaleBonusMs(state.fastBonusOn ? 460 : (rootState.lowFx ? 440 : 980), 300);
+    const durSec = (durMs / 1000).toFixed(2);
+    let inner = '';
+    if (kind === 'lunar' || kind === 'ascent') {
+      inner = `<div class="apollo-ignition-plume" style="--fx-dur:${durSec}s;"></div><div class="bifrost-ring" style="--ring-d:0.06s;"></div><div class="bifrost-ring" style="--ring-d:0.20s;"></div>`;
+      sfx.rocketRumble();
+    } else if (kind === 'orbital') {
+      inner = `<div class="apollo-ignition-plume" style="--fx-dur:${durSec}s;"></div><div class="bifrost-ring" style="--ring-d:0.04s;"></div>`;
+      sfx.telemetryBeep(); sfx.laserZap();
+    } else {
+      inner = `<div class="bifrost-ring" style="--ring-d:0.04s;"></div><div class="bifrost-ring" style="--ring-d:0.16s;"></div>`;
+      sfx.telemetryBeep(); sfx.rocketRumble();
+    }
+    dom.cabinetEventFx.innerHTML = inner;
+    dom.cabinetEventFx.className = 'cabinet-event-fx fx-active';
+    triggerCabinetShake(); triggerHaptic([26, 40, 34]);
+    await sleep(durMs);
+    dom.cabinetEventFx.className = 'cabinet-event-fx';
+    dom.cabinetEventFx.innerHTML = '';
+  }
+
+  async function runLunarLandingBonus(initCoords, stake) {
+    const h = eraHelpers();
+    const jp = E.APOLLO_JACKPOTS;
+    await playApolloCabinetFx('lunar');
+
+    if (state.fastBonusOn) {
+      const res = E.simLunarLandingFast(initCoords.length, h, stake, state.progMults);
+      if (res.isGrand) { state.progMults.GRAND = 0; state.stats.grands++; }
+      state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+      advanceBounty('vaults', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit(res.isGrand ? 'jackpot' : 'bonus', res.isGrand ? 'Lunar Landing GRAND!' : `Lunar Landing (${res.lockedCount}/20)`, res.total);
+      awardCredits(res.total, { popup: true, popupText: `LUNAR PODS +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Lunar Landing won +${fmtNum(res.total)} Lc!`);
+      checkAutoSmartStop('onBonus', `Lunar Landing completed (+${fmtNum(res.total)} Lc)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const totalCells = 20;
+    const locked = {};
+    const hitTiers = new Set();
+    for (const pt of initCoords) {
+      const p = E.drawEraOrbPrize('apollo', hasMastery());
+      if (p.tier) hitTiers.add(p.tier);
+      locked[`${pt.col},${pt.row}`] = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'POD', mod: null };
+    }
+
+    const livesState = { maxLives: h.holdStartLives };
+    let lives = livesState.maxLives;
+    const hitPermille = Math.min(190, h.holdHitPermille + 12 + (isPatronActiveKind('holdBoost') ? 25 : 0));
+    const thrusterPermille = Math.min(260, 140 + (h.upg.vaultMastery || 0) * 20);
+    const dockPermille = Math.min(160, 75 + (h.upg.vaultMastery || 0) * 12);
+    const modPermille = Math.min(140, 55 + (h.pb?.modOrbBonusPct || 0) * 10);
+
+    const podSvg = E.getEraSymbolSVG('apollo', 'LUNAR_POD');
+    const saturnSvg = E.getEraSymbolSVG('apollo', 'SATURN');
+    const capsuleSvg = E.getEraSymbolSVG('apollo', 'CAPSULE');
+
+    const renderBoard = (newSet = null, boostSet = null) => {
+      let html = '';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 5; c++) {
+          const k = `${c},${r}`, item = locked[k];
+          if (item) {
+            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'THRUSTER' ? saturnSvg : item.role === 'DOCKING' ? capsuleSvg : podSvg);
+            const tag = item.role === 'THRUSTER' ? 'THRUST ×1.5' : item.role === 'DOCKING' ? 'DOCK SUM' : (item.tier || fmtNum(item.val, 0));
+            const bCls = boostSet && boostSet.has(k) ? ' mod-boost-flash' : '';
+            html += `<div class="vault-cell locked${newSet && newSet.has(k) ? ' just-locked' : ''}${modCls}${bCls}" data-vcell="${k}">${art}<span class="orb-label-badge${tc}">${tag}</span></div>`;
+          } else {
+            html += `<div class="vault-cell" data-vcell="${k}"></div>`;
+          }
+        }
+      }
+      dom.vaultOverlay.innerHTML = html;
+    };
+
+    dom.vaultOverlay.classList.add('active');
+    renderBoard();
+    dom.modeBadge.className = 'mode-pill vault-pill';
+    dom.modeBadge.textContent = 'LUNAR LANDING';
+    await showCabinetOverlay({
+      kicker: 'TRANQUILITY BASE TOUCHDOWN!', title: 'LUNAR LANDING HOLD & SPIN',
+      amount: `${initCoords.length} / 20 PODS LOCKED`,
+      sub: 'Thruster Orbs boost entire columns ×1.5 · Docking Collectors vacuum all locked Lunar Pods · Fill 20/20 for APOLLO GRAND!',
+      btnText: 'BEGIN LANDING', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    const cellH = Math.max(46, Math.round(getCellHeight() * 0.96));
+    let guard = 0;
+    while (lives > 0 && Object.keys(locked).length < totalCells && guard < 120) {
+      guard++;
+      const cntNow = Object.keys(locked).length;
+      const isSusp = lives === 1 || cntNow >= 18;
+      dom.modeInfo.textContent = isSusp
+        ? `FINAL BURN! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to APOLLO GRAND!`
+        : `Respins: ${lives}/${livesState.maxLives} · Lunar Pods, Thruster Column Boosts & Docking Collectors...`;
+
+      const cellTasks = [];
+      const newlyLocked = new Set();
+      const boostedSet = new Set();
+      const thrusterCols = new Set();
+      const dockKeys = [];
+      let specialMsg = null;
+
+      for (let c = 0; c < 5; c++) {
+        for (let r = 0; r < 4; r++) {
+          const k = `${c},${r}`;
+          if (locked[k]) continue;
+          const cellEl = dom.vaultOverlay.querySelector(`[data-vcell="${k}"]`);
+          if (!cellEl) continue;
+
+          const didHit = csprngInt(1000) < hitPermille;
+          let item = null;
+          if (didHit) {
+            const roll = csprngInt(1000);
+            if (roll < modPermille) {
+              const mo = drawModifierOrb(livesState.maxLives < 5);
+              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
+              item = { ...applied.item, role: mo.mod };
+              for (const bk of applied.boostedKeys) boostedSet.add(bk);
+              specialMsg = `${applied.toastTitle} — ${applied.toastMsg}`;
+            } else if (roll < modPermille + thrusterPermille) {
+              for (let rr = 0; rr < 4; rr++) {
+                const tk = `${c},${rr}`;
+                if (locked[tk]) { locked[tk].val *= 1.5; boostedSet.add(tk); }
+              }
+              thrusterCols.add(c);
+              specialMsg = `THRUSTER BOOSTER! Column ${c + 1} boosted ×1.5!`;
+              item = { val: stake * h.orbCrownMult * 5, tier: null, role: 'THRUSTER', mod: null };
+            } else if (roll < modPermille + thrusterPermille + dockPermille) {
+              let sum = 0;
+              for (const v of Object.values(locked)) sum += v.val;
+              dockKeys.push(k);
+              specialMsg = `DOCKING COLLECTOR! Vacuumed +${fmtNum(sum * 0.65)} Lc!`;
+              item = { val: Math.max(stake * h.orbCrownMult * 5, sum * 0.65), tier: null, role: 'DOCKING', mod: null };
+            } else {
+              const p = E.drawEraOrbPrize('apollo', hasMastery());
+              if (p.tier) hitTiers.add(p.tier);
+              item = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'POD', mod: null };
+            }
+            locked[k] = item;
+            newlyLocked.add(k);
+          }
+
+          const fillerCnt = (isSusp ? 9 : 5) + c * 2;
+          let trackHtml = '';
+          if (didHit) {
+            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'THRUSTER' ? saturnSvg : item.role === 'DOCKING' ? capsuleSvg : podSvg);
+            trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
+          } else {
+            trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
+          }
+          for (let f = 0; f < fillerCnt; f++) {
+            trackHtml += `<div class="vault-mini-item blur-orb">${f % 2 === 0 ? podSvg : '<div class="vault-blank-glyph"></div>'}</div>`;
+          }
+          cellEl.classList.toggle('vault-suspense', isSusp);
+          cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
+          const trackEl = cellEl.firstElementChild;
+          const startY = -fillerCnt * cellH;
+          trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
+          const durMs = ((isSusp ? 720 : 440) + c * 90 + r * 28) / (getMotorMult() * getBonusSpeed());
+          cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
+        }
+      }
+
+      await animateVaultTasks(cellTasks, isSusp);
+      if (newlyLocked.size > 0) {
+        lives = livesState.maxLives;
+        sfx.win(specialMsg ? 1 : 0, newlyLocked.size + 1);
+        triggerCabinetShake();
+        if (specialMsg) dom.modeInfo.textContent = specialMsg;
+      } else {
+        lives--;
+        if (isSusp) sfx.nearMissSigh();
+        else sfx.reelStop(2, false);
+      }
+      renderBoard(newlyLocked, boostedSet);
+      if (thrusterCols.size > 0 && !document.hidden) {
+        sfx.rocketRumble(); triggerHaptic([18, 30]);
+        for (const colIdx of thrusterCols) {
+          const beam = document.createElement('div');
+          beam.className = 'apollo-thruster-col';
+          beam.style.left = `${colIdx * 20 + 1}%`;
+          beam.style.width = '18%';
+          dom.vaultOverlay.appendChild(beam);
+          setTimeout(() => beam.remove(), 580);
+        }
+        await sleep(scaleBonusMs(420, 180));
+      } else if (dockKeys.length > 0 && !document.hidden) {
+        sfx.telemetryBeep(); sfx.laserZap();
+        await sleep(scaleBonusMs(360, 160));
+      }
+      let runSum = 0;
+      for (const v of Object.values(locked)) runSum += v.val;
+      dom.modeRight.textContent = `${Object.keys(locked).length}/20 · ${fmtNum(runSum)} Lc`;
+      await sleep(scaleBonusMs(isSusp ? 340 : 210, 95));
+    }
+
+    let total = 0;
+    for (const v of Object.values(locked)) total += v.val;
+    const isGrand = Object.keys(locked).length >= totalCells;
+    if (isGrand) {
+      total += (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+      state.progMults.GRAND = 0;
+      state.stats.grands++;
+    }
+    for (const t of hitTiers) state.progMults[t] = 0;
+
+    state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
+    advanceBounty('vaults', 1);
+    awardCredits(total, { popup: true, popupText: isGrand ? `APOLLO GRAND +${fmtNum(total)}!` : `LUNAR LANDING +${fmtNum(total)}!`, popupCls: 'big' });
+    recordBigHit(isGrand ? 'jackpot' : 'bonus', isGrand ? 'Lunar Landing GRAND!' : `Lunar Landing (${Object.keys(locked).length}/20)`, total);
+    animateWinCountUp(total, 720);
+    sfx.win(2, 4); spawnCoinShower(isGrand ? 58 : 34); triggerCabinetShake();
+    await showCabinetOverlay({
+      kicker: isGrand ? '20 / 20 TRANQUILITY GRAND!' : 'LUNAR LANDING COMPLETE',
+      title: isGrand ? 'APOLLO GRAND JACKPOT!' : `${Object.keys(locked).length} LUNAR PODS SECURED!`,
+      amount: `+${fmtNum(total)} Lc`,
+      sub: 'All Lunar Pods, Thruster boosts & Docking collections credited!',
+      btnText: 'COLLECT', autoMs: 2200, tierCls: isGrand ? 'tier-jackpot' : 'tier-mega',
+    });
+    dom.vaultOverlay.classList.remove('active');
+    checkAutoSmartStop('onBonus', `Lunar Landing completed (+${fmtNum(total)} Lc)!`);
+    updateHud();
+    return total;
+  }
+
+  async function runApolloOrbitalFreeSpins(stake, bonusSpins = 0, seedSplits = null, startMult = 1, title = 'APOLLO ORBITAL FREE SPINS') {
+    const h = eraHelpers();
+    await playApolloCabinetFx('orbital');
+
+    if (state.fastBonusOn) {
+      const res = E.simApolloOrbitalFsFast(LIVE_FS_STRIPS, h, stake, state.progMults, bonusSpins, seedSplits, startMult);
+      state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+      advanceBounty('freeSpins', 1);
+      const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
+      recordBigHit('bonus', `${title} (${res.missionMult}× Mult)`, res.total);
+      awardCredits(res.total, { popup: true, popupText: `ORBITAL FS +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
+      if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Apollo Orbital FS won +${fmtNum(res.total)} Lc!`);
+      checkAutoSmartStop('onBonus', `Apollo Orbital FS completed (+${fmtNum(res.total)} Lc)!`);
+      updateHud();
+      return res.total;
+    }
+
+    let spinsLeft = h.baseFsSpins + bonusSpins;
+    let lockedSplits = seedSplits ? { ...seedSplits } : (h.volatility === 'extreme' ? { 1: 3, 3: 3 } : {});
+    let missionMult = Math.max(h.volatility === 'extreme' ? 3 : 1, startMult);
+    let totalBonusWin = 0;
+    runtime.activeFeatureMask = BIT_B;
+    updateVesselsUI();
+
+    await showCabinetOverlay({
+      kicker: 'TRANSLUNAR ORBIT ACHIEVED!', title,
+      amount: `${spinsLeft} FREE SPINS`,
+      sub: h.volatility === 'extreme' && !seedSplits
+        ? `DEEP SPACE HUNT BOOST: Reels 2 & 4 start PRE-LOCKED at 3× Split Ways + ${missionMult}× persistent Mission Mult!`
+        : `Split-Boosters STAY LOCKED on reels (up to 16,807+ Ways) & every Orbital Wild climbs your never-resetting Mission Mult (starts ${missionMult}×)!`,
+      btnText: 'ENTER ORBIT', autoMs: 2200, tierCls: 'tier-mega',
+    });
+
+    dom.modeBadge.className = 'mode-pill fs-pill';
+    dom.modeBadge.textContent = 'ORBITAL FS';
+    showCascadeMultPill(missionMult, 'MISSION');
+
+    let guard = 0;
+    while (spinsLeft > 0 && guard < 120) {
+      spinsLeft--; guard++;
+      const lockedCnt = Object.keys(lockedSplits).length;
+      dom.modeInfo.textContent = `Spin ${guard} · ${spinsLeft} left · ${lockedCnt}/5 Split Reels · Mission ${missionMult}× · Bonus: ${fmtNum(totalBonusWin)} Lc`;
+      dom.modeRight.textContent = `MISSION ${missionMult}×`;
+
+      const stops = sampleStops(LIVE_FS_STRIPS);
+      const rawGrid = buildGrid(LIVE_FS_STRIPS, stops);
+      const orbPrizes = {};
+      if (hasP1()) {
+        for (let c = 0; c < 5; c++) for (let r = 0; r < 4; r++) if (rawGrid[c][r] === 'LUNAR_POD') orbPrizes[`${c},${r}`] = E.drawEraOrbPrize('apollo', hasMastery());
+      }
+      await animateReelsToTarget(LIVE_FS_STRIPS, stops, rawGrid, orbPrizes, h.wildMult, stake);
+
+      const ev = E.evaluateApolloGrid(rawGrid, h, h.bonusPayMult * 0.68 * missionMult, stake, { lockedSplits, isFs: true });
+      lockedSplits = ev.lockedSplits;
+      if (ev.orbitalWildCount > 0) {
+        missionMult = Math.min(10, missionMult + 1);
+        showCascadeMultPill(missionMult, 'MISSION');
+      }
+      await animateApolloReveal(ev, orbPrizes, h.wildMult, stake, lockedSplits);
+      runtime.currentGrid = ev.resolvedGrid.map((col) => [...col]);
+
+      if (ev.totalWin > 0) {
+        totalBonusWin += ev.totalWin;
+        awardCredits(ev.totalWin, { popup: true, popupCls: ev.totalWin >= stake * 30 ? 'big' : '' });
+        dom.winTickerMsg.textContent = `ORBITAL FS (${ev.totalWays.toLocaleString()} WAYS · ${missionMult}×): +${fmtNum(ev.totalWin)} Lc!`;
+        sfx.win(ev.totalWin >= stake * 25 ? 1 : 0, Math.min(8, missionMult));
+        await animateWinCountUp(ev.totalWin, 340);
+      }
+      if (ev.orbitCoords.length >= 3) {
+        spinsLeft += 4;
+        sfx.telemetryBeep();
+        showToast('ORBITAL RETRIGGER!', '+4 Extra Apollo Orbital Free Spins!');
+      }
+      if (hasP1() && ev.podCoords.length >= 6) {
+        totalBonusWin += await runLunarLandingBonus(ev.podCoords, stake);
+        dom.modeBadge.className = 'mode-pill fs-pill';
+        dom.modeBadge.textContent = 'ORBITAL FS';
+      }
+      await sleep(scaleBonusMs(240, 100));
+    }
+
+    for (let c = 0; c < 5; c++) if (dom.reelCols[c]) dom.reelCols[c].classList.remove('split-reel-locked');
+    hideCascadeMultPill();
+    runtime.activeFeatureMask = 0;
+    updateVesselsUI();
+    state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
+    advanceBounty('freeSpins', 1);
+    recordBigHit('bonus', `${title} (${missionMult}× Mission)`, totalBonusWin);
+    sfx.win(2, 4); spawnCoinShower(42); triggerCabinetShake();
+    await showCabinetOverlay({
+      kicker: `ORBITAL MISSION COMPLETE · ${missionMult}× MULT`,
+      title: 'APOLLO ORBITAL TOTAL!',
+      amount: `+${fmtNum(totalBonusWin)} Lc`,
+      sub: `${guard} Free Spins · ${Object.keys(lockedSplits).length}/5 Split Reels locked!`,
+      btnText: 'COLLECT', autoMs: 2200, tierCls: 'tier-mega',
+    });
+    await maybeCelebrateTieredWin(totalBonusWin);
+    checkAutoSmartStop('onBonus', `Apollo Orbital FS completed (+${fmtNum(totalBonusWin)} Lc)!`);
+    updateHud();
+    return totalBonusWin;
+  }
+
+  async function runRocketAscentBonus(stake) {
+    const h = eraHelpers();
+    const jp = E.APOLLO_JACKPOTS;
+    await playApolloCabinetFx('ascent');
+
+    if (state.fastBonusOn) {
+      const res = E.simRocketAscentFast(LIVE_FS_STRIPS, h, stake, state.progMults);
+      if (res.tier !== 'SUPER_FS' && jp[res.tier]) state.progMults[res.tier] = 0;
+      state.runFeats.ascents = (state.runFeats.ascents || 0) + 1;
+      advanceBounty('ascents', 1);
+      recordBigHit('bonus', `Rocket Ascent · ${res.tier} (${res.ringMult}×)`, res.total);
+      awardCredits(res.total, { popup: true, popupText: `ASCENT +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      sfx.win(2, 3);
+      checkAutoSmartStop('onBonus', `3-Stage Rocket Ascent completed (+${fmtNum(res.total)} Lc)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const ringMult = E.rollBonusRingMult();
+    const ps = h.payShare || 1;
+    const baseStages = [14, 30, 58];
+    const clearOdds = [74, 60, 44];
+    const stageNames = ['STAGE I · LIFTOFF', 'STAGE II · STRATOSPHERE', 'STAGE III · LUNAR ORBIT'];
+    let stageMult = 0, cleared = 0;
+
+    dom.ovKicker.textContent = 'SATURN V COUNTDOWN: T-MINUS ZERO!';
+    dom.ovTitle.textContent = '3-STAGE ROCKET ASCENT';
+    dom.ovAmount.textContent = 'IGNITING THRUST RING...';
+    dom.ovSub.textContent = 'Ride Saturn V through Liftoff → Stratosphere → Lunar Orbit for Cosmic Jackpots or Super Orbital FS!';
+    dom.ovCustomArea.innerHTML = `<div class="apollo-telemetry-crt"><div class="apollo-crt-row"><span>CAPE KENNEDY PAD 39A</span><span id="ascentAlt">ALT: 0 KM</span></div></div>
+      <div id="ascentRingPill" class="ring-mult-pill">THRUST RING: CALIBRATING...</div>
+      <div class="joust-arena-card">
+        <div class="joust-versus-row"><span style="color:#78e8ff;">🚀 SATURN V</span><span id="ascentMid">IGNITION</span><span style="color:#ffe484;">🌙 ORBIT</span></div>
+        <div class="joust-track"><div id="ascentBar" class="joust-bar-l" style="background:linear-gradient(90deg,#1864a8,#78e8ff,#ffe484);"></div></div>
+        <div class="joust-rounds-strip">
+          <div id="ascentS0" class="joust-rd-pill">STAGE I</div>
+          <div id="ascentS1" class="joust-rd-pill">STAGE II</div>
+          <div id="ascentS2" class="joust-rd-pill">STAGE III</div>
+        </div>
+      </div>`;
+    dom.ovBtn.style.display = 'none';
+    dom.cabinetOverlay.className = 'cabinet-overlay active tier-mega no-backdrop-dismiss';
+    ensureMobilePlayForBonus('interactive', 'ROCKET ASCENT RUNNING');
+    const aPill = $('ascentRingPill');
+    for (let k = 0; k < 5; k++) {
+      const mShow = k === 4 ? ringMult : [2, 3, 4, 5][k % 4];
+      if (aPill) aPill.textContent = k === 4 ? `THRUST RING: ${ringMult}× LOCKED!` : `THRUST RING: ${mShow}×...`;
+      sfx.telemetryBeep();
+      await sleep(scaleBonusMs(105, 55));
+    }
+    if (aPill) aPill.classList.add('locked');
+    dom.ovAmount.textContent = `THRUST RING: ${ringMult}×`;
+    await sleep(scaleBonusMs(200, 80));
+
+    const alts = ['68 KM', '185 KM', '384,400 KM'];
+    for (let s = 0; s < 3; s++) {
+      stageMult += baseStages[s];
+      const ok = csprngInt(100) < clearOdds[s];
+      if (ok) cleared++;
+      const bar = $('ascentBar'), mid = $('ascentMid'), alt = $('ascentAlt'), pill = $(`ascentS${s}`);
+      if (mid) mid.textContent = `${stageNames[s]} · ${ok ? 'NOMINAL ✓' : 'BURN OK'}`;
+      if (alt) alt.textContent = `ALT: ${alts[s]}`;
+      if (bar) bar.style.width = `${Math.round(((s + 1) / 3) * 100)}%`;
+      if (pill) {
+        pill.className = `joust-rd-pill ${ok ? 'won' : 'lost'}`;
+        pill.textContent = ok ? `STG ${s + 1} GO ✓` : `STG ${s + 1} +${baseStages[s]}×`;
+      }
+      sfx.rocketRumble();
+      await sleep(scaleBonusMs(620, 260));
+    }
+
+    const ascentCash = stageMult * h.bonusPayMult * ps * ringMult * stake;
+    const superFs = cleared === 3 && csprngInt(100) < 25;
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+
+    state.runFeats.ascents = (state.runFeats.ascents || 0) + 1;
+    advanceBounty('ascents', 1);
+
+    if (superFs) {
+      awardCredits(ascentCash, { popup: true });
+      const fsWon = await runApolloOrbitalFreeSpins(stake, ringMult, { 1: 3, 3: 3 }, 3, 'SUPER APOLLO ORBITAL FS (2× 3× SPLITS · 3× START)');
+      const tot = ascentCash + fsWon;
+      recordBigHit('bonus', `Rocket Ascent → Super Orbital FS`, tot);
+      checkAutoSmartStop('onBonus', `Rocket Ascent + Super Orbital FS (+${fmtNum(tot)} Lc)!`);
+      return tot;
+    }
+
+    const tier = cleared === 3 ? (csprngInt(100) < 9 ? 'GRAND' : 'MAJOR') : cleared === 2 ? (csprngInt(100) < 40 ? 'MAJOR' : 'MINOR') : cleared === 1 ? 'MINOR' : 'MINI';
+    const jpWin = (jp[tier].seed + (state.progMults[tier] || 0)) * h.jackpotMult * (tier === 'GRAND' ? 1 : ringMult * 0.72) * stake;
+    state.progMults[tier] = 0;
+    const total = ascentCash + jpWin;
+    awardCredits(total, { popup: true, popupText: `ASCENT ${tier} +${fmtNum(total)}!`, popupCls: 'big' });
+    recordBigHit('bonus', `Rocket Ascent · ${tier} (${ringMult}×)`, total);
+    animateWinCountUp(total, 640);
+    sfx.win(2, 4); spawnCoinShower(42);
+    await showCabinetOverlay({
+      kicker: `${cleared}/3 STAGES NOMINAL · ${ringMult}× RING`, title: `${tier} MISSION JACKPOT!`,
+      amount: `+${fmtNum(total)} Lc`, sub: 'Saturn V telemetry bonus & Cosmic Jackpot secured!',
+      btnText: 'COLLECT', autoMs: 2200, tierCls: tier === 'GRAND' ? 'tier-jackpot' : 'tier-mega',
+    });
+    checkAutoSmartStop('onBonus', `3-Stage Rocket Ascent completed (+${fmtNum(total)} Lc)!`);
+    updateHud();
+    return total;
+  }
+
+  async function runEagleDescentBonus(stake) {
+    const h = eraHelpers();
+    const jp = E.APOLLO_JACKPOTS;
+    await playApolloCabinetFx('descent');
+
+    if (state.fastBonusOn) {
+      const res = E.simEagleDescentFast(h, stake, state.progMults);
+      state.progMults[res.chestTier] = 0;
+      state.runFeats.descents = (state.runFeats.descents || 0) + 1;
+      recordBigHit('bonus', `Eagle Descent + ${res.chestTier}`, res.total);
+      awardCredits(res.total, { popup: true, popupText: `EAGLE LANDED +${fmtNum(res.total)}!`, popupCls: 'big' });
+      animateWinCountUp(res.total, 520);
+      sfx.win(2, 3);
+      checkAutoSmartStop('onBonus', `Eagle Lunar Descent completed (+${fmtNum(res.total)} Lc)!`);
+      updateHud();
+      return res.total;
+    }
+
+    const ps = h.payShare || 1;
+    let total = 0;
+    let wonTier = 'MINOR';
+    const alts = ['50,000 FT', '12,000 FT', '400 FT', '0 FT · CONTACT LIGHT'];
+    const phaseNames = ['RETRO-BURN', 'HOVER ALIGN', 'TOUCHDOWN'];
+
+    await abortablePromise((resolve) => {
+      let burn = 0;
+      const renderBurn = () => {
+        dom.ovKicker.textContent = `EAGLE LUNAR DESCENT · BURN ${burn + 1} / 3`;
+        ensureMobilePlayForBonus('interactive', 'EAGLE DESCENT READY');
+        dom.ovTitle.textContent = `${phaseNames[burn]} — FIRE THRUSTERS!`;
+        dom.ovAmount.textContent = total > 0 ? `+${fmtNum(total)} Lc` : 'SELECT THRUSTER PROFILE';
+        dom.ovSub.textContent = 'Execute 3 Lunar Descent burns to touch down at Tranquility Base & claim a guaranteed Jackpot!';
+        dom.ovCustomArea.innerHTML = `
+          <div class="apollo-telemetry-crt">
+            <div class="apollo-crt-row"><span>LM-5 EAGLE</span><span>ALT: ${alts[burn]}</span></div>
+          </div>
+          <div class="pick-seal-grid">${['ALPHA · RETRO', 'BRAVO · HOVER', 'CHARLIE · PAD'].map((lbl, i) =>
+          `<button class="seal-btn" data-eagle-burn="${i}" type="button"><strong>${lbl}</strong><span>Fire Thruster</span></button>`
+        ).join('')}</div>`;
+        dom.ovBtn.style.display = 'none';
+        dom.cabinetOverlay.className = 'cabinet-overlay active tier-reveal no-backdrop-dismiss';
+        dom.ovCustomArea.querySelectorAll('[data-eagle-burn]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            dom.ovCustomArea.querySelectorAll('[data-eagle-burn]').forEach((b) => { b.disabled = true; });
+            const multHit = 26 + csprngInt(50);
+            const burnWin = multHit * h.bonusPayMult * ps * stake;
+            total += burnWin;
+            burn++;
+            sfx.telemetryBeep(); sfx.rocketRumble(); triggerCabinetShake();
+            btn.classList.add('cracked');
+            btn.innerHTML = `<strong>${multHit}× BURN!</strong><span>+${fmtNum(burnWin)} Lc</span>`;
+            dom.ovAmount.textContent = `+${fmtNum(total)} Lc`;
+            await sleep(scaleBonusMs(620, 260));
+            if (burn < 3) {
+              renderBurn();
+            } else {
+              const rPad = csprngInt(100);
+              wonTier = rPad < 24 ? 'MINI' : rPad < 68 ? 'MINOR' : rPad < 94 ? 'MAJOR' : 'GRAND';
+              const jpWin = (jp[wonTier].seed + (state.progMults[wonTier] || 0)) * h.jackpotMult * stake;
+              state.progMults[wonTier] = 0;
+              total += jpWin;
+              sfx.telemetryBeep(); sfx.win(2, 4); spawnCoinShower(50); triggerCabinetShake();
+              dom.ovKicker.textContent = 'THE EAGLE HAS LANDED!';
+              dom.ovTitle.textContent = `${wonTier} TRANQUILITY JACKPOT!`;
+              dom.ovAmount.textContent = `+${fmtNum(total)} Lc`;
+              dom.ovCustomArea.innerHTML = `<div class="apollo-telemetry-crt"><div class="apollo-crt-row"><span>SEA OF TRANQUILITY</span><span>ALT: 0 FT · TOUCHDOWN ✓</span></div></div>`;
+              await sleep(scaleBonusMs(1350, 550));
+              resolve();
+            }
+          });
+        });
+      };
+      renderBurn();
+    });
+
+    dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    dom.ovCustomArea.innerHTML = '';
+    dom.ovBtn.style.display = 'inline-block';
+
+    state.runFeats.descents = (state.runFeats.descents || 0) + 1;
+    awardCredits(total, { popup: true, popupText: `EAGLE ${wonTier} +${fmtNum(total)}!`, popupCls: 'big' });
+    recordBigHit('bonus', `Eagle Descent + ${wonTier}`, total);
+    animateWinCountUp(total, 650);
+    await maybeCelebrateTieredWin(total);
+    checkAutoSmartStop('onBonus', `Eagle Lunar Descent completed (+${fmtNum(total)} Lc)!`);
+    updateHud();
+    return total;
+  }
+
+  /* =========================================================================
      10. UNIFIED 7-ERA SPIN ENGINE, GOLDEN RELIC EVENT & PASSIVE TRIBUTE TICK
      ========================================================================= */
   function resetBaseModeHeader() {
@@ -6914,6 +7493,8 @@
       dom.modeRight.textContent = vol === 'high' ? `GEARS ×1.45 · PAY ANYWHERE` : `GEAR MULTS · PAY ANYWHERE`;
     } else if (id === 'wwii') {
       dom.modeRight.textContent = vol === 'high' ? `RADAR 65% · 2× PARADROPS` : `RADAR LOCK · 1,024 WAYS`;
+    } else if (id === 'apollo') {
+      dom.modeRight.textContent = vol === 'high' ? `LASER 56% · +2 SPLITS` : `SPLIT WAYS · 1,024+`;
     } else {
       dom.modeRight.textContent = `${h.wildMult}× WILD · ${waysLabel}`;
     }
@@ -6996,8 +7577,10 @@
         await resolveCamelotSpin(grid, orbPrizes, h, vol, stake);
       } else if (id === 'industrial') {
         await resolveIndustrialSpin(activeBaseStrips, stops, orbPrizes, h, vol, stake);
-      } else {
+      } else if (id === 'wwii') {
         await resolveWwiiSpin(grid, orbPrizes, h, vol, stake);
+      } else {
+        await resolveApolloSpin(grid, orbPrizes, h, vol, stake);
       }
 
       sampleSessionPoint(true);
@@ -7713,6 +8296,114 @@
     }
   }
 
+  async function animateApolloReveal(ev, orbPrizes, wildMult, stake, lockedSplits = null) {
+    const splitPopSet = new Set(ev.splitEvents.map((s) => `${s.col},${s.row}`));
+    if (ev.splitEvents.length > 0 && !document.hidden) {
+      sfx.telemetryBeep();
+      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+        duelMults: ev.laserMap, splitMap: ev.splitMap, splitPopSet, lockedSplits,
+      });
+      spawnGridWinPopup(ev.splitEvents.map((s) => ({ col: s.col, row: s.row })), `${ev.totalWays.toLocaleString()} WAYS!`);
+      await sleep(Math.round(340 / getActiveSpinSpeed()));
+    }
+    if (ev.laserEvents.length > 0 && !document.hidden && dom.fxOverlaySvg) {
+      sfx.laserZap();
+      const vpW = dom.reelsViewport.clientWidth || 420;
+      const lines = ev.laserEvents.map((le) => {
+        const pt = getCellCenterInViewport(le.col, le.row);
+        return `<line class="apollo-laser-line" x1="${(vpW * 0.5).toFixed(1)}" y1="-6" x2="${pt.cx.toFixed(1)}" y2="${pt.cy.toFixed(1)}"/>
+                <line class="apollo-laser-core" x1="${(vpW * 0.5).toFixed(1)}" y1="-6" x2="${pt.cx.toFixed(1)}" y2="${pt.cy.toFixed(1)}"/>`;
+      }).join('');
+      dom.fxOverlaySvg.innerHTML = lines;
+      renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+        duelMults: ev.laserMap, revealDuelSet: new Set(ev.laserEvents.map((l) => `${l.col},${l.row}`)),
+        splitMap: ev.splitMap, lockedSplits,
+      });
+      spawnGridWinPopup(ev.laserEvents.map((l) => ({ col: l.col, row: l.row })), `LASER WILD ${ev.laserEvents.map((l) => `${l.mult}×`).join(' + ')}!`);
+      await sleep(Math.round(380 / getActiveSpinSpeed()));
+      clearFxOverlay();
+    }
+    renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+      winCellMask: ev.totalWin > 0 ? ev.winCellMask : null,
+      anyWin: ev.totalWin > 0,
+      duelMults: ev.laserMap,
+      splitMap: ev.splitMap,
+      lockedSplits,
+    });
+  }
+
+  async function resolveApolloSpin(grid, orbPrizes, h, vol, stake) {
+    const ev = E.evaluateApolloGrid(grid, h, 1, stake);
+    let streakMult = 1;
+    if (ev.totalWin > 0) {
+      runtime.hotStreak++;
+      if (runtime.hotStreak > state.stats.bestStreak) state.stats.bestStreak = runtime.hotStreak;
+      streakMult = getHotStreakMult(runtime.hotStreak);
+    } else {
+      runtime.hotStreak = 0;
+    }
+
+    await animateApolloReveal(ev, orbPrizes, h.wildMult, stake, null);
+    runtime.currentGrid = ev.resolvedGrid.map((col) => [...col]);
+    setAmbienceIntensity(runtime.hotStreak >= 2);
+
+    const featTriggered = ev.splitEvents.length > 0 || ev.laserEvents.length > 0;
+    if (featTriggered && ev.totalWin > 0) {
+      state.runFeats.splitHits = (state.runFeats.splitHits || 0) + 1;
+      advanceBounty('splitHits', 1);
+    }
+    if (ev.wins.some((w) => w.sym === 'SATURN')) advanceBounty('topSymWays', 1);
+    if (hasP1() && ev.podCoords.length > 0) advanceBounty('orbsLanded', ev.podCoords.length);
+
+    const finalWin = ev.totalWin * streakMult;
+    if (finalWin > 0) {
+      const isBig = getPrestigeWinPct(finalWin) >= 5;
+      awardCredits(finalWin, { popup: true, popupCls: isBig ? 'big' : '' });
+      const tag = ev.totalWays > 1024 ? `${ev.totalWays.toLocaleString()} WAYS` : (ev.laserEvents.length ? 'LASER WILD' : '');
+      dom.winTickerMsg.textContent = formatWaysCallout(ev.wins.map((w) => ({ ...w, count: w.len, effWays: w.ways, payout: w.amount })), streakMult, tag);
+      if (!isBig) sfx.win(featTriggered ? 1 : 0, runtime.hotStreak);
+      await animateWinCountUp(finalWin, isBig ? 740 : 440);
+      await maybeCelebrateTieredWin(finalWin);
+    } else {
+      dom.winTickerMsg.textContent = vol === 'extreme'
+        ? 'DEEP SPACE HUNT — Lunar Pods & Apollo Mission Scatters only (2.2× Pays!)'
+        : 'No ways hit — watch for Orbital Split-Boosters (up to 16,807+ Ways) & Satellite Laser Wilds!';
+    }
+
+    const pPop = getEffectivePopPermille(h);
+    const orbitPop = hasP2() && ev.orbitCoords.length > 0 && (ev.orbitCoords.length >= 3 || csprngInt(1000) < pPop * ev.orbitCoords.length);
+    const ascentPop = hasP3() && ev.ascentCoords.length > 0 && (ev.ascentCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * ev.ascentCoords.length);
+    const descentPop = hasP4() && ev.descentCoords.length > 0 && (ev.descentCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * ev.descentCoords.length);
+
+    const apolloScatters = [];
+    if (hasP2()) for (const pt of ev.orbitCoords) apolloScatters.push({ col: pt.col, row: pt.row, key: 'B' });
+    if (hasP3()) for (const pt of ev.ascentCoords) apolloScatters.push({ col: pt.col, row: pt.row, key: 'G' });
+    if (hasP4()) for (const pt of ev.descentCoords) apolloScatters.push({ col: pt.col, row: pt.row, key: 'R' });
+    const apolloPopMask = (orbitPop ? BIT_B : 0) | (ascentPop ? BIT_G : 0) | (descentPop ? BIT_R : 0);
+    if (apolloScatters.length) await animateRelicOrbsToVessels(apolloScatters, apolloPopMask);
+
+    if (hasP1() && ev.podCoords.length >= 6) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runLunarLandingBonus(ev.podCoords, stake);
+    }
+    if (orbitPop) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runApolloOrbitalFreeSpins(stake, 0, null, 1);
+    }
+    if (ascentPop) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runRocketAscentBonus(stake);
+    }
+    if (descentPop) {
+      runtime.phase = 'BONUS';
+      if (vol === 'extreme') state.stats.extremeBonuses = (state.stats.extremeBonuses || 0) + 1;
+      await runEagleDescentBonus(stake);
+    }
+  }
+
   function spawnGoldenScarab() {
     if (runtime.activeScarabEl) return;
     if (window.innerWidth <= 820 && dom.app && dom.app.getAttribute('data-mobile-view') !== 'play') {
@@ -7731,6 +8422,7 @@
       : id === 'camelot' ? 'Crimson Royal Dragon'
       : id === 'industrial' ? 'Golden Brass Airship'
       : id === 'wwii' ? 'Allied Spitfire Ace'
+      : id === 'apollo' ? 'Apollo Command Module'
       : 'Golden Scarab';
     el.title = `Click the drifting ${titleName} for a Blessing!`;
     el.innerHTML = id === 'greece'
@@ -7745,7 +8437,9 @@
               ? E.getEraSymbolSVG('industrial', 'AIRSHIP')
               : id === 'wwii'
                 ? E.getEraSymbolSVG('wwii', 'SPITFIRE')
-                : `<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+                : id === 'apollo'
+                  ? E.getEraSymbolSVG('apollo', 'CAPSULE')
+                  : `<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
       <path d="M32,26 C20,12 6,12 3,24 C8,34 18,38 28,36 Z" fill="#fff2a6" stroke="#7a4405" stroke-width="2"/>
       <path d="M32,26 C44,12 58,12 61,24 C56,34 46,38 36,36 Z" fill="#fff2a6" stroke="#7a4405" stroke-width="2"/>
       <ellipse cx="32" cy="34" rx="12" ry="15" fill="#d97706" stroke="#fff8cc" stroke-width="2.2"/>
@@ -7984,7 +8678,8 @@
           : id === 'norse' ? 'IV. Norse'
           : id === 'camelot' ? 'V. England'
           : id === 'industrial' ? 'VI. Industrial'
-          : 'VII. WWII';
+          : id === 'wwii' ? 'VII. WWII'
+          : 'VIII. Space';
         setText(titleEl, unlocked ? shortName : `${shortName} 🔒`);
       }
       if (!unlocked) {
@@ -7993,7 +8688,8 @@
           : id === 'norse' ? 'Rome P4'
           : id === 'camelot' ? 'Norse P4'
           : id === 'industrial' ? 'England P4'
-          : 'Industrial P4');
+          : id === 'wwii' ? 'Industrial P4'
+          : 'WWII P4');
       } else if (active) {
         setText(sub, `${meta.cols}×${meta.rows} Active`);
       } else {
@@ -8019,14 +8715,14 @@
     const cfg = eraCfg();
     const { cols, rows } = meta;
 
-    dom.app.classList.remove('era-egypt', 'era-greece', 'era-rome', 'era-norse', 'era-camelot', 'era-industrial', 'era-wwii', 'sanctum-0', 'sanctum-1', 'sanctum-2', 'sanctum-3', 'sanctum-4');
+    dom.app.classList.remove('era-egypt', 'era-greece', 'era-rome', 'era-norse', 'era-camelot', 'era-industrial', 'era-wwii', 'era-apollo', 'sanctum-0', 'sanctum-1', 'sanctum-2', 'sanctum-3', 'sanctum-4');
     if (id !== 'egypt') dom.app.classList.add(`era-${id}`);
     if (state.activeSanctum > 0) dom.app.classList.add(`sanctum-${state.activeSanctum}`);
 
     dom.reelsViewport.className = `reels-viewport grid-${cols}x${rows}`;
     dom.cabinetOuter.classList.toggle('grid-4row', rows === 4);
     dom.cabinetOuter.classList.toggle('grid-5row', rows === 5);
-    dom.cabinetOuter.classList.remove('skin-gold', 'skin-marble', 'skin-crimson', 'skin-aurora', 'skin-emerald', 'skin-brass', 'skin-starlight');
+    dom.cabinetOuter.classList.remove('skin-gold', 'skin-marble', 'skin-crimson', 'skin-aurora', 'skin-emerald', 'skin-brass', 'skin-starlight', 'skin-apollo');
     const eqSkin = CABINET_SKINS.find((sk) => sk.id === rootState.cabinetSkin);
     if (eqSkin && eqSkin.id !== 'default' && isCabinetSkinUnlocked(eqSkin)) {
       dom.cabinetOuter.classList.add(`skin-${eqSkin.id}`);
@@ -8035,10 +8731,10 @@
 
     dom.currencyLabel.textContent = meta.currencyName;
     dom.shardsLabel.textContent = meta.shardName;
-    dom.mTopColHdr.textContent = id === 'greece' ? 'ZEUS' : id === 'rome' ? 'CAES' : id === 'norse' ? 'ODIN' : id === 'camelot' ? 'ARTH' : id === 'industrial' ? 'LOCO' : id === 'wwii' ? 'SPIT' : 'SUN';
-    dom.mOrbColHdr.textContent = id === 'greece' ? 'PRL' : id === 'rome' ? 'DEN' : id === 'norse' ? 'BIF' : id === 'camelot' ? 'SOV' : id === 'industrial' ? 'BUL' : id === 'wwii' ? 'BND' : 'ORB';
-    dom.mHrOddsLbl.textContent = id === 'greece' ? 'Poseidon Odds' : id === 'rome' ? 'Triumph Odds' : id === 'norse' ? 'Valhalla Odds' : id === 'camelot' ? 'Dragon Hoard' : id === 'industrial' ? 'Iron Foundry' : id === 'wwii' ? 'Battleship H&S' : 'Sun Vault Odds';
-    dom.mFsOddsLbl.textContent = id === 'greece' ? 'Olympus FS' : id === 'rome' ? 'Colosseum FS' : id === 'norse' ? 'Ragnarok FS' : id === 'camelot' ? 'Camelot Siege' : id === 'industrial' ? 'Steamworks FS' : id === 'wwii' ? 'Airborne FS' : 'Free Spins Odds';
+    dom.mTopColHdr.textContent = id === 'greece' ? 'ZEUS' : id === 'rome' ? 'CAES' : id === 'norse' ? 'ODIN' : id === 'camelot' ? 'ARTH' : id === 'industrial' ? 'LOCO' : id === 'wwii' ? 'SPIT' : id === 'apollo' ? 'SATV' : 'SUN';
+    dom.mOrbColHdr.textContent = id === 'greece' ? 'PRL' : id === 'rome' ? 'DEN' : id === 'norse' ? 'BIF' : id === 'camelot' ? 'SOV' : id === 'industrial' ? 'BUL' : id === 'wwii' ? 'BND' : id === 'apollo' ? 'POD' : 'ORB';
+    dom.mHrOddsLbl.textContent = id === 'greece' ? 'Poseidon Odds' : id === 'rome' ? 'Triumph Odds' : id === 'norse' ? 'Valhalla Odds' : id === 'camelot' ? 'Dragon Hoard' : id === 'industrial' ? 'Iron Foundry' : id === 'wwii' ? 'Battleship H&S' : id === 'apollo' ? 'Lunar Landing' : 'Sun Vault Odds';
+    dom.mFsOddsLbl.textContent = id === 'greece' ? 'Olympus FS' : id === 'rome' ? 'Colosseum FS' : id === 'norse' ? 'Ragnarok FS' : id === 'camelot' ? 'Camelot Siege' : id === 'industrial' ? 'Steamworks FS' : id === 'wwii' ? 'Airborne FS' : id === 'apollo' ? 'Orbital FS' : 'Free Spins Odds';
 
     const s = cfg.sanctums[state.activeSanctum] || cfg.sanctums[0];
     dom.sanctumHeaderSub.textContent = `${meta.title} · ${s.name} (${s.mult}×) · ${meta.cols}×${meta.rows} ${meta.waysLabel}`;
@@ -8062,7 +8758,9 @@
               ? 'Reach Norse Prestige IV and build Yggdrasil, The World Tree in the Pantheon tab!'
               : targetId === 'industrial'
                 ? 'Reach Medieval England Prestige IV and build Camelot Citadel in the Pantheon tab!'
-                : 'Reach Industrial Age Prestige IV and build The Crystal Palace in the Pantheon tab!';
+                : targetId === 'wwii'
+                  ? 'Reach Industrial Age Prestige IV and build The Crystal Palace in the Pantheon tab!'
+                  : 'Reach World War II Prestige IV and build the Monument of Victory in the Pantheon tab!';
       showToast(`${ERA_META[targetId].name} Locked`, req);
       return;
     }
@@ -8186,6 +8884,7 @@
         : eraId() === 'camelot' ? 'CAMELOT SUPER'
         : eraId() === 'industrial' ? 'IRONWORKS SUPER'
         : eraId() === 'wwii' ? 'VICTORY SUPER'
+        : eraId() === 'apollo' ? 'APOLLO SUPER'
         : 'SOLIS SUPER';
     }
 
@@ -8374,7 +9073,7 @@
       dom.vSubs.G.textContent = '4-Locomotive Race + Pressure Ring';
       dom.vSubs.R.textContent = '3-Dial Safe Crack + Jackpot Chest';
       for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
-    } else {
+    } else if (id === 'wwii') {
       dom.vTitles.B.textContent = `AIRBORNE FS`;
       dom.vTitles.G.textContent = `CONVOY ESCORT`;
       dom.vTitles.R.textContent = `ENIGMA CIPHER`;
@@ -8384,6 +9083,17 @@
       dom.vSubs.B.textContent = 'Upgrading Radar Locks (2×→16×)';
       dom.vSubs.G.textContent = '3-Wave Sonar Escort + 2×–5× Ring';
       dom.vSubs.R.textContent = '3-Rotor Decrypt + Jackpot Chest';
+      for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
+    } else {
+      dom.vTitles.B.textContent = `ORBITAL FS`;
+      dom.vTitles.G.textContent = `ROCKET ASCENT`;
+      dom.vTitles.R.textContent = `EAGLE DESCENT`;
+      dom.vBadges.B.textContent = `${popPct}% POP`;
+      dom.vBadges.G.textContent = `${(Number(popPct) * 0.85).toFixed(1)}% POP`;
+      dom.vBadges.R.textContent = `${(Number(popPct) * 0.75).toFixed(1)}% POP`;
+      dom.vSubs.B.textContent = 'Locked Split Reels & Mission Mult';
+      dom.vSubs.G.textContent = '3-Stage Launch + 2×–5× Thrust Ring';
+      dom.vSubs.R.textContent = '3-Burn Lunar Pad + Jackpot';
       for (const k of ['B', 'G', 'R']) dom.vessels[k].classList.toggle('vessel-popped', k === 'B' && Boolean(runtime.activeFeatureMask & BIT_B));
     }
   }
@@ -8700,7 +9410,7 @@
 
     if (id === 'addWilds' || id === 'addOrbs' || id === 'addRelics') {
       const label = id === 'addWilds' ? 'Wild'
-        : id === 'addOrbs' ? (eraId() === 'greece' ? 'Pearl' : eraId() === 'rome' ? 'Denarius' : eraId() === 'norse' ? 'Bifrost Orb' : eraId() === 'camelot' ? 'Sovereign' : eraId() === 'industrial' ? 'Gold Bullion' : eraId() === 'wwii' ? 'War Bond' : 'Sun Orb')
+        : id === 'addOrbs' ? (eraId() === 'greece' ? 'Pearl' : eraId() === 'rome' ? 'Denarius' : eraId() === 'norse' ? 'Bifrost Orb' : eraId() === 'camelot' ? 'Sovereign' : eraId() === 'industrial' ? 'Gold Bullion' : eraId() === 'wwii' ? 'War Bond' : eraId() === 'apollo' ? 'Lunar Pod' : 'Sun Orb')
         : 'Bonus Scatter';
       showToast(`+${bulk.count} Craft Token${bulk.count > 1 ? 's' : ''} Ready!`, `Open the Craft tab to place your new ${label} on any reel!`);
     }
@@ -8896,8 +9606,8 @@
       dom.btnAutoPlaceAllCraft.style.display = tok.total > 0 ? 'inline-flex' : 'none';
       dom.btnAutoPlaceAllCraft.textContent = `Auto-Place All (${tok.total})`;
     }
-    const orbTitle = eraId() === 'greece' ? 'Poseidon Pearls' : eraId() === 'rome' ? 'Imperial Denarii' : eraId() === 'norse' ? 'Bifrost Orbs' : eraId() === 'camelot' ? 'Gold Sovereigns' : eraId() === 'industrial' ? 'Gold Bullion Bars' : eraId() === 'wwii' ? 'Gold War Bonds' : 'Golden Sun Orbs';
-    const scTitle = eraId() === 'greece' ? 'Olympus / Oracle Scatters' : eraId() === 'rome' ? 'Arena / Chariot Scatters' : eraId() === 'norse' ? 'Ragnarok / Yggdrasil Scatters' : eraId() === 'camelot' ? 'Siege / Joust / Lair Scatters' : eraId() === 'industrial' ? 'Boiler / Rail / Vault Scatters' : eraId() === 'wwii' ? 'Airborne / Convoy / Enigma Scatters' : 'Bonus Relics';
+    const orbTitle = eraId() === 'greece' ? 'Poseidon Pearls' : eraId() === 'rome' ? 'Imperial Denarii' : eraId() === 'norse' ? 'Bifrost Orbs' : eraId() === 'camelot' ? 'Gold Sovereigns' : eraId() === 'industrial' ? 'Gold Bullion Bars' : eraId() === 'wwii' ? 'Gold War Bonds' : eraId() === 'apollo' ? 'Lunar Supply Pods' : 'Golden Sun Orbs';
+    const scTitle = eraId() === 'greece' ? 'Olympus / Oracle Scatters' : eraId() === 'rome' ? 'Arena / Chariot Scatters' : eraId() === 'norse' ? 'Ragnarok / Yggdrasil Scatters' : eraId() === 'camelot' ? 'Siege / Joust / Lair Scatters' : eraId() === 'industrial' ? 'Boiler / Rail / Vault Scatters' : eraId() === 'wwii' ? 'Airborne / Convoy / Enigma Scatters' : eraId() === 'apollo' ? 'Orbital / Ascent / Descent Scatters' : 'Bonus Relics';
 
     const groups = [
       { key: 'wilds',  title: 'Crafted Wilds',        cap: state.upg.addWilds || 0,  left: tok.wildLeft,  reels: cfg.wildReels, unlocked: true },
@@ -9073,6 +9783,7 @@
       { id: 'camelot',    label: 'CAMELOT (ENGLAND)' },
       { id: 'industrial', label: 'IRONWORKS (INDUSTRIAL)' },
       { id: 'victory',    label: 'VICTORY (WWII)' },
+      { id: 'apollo',     label: 'APOLLO (SPACE AGE)' },
     ];
     const activeFilter = rootState.pantheonFilter || 'all';
     if (dom.pantheonFilterBar) {
@@ -9121,9 +9832,9 @@
     await showCabinetOverlay({
       kicker: 'CIVILIZATION WONDER CONSTRUCTED!',
       title: w.name.toUpperCase(),
-      amount: nextId ? `ERA ${ERA_META[nextId].roman}: ${ERA_META[nextId].name.toUpperCase()} UNLOCKED!` : 'SUPREME VICTORY APEX ACHIEVED!',
+      amount: nextId ? `ERA ${ERA_META[nextId].roman}: ${ERA_META[nextId].name.toUpperCase()} UNLOCKED!` : 'TRANQUILITY LUNAR APEX ACHIEVED!',
       sub: w.buffText,
-      btnText: nextId ? `ADVANCE TO ${ERA_META[nextId].name.toUpperCase()}!` : 'SALUTE SUPREME COMMANDER!',
+      btnText: nextId ? `ADVANCE TO ${ERA_META[nextId].name.toUpperCase()}!` : 'SALUTE MISSION COMMANDER!',
       autoMs: 0, tierCls: 'tier-jackpot', forceShow: true,
     });
     if (nextId && runtime.phase === 'IDLE') switchEra(nextId);
@@ -9193,6 +9904,10 @@
     state.runFeats = {
       hotStreaks3: 0, vaults: 0, sapphireFs: 0, doubleSanctums: 0, tripleSanctums: 0,
       cascades3: 0, freeSpins: 0, wheels: 0, labyrinths: 0, duels5x: 0, races: 0, clusters8: 0,
+      mysteryHits: 0, jousts: 0, lairs: 0,
+      gearWins: 0, railRaces: 0, vaultHeists: 0,
+      radarHits: 0, convoys: 0, enigmas: 0,
+      splitHits: 0, ascents: 0, descents: 0,
     };
     runtime.hotStreak = 0;
     runtime.bountyBuffUntil = 0;

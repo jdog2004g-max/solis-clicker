@@ -27,7 +27,7 @@
     SC_B: 'Sapphire Relic', SC_G: 'Emerald Relic', SC_R: 'Ruby Relic', ORB: 'Golden Sun Orb',
   };
 
-  const ERA_ORDER = ['egypt', 'greece', 'rome', 'norse', 'camelot', 'industrial', 'wwii'];
+  const ERA_ORDER = ['egypt', 'greece', 'rome', 'norse', 'camelot', 'industrial', 'wwii', 'apollo'];
 
   const ERA_META = {
     egypt: {
@@ -77,6 +77,13 @@
       currencyName: 'War Bonds', currencyShort: 'Wb',
       shardName: 'Victory Stars', cols: 5, rows: 4, waysLabel: '1,024 RADAR TACTICAL WAYS',
       unlockDesc: 'Complete Industrial Prestige IV & build The Crystal Palace',
+      nextEra: 'apollo',
+    },
+    apollo: {
+      id: 'apollo', roman: 'VIII', name: 'Space Age', title: 'Mission Control Apollo',
+      currencyName: 'Lunar Credits', currencyShort: 'Lc',
+      shardName: 'Starlight Shards', cols: 5, rows: 4, waysLabel: '5×4 SPLIT-BOOSTER WAYS',
+      unlockDesc: 'Complete WWII Prestige IV & build the Monument of Victory',
       nextEra: null,
     },
   };
@@ -114,8 +121,13 @@
     },
     wwii: {
       id: 'wwii', name: 'Monument of Victory', era: 'wwii', reqAsc: 4,
-      buffText: '+220% All-Era Payouts, +1 Extra FS/Hold Life & Supreme Commander Crown!',
+      buffText: '+220% All-Era Payouts, +1 Extra FS/Hold Life & unlocks Era VIII: Space Age!',
       allPayMult: 3.20, extraLife: 1,
+    },
+    apollo: {
+      id: 'apollo', name: 'Tranquility Lunar Base', era: 'apollo', reqAsc: 4,
+      buffText: '+260% All-Era Payouts, +25% Bonus Trigger Odds across all Eras & unlocks Era IX!',
+      allPayMult: 3.60, popMult: 1.25,
     },
   };
 
@@ -162,6 +174,12 @@
     { id: 'pEnigmaBreak',  branch: 'victory',   tier: 2, cost: 5, req: 'pRadarLock',   name: 'Enigma Decryption',   desc: '+18% Random Bonus Pop & +5% Hold & Spin Modifier Orb odds.' },
     { id: 'pFleetCommand', branch: 'victory',   tier: 3, cost: 6, req: 'pEnigmaBreak', name: 'Supreme Fleet',       desc: '+25% Progressive Jackpot seeds & -15% Patron cooldowns.' },
     { id: 'pVictoryMedal', branch: 'victory',   tier: 4, cost: 10,req: 'pFleetCommand',name: 'Medal of Victory',    desc: '+30% All-Era Payouts, +1 Extra Free Spin & +40% Era Tribute!' },
+
+    // Apollo Branch (Space Age)
+    { id: 'pSaturnThrust', branch: 'apollo',    tier: 1, cost: 5, req: null,           name: 'Saturn V Propulsion', desc: '+18% Split-Booster, Wild & All-Era Ways payouts.' },
+    { id: 'pTelemetryNet', branch: 'apollo',    tier: 2, cost: 6, req: 'pSaturnThrust',name: 'Telemetry Array',     desc: '+20% Random Bonus Pop & +5% Hold & Spin Modifier Orb odds.' },
+    { id: 'pLunarOrbit',   branch: 'apollo',    tier: 3, cost: 7, req: 'pTelemetryNet',name: 'Lunar Orbit Relay',   desc: '+30% Progressive Jackpot seeds & -15% Patron cooldowns.' },
+    { id: 'pTranquility',  branch: 'apollo',    tier: 4, cost: 12,req: 'pLunarOrbit',  name: 'Tranquility Horizon', desc: '+35% All-Era Payouts, +1 Extra Free Spin & +45% Era Tribute!' },
   ];
 
   // Swappable Patron Gods (3 per Era — Passive Playstyle + Active Cooldown Blessing)
@@ -348,6 +366,32 @@
         active: { kind: 'holdBoost', lockAdd: 24, orbMult: 1.35 },
       },
     ],
+    apollo: [
+      {
+        id: 'director', name: 'Flight Director', role: 'Speed / Splits', color: '#60e8ff',
+        passiveDesc: '+16% Reel Speed & +25% Hot-Streak scaling',
+        activeName: 'Go For Launch', activeDesc: '2.4× All Split-Booster & Ways Payouts for 20s',
+        cooldownSec: 75, durationSec: 20,
+        passive: { speedMult: 1.16, streakScale: 1.25 },
+        active: { kind: 'waysBoost', mult: 2.4 },
+      },
+      {
+        id: 'engineer', name: 'Chief Engineer', role: 'Lunar Pods / Orbs', color: '#ffe066',
+        passiveDesc: '+24% Lunar Pod & Mission Jackpot payouts',
+        activeName: 'Thruster Ignition', activeDesc: '+25% Hold lock odds & 1.4× Lunar Pod values (25s)',
+        cooldownSec: 82, durationSec: 25,
+        passive: { orbMult: 1.24 },
+        active: { kind: 'holdBoost', lockAdd: 25, orbMult: 1.4 },
+      },
+      {
+        id: 'commander', name: 'Mission Commander', role: 'Orbital / Bonus Pop', color: '#5cf5a4',
+        passiveDesc: '+25% Orbital FS, Ascent & Descent Pop odds',
+        activeName: 'Orbital Telemetry', activeDesc: '2.8× Bonus Pop chance for 22s',
+        cooldownSec: 78, durationSec: 22,
+        passive: { popScale: 1.25 },
+        active: { kind: 'popBoost', mult: 2.8 },
+      },
+    ],
   };
 
   function getPantheonBonuses(pantheonNodes = {}, wonders = {}) {
@@ -358,25 +402,27 @@
         * (n.pExcaliburEdge ? 1.12 : 1.0) * (n.pHolyGrail ? 1.20 : 1.0)
         * (n.pSteamBoiler ? 1.14 : 1.0) * (n.pCrystalCrown ? 1.25 : 1.0)
         * (n.pRadarLock ? 1.15 : 1.0) * (n.pVictoryMedal ? 1.30 : 1.0)
+        * (n.pSaturnThrust ? 1.18 : 1.0) * (n.pTranquility ? 1.35 : 1.0)
         * (w.egypt ? 1.40 : 1.0) * (w.rome ? 2.0 : 1.0) * (w.norse ? 2.20 : 1.0)
-        * (w.camelot ? 2.50 : 1.0) * (w.industrial ? 2.80 : 1.0) * (w.wwii ? 3.20 : 1.0),
+        * (w.camelot ? 2.50 : 1.0) * (w.industrial ? 2.80 : 1.0) * (w.wwii ? 3.20 : 1.0) * (w.apollo ? 3.60 : 1.0),
       bonusMult: (n.pOracleEye ? 1.10 : 1.0) * (n.pPaxImperia ? 1.08 : 1.0) * (n.pRoundTable ? 1.15 : 1.0)
         * (n.pRailBaron ? 1.15 : 1.0) * (w.greece ? 1.60 : 1.0) * (w.camelot ? 1.15 : 1.0) * (w.industrial ? 1.20 : 1.0),
       holdLockBonusPermille: n.pVaultKey ? 6 : 0,
-      popScale: (n.pPopAura ? 1.10 : 1.0) * (n.pRoundTable ? 1.15 : 1.0) * (n.pEnigmaBreak ? 1.18 : 1.0),
+      popScale: (n.pPopAura ? 1.10 : 1.0) * (n.pRoundTable ? 1.15 : 1.0) * (n.pEnigmaBreak ? 1.18 : 1.0)
+        * (n.pTelemetryNet ? 1.20 : 1.0) * (w.apollo ? 1.25 : 1.0),
       eternalQol: Boolean(n.pEternalQol),
       streakCascadeScale: (n.pZeusFlow ? 1.10 : 1.0) * (w.norse ? 1.25 : 1.0) * (w.camelot ? 1.15 : 1.0) * (w.industrial ? 1.20 : 1.0),
       extraWildSym: n.pHephaestus ? 1 : 0,
       extraStripSym: 0,
       tributeScale: (n.pAmbrosia ? 1.35 : 1.0) * (n.pWorldTree ? 1.25 : 1.0) * (n.pHolyGrail ? 1.30 : 1.0)
-        * (n.pCrystalCrown ? 1.35 : 1.0) * (n.pVictoryMedal ? 1.40 : 1.0),
+        * (n.pCrystalCrown ? 1.35 : 1.0) * (n.pVictoryMedal ? 1.40 : 1.0) * (n.pTranquility ? 1.45 : 1.0),
       wildAdd: (n.pGladEdge ? 0.25 : 0) + (w.camelot ? 0.25 : 0),
       stakeMult: (n.pLegionGold ? 1.15 : 1.0) * (n.pRailBaron ? 1.18 : 1.0),
-      jpSeedMult: (n.pSenateJp ? 1.20 : 1.0) * (n.pDragonFire ? 1.15 : 1.0) * (n.pBrassDynamo ? 1.18 : 1.0) * (n.pFleetCommand ? 1.25 : 1.0),
-      extraFsSpins: (n.pPaxImperia ? 1 : 0) + (w.rome ? 1 : 0) + (n.pHolyGrail ? 1 : 0) + (n.pVictoryMedal ? 1 : 0) + (w.wwii ? 1 : 0),
+      jpSeedMult: (n.pSenateJp ? 1.20 : 1.0) * (n.pDragonFire ? 1.15 : 1.0) * (n.pBrassDynamo ? 1.18 : 1.0) * (n.pFleetCommand ? 1.25 : 1.0) * (n.pLunarOrbit ? 1.30 : 1.0),
+      extraFsSpins: (n.pPaxImperia ? 1 : 0) + (w.rome ? 1 : 0) + (n.pHolyGrail ? 1 : 0) + (n.pVictoryMedal ? 1 : 0) + (w.wwii ? 1 : 0) + (n.pTranquility ? 1 : 0),
       extraHoldLives: (w.rome ? 1 : 0) + (w.wwii ? 1 : 0),
-      modOrbBonusPct: (n.pBifrostOrb ? 4 : 0) + (n.pEnigmaBreak ? 5 : 0),
-      patronCdScale: (n.pValkyrieCd ? 0.80 : 1.0) * (n.pFleetCommand ? 0.85 : 1.0),
+      modOrbBonusPct: (n.pBifrostOrb ? 4 : 0) + (n.pEnigmaBreak ? 5 : 0) + (n.pTelemetryNet ? 5 : 0),
+      patronCdScale: (n.pValkyrieCd ? 0.80 : 1.0) * (n.pFleetCommand ? 0.85 : 1.0) * (n.pLunarOrbit ? 0.85 : 1.0),
     };
   }
 
@@ -506,6 +552,23 @@
         id: 'extreme', name: 'Extreme', tag: 'OVERLORD HUNT', minPrestige: 1,
         short: 'Bonds/Airborne/Convoy/Enigma ONLY · 2× Pop · 2.2× Pays · 3 Pre-Locked 4× Radars!',
         desc: '<strong>BONUS SYMBOLS ONLY</strong> in Base · ~2× Bonus Odds · <strong>2.2× Bonus Pays</strong> · <strong>Airborne FS starts with 3 Pre-Locked 4× Radar Crosshairs!</strong>',
+      },
+    },
+    apollo: {
+      medium: {
+        id: 'medium', name: 'Medium', tag: 'SMOOTH ORBIT', minPrestige: 0,
+        short: 'Full 5×4 Split-Ways · +15% 3/4-kind · steady Satellite Laser sweeps',
+        desc: 'Balanced Mission Control 5×4 reels with +15% 3/4-of-a-kind consistency, Orbital Split-Boosters & steady Satellite Laser wilds.',
+      },
+      high: {
+        id: 'high', name: 'High', tag: 'OVERTHRUST', minPrestige: 0,
+        short: 'Space Debris over Patches/Helmets · +2 Extra Split-Boosters & 2× Satellite Lasers!',
+        desc: 'Thins low Patches/Helmets for orbital surge hits: <strong>+2 extra Split-Boosters on strips</strong>, <strong>2× Satellite Laser sweep rate (56%)</strong> &amp; +45% 4/5-kind!',
+      },
+      extreme: {
+        id: 'extreme', name: 'Extreme', tag: 'DEEP SPACE HUNT', minPrestige: 1,
+        short: 'Lunar Pods & Mission Scatters ONLY · 2× Pop · 2.2× Pays · 2 Pre-Locked 3× Split Reels & 3× FS Mult!',
+        desc: '<strong>BONUS SYMBOLS ONLY</strong> in Base · ~2× Bonus Odds · <strong>2.2× Bonus Pays</strong> · <strong>Apollo Orbital FS starts with 2 Pre-Locked 3× Split Reels &amp; 3× Mission Mult!</strong>',
       },
     },
   };
