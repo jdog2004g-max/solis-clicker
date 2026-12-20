@@ -4,7 +4,7 @@
   const M = window.SolisMath;
   const E = window.SolisEras;
   const {
-    REGULAR_SYMS, REG_SET, isScatterSym, isWildSym, VOLATILITY_MODES,
+    REGULAR_SYMS, REG_SET, isScatterSym, isWildSym, VOLATILITY_MODES, getEraVolatilityModes,
     ERA_ORDER, ERA_META, ERA_WONDERS, PANTHEON_NODES, PATRON_GODS, getPantheonBonuses, drawModifierOrb,
     BIT_B, BIT_G, BIT_R, FEATURE_INFO, SYM_META,
     BASE_STAKE, AUTO_INTERVALS_MS, MOTOR_STEPS,
@@ -275,6 +275,7 @@
   const eraId = () => rootState.activeEra;
   const eraMeta = () => ERA_META[rootState.activeEra];
   const eraCfg = () => E.getEraConfig(rootState.activeEra);
+  const eraVolModes = () => getEraVolatilityModes(eraId());
   const getMeta = () => ({ pantheonNodes: rootState.pantheon.nodes, wonders: rootState.wonders });
   const getPB = () => getPantheonBonuses(rootState.pantheon.nodes, rootState.wonders);
   function getActivePatron(id = eraId(), erSt = state) {
@@ -406,7 +407,7 @@
     const lv = state.upg.hotStreak || 0;
     const patronStreak = getActivePatron().passive?.streakScale || 1;
     const streakPerk = (1 + (state.astral.aStreak || 0) * 0.15) * getPB().streakCascadeScale * patronStreak;
-    const volScale = activeVolatility() === 'medium' ? 1.2 : 1.0;
+    const volScale = activeVolatility() === 'medium' ? (eraId() === 'egypt' ? 1.25 : 1.15) : 1.0;
     if (streak <= 1) return 1;
     if (streak === 2) return 1 + (0.12 + lv * 0.03) * volScale * streakPerk;
     if (streak === 3) return 1 + (0.26 + lv * 0.06) * volScale * streakPerk;
@@ -3402,7 +3403,7 @@
   function simulateFreeSpinsFast(initSpins, initMask, stake, seal) {
     const h = getHelpers(state, getMeta());
     let mask = initMask;
-    let spinsLeft = initSpins + ((mask & BIT_G) ? h.greenSpins : 0) + (seal?.addSpins || 0) + (h.pb?.extraFsSpins || 0);
+    let spinsLeft = initSpins + ((mask & BIT_G) ? h.greenSpins : 0) + (seal?.addSpins || 0) + (h.pb?.extraFsSpins || 0) + (h.extremeExtraFs || 0);
     let total = 0, guard = 0;
     const bits = [];
     if (hasSapphire()) bits.push(BIT_B);
@@ -3455,7 +3456,7 @@
 
     let mask = initMask;
     runtime.activeFeatureMask = mask;
-    let spinsLeft = initSpins + ((mask & BIT_G) ? h.greenSpins : 0) + (seal.addSpins || 0) + (h.pb?.extraFsSpins || 0);
+    let spinsLeft = initSpins + ((mask & BIT_G) ? h.greenSpins : 0) + (seal.addSpins || 0) + (h.pb?.extraFsSpins || 0) + (h.extremeExtraFs || 0);
     let spinsPlayed = 0, bonusTotal = 0;
 
     const describeMask = (m) => {
@@ -3774,7 +3775,7 @@
 
     let spinsLeft = h.baseFsSpins;
     let spinsPlayed = 0, bonusTotal = 0;
-    let globalMult = startMult;
+    let globalMult = Math.max(h.volatility === 'extreme' ? 3.0 : 1.0, startMult);
     runtime.activeFeatureMask = BIT_B;
     updateVesselsUI();
 
@@ -4301,7 +4302,7 @@
 
     let spinsLeft = h.baseFsSpins;
     let spinsPlayed = 0, bonusTotal = 0;
-    const sticky = {}; // "c,r" -> { sym, mult }
+    const sticky = h.volatility === 'extreme' ? { '2,1': { sym: 'W_R', mult: 4 } } : {}; // "c,r" -> { sym, mult }
     runtime.activeFeatureMask = BIT_B;
     updateVesselsUI();
 
@@ -4309,7 +4310,9 @@
     await showCabinetOverlay({
       kicker: 'THE ARENA ROARS!', title: 'COLOSSEUM BATTLE FREE SPINS',
       amount: `${spinsLeft} FREE SPINS`,
-      sub: 'Gladiator Wilds lock STICKY & duel every spin for permanent +1× to +3× multiplier growth!',
+      sub: h.volatility === 'extreme'
+        ? 'TRIUMPH HUNT BOOST: Starts with a Sticky 4× Gladiator Wild pre-locked at center! Duel Wilds grow +1× to +3× every spin!'
+        : 'Gladiator Wilds lock STICKY & duel every spin for permanent +1× to +3× multiplier growth!',
       btnText: 'ENTER ARENA', autoMs: 2200, tierCls: 'tier-mega',
     });
 
@@ -4696,6 +4699,10 @@
     let spinsLeft = h.baseFsSpins + bonusSpins;
     let spinsPlayed = 0, bonusTotal = 0;
     let runeSpots = E.createEmptyRuneSpots();
+    if (h.volatility === 'extreme') {
+      runeSpots[2][1] = 2; runeSpots[3][1] = 2;
+      runeSpots[2][3] = 2; runeSpots[3][3] = 2;
+    }
     runtime.activeRuneSpots = runeSpots;
     runtime.activeFeatureMask = BIT_B;
     updateVesselsUI();
@@ -4704,7 +4711,9 @@
     await showCabinetOverlay({
       kicker: 'THE HORN OF HEIMDALL SOUNDS!', title,
       amount: `${spinsLeft} FREE SPINS`,
-      sub: `Glowing Rune Multiplier Spots (2× → 4× → 8× → ${h.maxRuneSpot || 32}×) NEVER RESET between spins!`,
+      sub: h.volatility === 'extreme'
+        ? `RAGNAROK HUNT BOOST: 4 center Rune Spots start pre-charged at 2× and climb to ${h.maxRuneSpot || 32}× without resetting!`
+        : `Glowing Rune Multiplier Spots (2× → 4× → 8× → ${h.maxRuneSpot || 32}×) NEVER RESET between spins!`,
       btnText: 'UNLEASH RAGNAROK', autoMs: 2200, tierCls: 'tier-mega',
     });
 
@@ -5198,7 +5207,7 @@
 
     let spinsLeft = h.baseFsSpins + bonusSpins;
     let spinsPlayed = 0, bonusTotal = 0;
-    const stickyFrames = new Set();
+    const stickyFrames = h.volatility === 'extreme' ? new Set(['1,1', '3,2']) : new Set();
     let expandBonus = startExpandBonus;
     runtime.activeFeatureMask = BIT_B;
     updateVesselsUI();
@@ -5207,7 +5216,9 @@
     await showCabinetOverlay({
       kicker: 'EXCALIBUR RISES!', title,
       amount: `${spinsLeft} FREE SPINS`,
-      sub: 'Mystery Shields lock STICKY Golden Frames that flip together every spin — Excalibur Wild Reels grow +1× each landing!',
+      sub: h.volatility === 'extreme'
+        ? 'DRAGON SIEGE BOOST: Starts with 2 Sticky Golden Mystery Frames pre-locked! Excalibur Wild Reels grow +1× each landing!'
+        : 'Mystery Shields lock STICKY Golden Frames that flip together every spin — Excalibur Wild Reels grow +1× each landing!',
       btnText: 'DEFEND CAMELOT', autoMs: 2200, tierCls: 'tier-mega',
     });
 
@@ -5830,7 +5841,7 @@
     }
 
     let spinsLeft = h.baseFsSpins + bonusSpins;
-    let factoryMult = Math.max(3, startMult);
+    let factoryMult = Math.max(h.volatility === 'extreme' ? 5 : 3, startMult);
     let totalBonusWin = 0;
     runtime.activeFeatureMask = BIT_B;
     updateVesselsUI();
@@ -5838,7 +5849,9 @@
     await showCabinetOverlay({
       kicker: 'STEAMWORKS BOILER IGNITED!', title,
       amount: `${spinsLeft} FREE SPINS`,
-      sub: 'Every Brass Gear Multiplier (2×–50×) on a winning tumble adds PERMANENTLY to your NEVER-resetting Total Factory Multiplier!',
+      sub: h.volatility === 'extreme'
+        ? `GRAND FOUNDRY BOOST: Starts at ${factoryMult}× Total Factory Multiplier! Every Brass Gear on a winning tumble adds PERMANENTLY!`
+        : `Starts at ${factoryMult}× Factory Mult — every Brass Gear (2×–50×) on a winning tumble adds PERMANENTLY without resetting!`,
       btnText: 'START STEAMWORKS', autoMs: 2200, tierCls: 'tier-mega',
     });
 
@@ -6393,7 +6406,9 @@
     }
 
     let spinsLeft = h.baseFsSpins + bonusSpins;
-    let radarLocks = seedLocks ? { ...seedLocks } : { '1,1': 2, '3,2': 2 };
+    let radarLocks = seedLocks
+      ? { ...seedLocks }
+      : (h.volatility === 'extreme' ? { '1,1': 4, '2,2': 4, '3,1': 4 } : { '1,1': 2, '3,2': 2 });
     let totalBonusWin = 0;
     runtime.activeFeatureMask = BIT_B;
     updateVesselsUI();
@@ -6401,7 +6416,9 @@
     await showCabinetOverlay({
       kicker: 'AIRBORNE DROP ZONE CLEARED!', title,
       amount: `${spinsLeft} FREE SPINS`,
-      sub: 'Tactical Radar Crosshairs STAY LOCKED and upgrade 2× → 4× → 8× → 16× while Paratrooper Wilds drop onto the grid!',
+      sub: h.volatility === 'extreme' && !seedLocks
+        ? 'OVERLORD HUNT BOOST: 3 Tactical Radar Crosshairs start pre-locked at 4× and upgrade up to 16× while Paratrooper Wilds drop!'
+        : 'Tactical Radar Crosshairs STAY LOCKED and upgrade 2× → 4× → 8× → 16× while Paratrooper Wilds drop onto the grid!',
       btnText: 'LAUNCH AIRBORNE', autoMs: 2200, tierCls: 'tier-mega',
     });
 
@@ -6657,47 +6674,28 @@
     const vol = activeVolatility();
     const id = eraId();
     const h = eraHelpers();
+    const vm = eraVolModes();
+    const curVm = vm[vol] || vm.medium;
     const waysLabel = eraMeta().waysLabel;
     dom.modeBadge.className = vol === 'extreme' ? 'mode-pill extreme-pill' : (vol === 'high' ? 'mode-pill high-pill' : 'mode-pill');
-    dom.modeBadge.textContent = vol === 'extreme' ? 'EXTREME · BONUS ONLY' : (vol === 'high' ? 'HIGH VOLATILITY' : 'MEDIUM VOLATILITY');
+    dom.modeBadge.textContent = `${curVm.name.toUpperCase()} · ${curVm.tag}`;
+    dom.modeInfo.textContent = curVm.short;
 
     if (vol === 'extreme') {
-      dom.modeInfo.textContent = `BONUS SYMBOLS ONLY in Base · ~2× Bonus Odds & 2.2× Bonus Payouts!`;
       dom.modeRight.textContent = '2.2× BONUS PAYS';
     } else if (id === 'greece') {
-      dom.modeInfo.textContent = vol === 'high'
-        ? `6×4 Cascading Olympus · Blank Stones replace low glyphs · +45% 4/5/6-of-a-kind!`
-        : `6×4 Cascading Reels · Every win shatters & tumbles (+${h.cascadeStep.toFixed(2)}× Zeus Cascade)!`;
-      dom.modeRight.textContent = `${h.wildMult}× WILD · 4,096 WAYS`;
+      dom.modeRight.textContent = `+${h.cascadeStep.toFixed(2)}× CASCADE · 4,096 WAYS`;
     } else if (id === 'rome') {
-      dom.modeInfo.textContent = vol === 'high'
-        ? `5×4 Arena · Blank Stones + Gladiator Duel Wilds (2×–10×) + +45% 4/5-of-a-kind!`
-        : `5×4 Arena Ways · Gladiator Wilds Duel for 2×–10× Multipliers!`;
-      dom.modeRight.textContent = `DUEL WILDS · 1,024 WAYS`;
+      dom.modeRight.textContent = `DUEL +${h.duelBonusAdd}× · 1,024 WAYS`;
     } else if (id === 'norse') {
-      dom.modeInfo.textContent = vol === 'high'
-        ? `6×5 Cluster-Pays · Blank Stones + Frost Cascades & Rune Spots (2×–${h.maxRuneSpot || 32}×)!`
-        : `6×5 Cluster-Pays · Connect 5+ matching symbols to shatter & charge Rune Spots (2×–${h.maxRuneSpot || 32}×)!`;
-      dom.modeRight.textContent = `${h.wildMult}× WILD · CLUSTER PAYS`;
+      dom.modeRight.textContent = `RUNES ×${(h.runeSpotScale || 1).toFixed(2)} · CLUSTERS`;
     } else if (id === 'camelot') {
-      dom.modeInfo.textContent = vol === 'high'
-        ? `5×4 Camelot · Blank Stones + Excalibur Expanding Wild Reels & Knight Mystery Shields!`
-        : `5×4 Camelot · Excalibur Expanding Wild Reels & Knight Mystery Shields (1,024 Ways)!`;
-      dom.modeRight.textContent = `EXCALIBUR · 1,024 WAYS`;
+      dom.modeRight.textContent = vol === 'high' ? `EXCALIBUR +2× · 1,024 WAYS` : `EXCALIBUR · 1,024 WAYS`;
     } else if (id === 'industrial') {
-      dom.modeInfo.textContent = vol === 'high'
-        ? `6×5 Grand Ironworks · Blank Stones + Pay-Anywhere Steam Tumbles & Brass Gear Mults (2×–50×)!`
-        : `6×5 Pay-Anywhere · Land 8+ anywhere for Steam Tumbles & Brass Gear Multipliers (2×–50×)!`;
-      dom.modeRight.textContent = `GEAR MULTS · PAY ANYWHERE`;
+      dom.modeRight.textContent = vol === 'high' ? `GEARS ×1.45 · PAY ANYWHERE` : `GEAR MULTS · PAY ANYWHERE`;
     } else if (id === 'wwii') {
-      dom.modeInfo.textContent = vol === 'high'
-        ? `5×4 Operation Victory · Blank Stones + Sweeping Radar Lock-On (2×–8×) & Paratrooper Wild Drops!`
-        : `5×4 Tactical Ways · Sweeping Radar Lock-On Multipliers & Airborne Paratrooper Wild Drops!`;
-      dom.modeRight.textContent = `RADAR LOCK · 1,024 WAYS`;
+      dom.modeRight.textContent = vol === 'high' ? `RADAR 65% · 2× PARADROPS` : `RADAR LOCK · 1,024 WAYS`;
     } else {
-      dom.modeInfo.textContent = vol === 'high'
-        ? 'Blank Stones replace low J/10 · +45% 4/5-of-a-kind pays & +25% Wilds/Bonuses!'
-        : '243-Ways CSPRNG Slot · +15% 3/4-of-a-kind pays & +20% Hot-Streak scaling!';
       dom.modeRight.textContent = `${h.wildMult}× WILD · ${waysLabel}`;
     }
   }
@@ -7915,10 +7913,10 @@
     dom.app.classList.toggle('vol-extreme-app', vol === 'extreme');
     dom.btnSpin.classList.toggle('extreme-btn', vol === 'extreme');
 
+    const vm = eraVolModes();
+    const curVm = vm[vol] || vm.medium;
     dom.volStatusTitle.className = 'vol-status-title' + (vol === 'extreme' ? ' vol-extreme-txt' : vol === 'high' ? ' vol-high-txt' : '');
-    dom.volStatusTitle.textContent = vol === 'extreme'
-      ? 'VOLATILITY · EXTREME (BONUS ONLY)'
-      : (vol === 'high' ? 'VOLATILITY · HIGH (BLANK STONES)' : 'VOLATILITY · MEDIUM (BALANCED)');
+    dom.volStatusTitle.textContent = `VOLATILITY · ${curVm.name.toUpperCase()} (${curVm.tag})`;
     dom.totalMultReadout.textContent = `Total Mult: ${fmtNum(getLiveActiveMult(), 2)}×`;
 
     const sm = getHotStreakMult(runtime.hotStreak);
@@ -7958,6 +7956,11 @@
     dom.btnVolHigh.className = 'vol-btn' + (vol === 'high' ? ' high-active' : '');
     dom.btnVolExtreme.className = 'vol-btn' + (vol === 'extreme' ? ' extreme-active' : '') + (!extremeUnlocked ? ' locked-vol' : '');
     dom.btnVolExtreme.textContent = extremeUnlocked ? 'Extreme' : 'Extreme 🔒';
+    dom.btnVolMedium.title = `${vm.medium.tag}: ${vm.medium.short}`;
+    dom.btnVolHigh.title = `${vm.high.tag}: ${vm.high.short}`;
+    dom.btnVolExtreme.title = extremeUnlocked
+      ? `${vm.extreme.tag}: ${vm.extreme.short}`
+      : `Unlocks at Prestige I — ${vm.extreme.tag}: ${vm.extreme.short}`;
 
     const interval = getAutoIntervalMs();
     const autoOn = Boolean(interval && state.autoPlayOn);
@@ -8083,7 +8086,7 @@
 
     setText(dom.cpsVal, `+${fmtNum(rollingCps)}/s · EV ${fmtNum(evPerSpin)}/spin`);
     setText(dom.stakeVal, `${fmtNum(stake)} ${meta.currencyShort}`);
-    const volLabel = VOLATILITY_MODES[h.volatility]?.name || 'Medium';
+    const volLabel = eraVolModes()[h.volatility]?.name || 'Medium';
     setText(dom.wildMultLbl, eraId() === 'rome'
       ? `Duel Wilds: 2–10× (+${h.duelBonusAdd}) · ${volLabel} Vol`
       : `Wilds: ${h.wildMult}×${hasMastery() ? ' (+Gold 2×)' : ''} · ${volLabel} Vol`);
@@ -8502,8 +8505,8 @@
     resetBaseModeHeader();
     saveState();
 
-    const vMeta = VOLATILITY_MODES[mode];
-    showToast(`${vMeta.name} Volatility Active`, vMeta.short);
+    const vMeta = eraVolModes()[mode] || VOLATILITY_MODES[mode];
+    showToast(`${vMeta.name} · ${vMeta.tag}`, vMeta.short);
   }
 
   function renderCraftTab() {
@@ -8512,12 +8515,23 @@
     const cfg = eraCfg();
     const cols = eraMeta().cols;
     const allReels = Array.from({ length: cols }, (_, i) => i);
+    const vm = eraVolModes();
 
     dom.volCardMedium.classList.toggle('active', vol === 'medium');
     dom.volCardHigh.classList.toggle('active', vol === 'high');
     dom.volCardExtreme.classList.toggle('active', vol === 'extreme');
     dom.volCardExtreme.classList.toggle('locked-vol', !extremeUnlocked);
-    dom.volExtremeBadge.textContent = extremeUnlocked ? 'BONUS ONLY' : 'PRESTIGE I 🔒';
+
+    const syncVolCard = (card, meta, locked) => {
+      if (!card || !meta) return;
+      const tagEl = card.querySelector('.vol-card-tag');
+      const descEl = card.querySelector('.vol-card-desc');
+      if (tagEl) tagEl.textContent = locked ? 'PRESTIGE I 🔒' : meta.tag;
+      if (descEl) descEl.innerHTML = meta.desc;
+    };
+    syncVolCard(dom.volCardMedium, vm.medium, false);
+    syncVolCard(dom.volCardHigh, vm.high, false);
+    syncVolCard(dom.volCardExtreme, vm.extreme, !extremeUnlocked);
 
     const tok = getUnspentCraftTokens();
     if (dom.btnAutoPlaceAllCraft) {

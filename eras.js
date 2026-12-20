@@ -928,19 +928,27 @@
     const holdStartLives = ((upg.vaultMastery || 0) >= 4 ? 4 : 3) + pb.extraHoldLives;
     const bonusPayMult = (1 + (upg.vesselPower || 0) * 0.40) * relicBonusMult * extremeBonusMult;
     const baseFsSpins = 8 + (upg.vesselPower || 0) + pb.extraFsSpins;
-    const cascadeStep = (1.0 + (upg.hotStreak || 0) * 0.35) * (volatility === 'medium' ? 1.15 : 1.0) * pb.streakCascadeScale;
-    const runeSpotScale = (1.0 + (upg.hotStreak || 0) * 0.22) * (volatility === 'medium' ? 1.12 : 1.0) * pb.streakCascadeScale;
+    const cascadeVolScale = eraId === 'greece'
+      ? (volatility === 'high' ? 1.65 : volatility === 'medium' ? 1.20 : 1.0)
+      : (volatility === 'medium' ? 1.15 : 1.0);
+    const cascadeStep = (1.0 + (upg.hotStreak || 0) * 0.35) * cascadeVolScale * pb.streakCascadeScale;
+    const runeVolScale = eraId === 'norse'
+      ? (volatility === 'high' ? 1.50 : volatility === 'medium' ? 1.15 : 1.0)
+      : (volatility === 'medium' ? 1.12 : 1.0);
+    const runeSpotScale = (1.0 + (upg.hotStreak || 0) * 0.22) * runeVolScale * pb.streakCascadeScale;
     const maxRuneSpot = hasP4 ? 64 : 32;
-    const duelBonusAdd = (upg.wildMult || 0) + Math.floor((upg.hotStreak || 0) / 2) + Math.round(pb.wildAdd * 2);
+    const duelVolAdd = ((eraId === 'rome' || eraId === 'camelot') && volatility === 'high') ? 2 : 0;
+    const duelBonusAdd = (upg.wildMult || 0) + Math.floor((upg.hotStreak || 0) / 2) + Math.round(pb.wildAdd * 2) + duelVolAdd;
+    const gearVolMult = (eraId === 'industrial' && volatility === 'high') ? 1.45 : 1.0;
 
-    const lowKindBoost = volatility === 'medium' ? 1.15 : 1.0;
+    const lowKindBoost = volatility === 'medium' ? (eraId === 'industrial' ? 1.18 : 1.15) : 1.0;
     const fourKindBoost = volatility === 'high' ? 1.45 : (volatility === 'medium' ? 1.15 : 1.0);
-    const fiveKindBoost = volatility === 'high' ? 1.45 : 1.0;
+    const fiveKindBoost = volatility === 'high' ? (eraId === 'norse' ? 1.50 : 1.45) : 1.0;
 
     return {
       eraId, asc, volatility, hasP1, hasP2, hasP3, hasP4, hasMastery, pb,
       wildMult, payMult, payShare, jackpotMult, orbCrownMult, vaultOrbMult, bonusPayMult, extremeBonusMult,
-      basePopPermille, holdHitPermille, holdStartLives, baseFsSpins, cascadeStep, runeSpotScale, maxRuneSpot, duelBonusAdd,
+      basePopPermille, holdHitPermille, holdStartLives, baseFsSpins, cascadeStep, runeSpotScale, maxRuneSpot, duelBonusAdd, gearVolMult,
       lowKindBoost, fourKindBoost, fiveKindBoost, upg, ast, rel,
     };
   }
@@ -1046,9 +1054,22 @@
       });
     }
 
-    // 5. Volatility Base-Strip Transformation
+    // 5. Volatility Base-Strip Transformation + Era-Specific High-Vol Injections
     const isSc = isGreece ? isGreeceScatter : isNorse ? isNorseScatter : isCamelot ? isCamelotScatter : isIndustrial ? isIndustrialScatter : isWwii ? isWwiiScatter : isRomeScatter;
     if (h.volatility === 'high') {
+      if (isCamelot) {
+        // Excalibur Charge: +2 extra Mystery Shields across the strips
+        base[1].splice(20, 0, 'MYSTERY');
+        base[3].splice(32, 0, 'MYSTERY');
+        fs[1].splice(20, 0, 'MYSTERY');
+        fs[3].splice(32, 0, 'MYSTERY');
+      } else if (isIndustrial) {
+        // Overpressure Boiler: +1 extra Brass Gear Multiplier on every reel!
+        for (let r = 0; r < cols; r++) {
+          base[r].splice(22, 0, 'GEAR_MULT');
+          fs[r].splice(22, 0, 'GEAR_MULT');
+        }
+      }
       for (let r = 0; r < cols; r++) {
         base[r] = base[r].map((sym, idx) => ((sym === low1 || sym === low2) && (idx % 5 !== 0)) ? 'BLANK' : sym);
       }
@@ -1614,7 +1635,7 @@
 
   function simOlympusFsFast(stripsFs, h, stake = 1, progMults = null, bonusSpins = 0, bonusStartMult = 1) {
     let spinsLeft = h.baseFsSpins + bonusSpins;
-    let persistMult = Math.max(1, bonusStartMult);
+    let persistMult = Math.max(h.volatility === 'extreme' ? 3 : 1, bonusStartMult);
     let total = 0, guard = 0;
     while (spinsLeft > 0 && guard < 120) {
       spinsLeft--; guard++;
@@ -1751,7 +1772,7 @@
 
   function simColosseumFsFast(stripsFs, h, stake = 1, progMults = null) {
     let spinsLeft = h.baseFsSpins;
-    const sticky = {}; // "c,r" -> { sym, mult }
+    const sticky = h.volatility === 'extreme' ? { '2,1': { sym: 'W_R', mult: 4 } } : {}; // "c,r" -> { sym, mult }
     let total = 0, guard = 0;
     while (spinsLeft > 0 && guard < 120) {
       spinsLeft--; guard++;
@@ -1864,6 +1885,9 @@
   function simRagnarokFsFast(stripsFs, h, stake = 1, progMults = null, bonusSpins = 0) {
     let spinsLeft = h.baseFsSpins + bonusSpins;
     let runeSpots = createEmptyRuneSpots();
+    if (h.volatility === 'extreme') {
+      runeSpots[2][1] = 2; runeSpots[3][1] = 2; runeSpots[2][3] = 2; runeSpots[3][3] = 2;
+    }
     let total = 0, guard = 0;
     while (spinsLeft > 0 && guard < 120) {
       spinsLeft--; guard++;
@@ -1964,7 +1988,7 @@
 
   function simCamelotSiegeFsFast(stripsFs, h, stake = 1, progMults = null, bonusSpins = 0, startExpandBonus = 0) {
     let spinsLeft = h.baseFsSpins + bonusSpins;
-    const stickyFrames = new Set();
+    const stickyFrames = h.volatility === 'extreme' ? new Set(['1,1', '3,2']) : new Set();
     let expandBonus = startExpandBonus;
     let total = 0, guard = 0;
     while (spinsLeft > 0 && guard < 120) {
@@ -2027,7 +2051,7 @@
   function rollIndustrialGearMult(h, isFs = false) {
     let raw = IND_GEAR_LUT[csprngInt(IND_GEAR_LUT.length)];
     const floorAdd = Math.min(4, (h.upg.wildMult || 0));
-    const scale = 1 + (h.upg.hotStreak || 0) * 0.12;
+    const scale = (1 + (h.upg.hotStreak || 0) * 0.12) * (h.gearVolMult || 1.0);
     let m = Math.round((raw + floorAdd) * scale * (isFs ? 1.15 : 1.0));
     return Math.max(2, Math.min(50, m));
   }
@@ -2263,7 +2287,7 @@
 
   function simSteamworksFsFast(stripsFs, h, stake = 1, progMults = null, bonusSpins = 0, startMult = 3) {
     let spinsLeft = h.baseFsSpins + bonusSpins;
-    let factoryMult = Math.max(3, startMult);
+    let factoryMult = Math.max(h.volatility === 'extreme' ? 5 : 3, startMult);
     let total = 0, guard = 0;
     while (spinsLeft > 0 && guard < 120) {
       spinsLeft--; guard++;
@@ -2332,8 +2356,8 @@
 
     // 1. Airborne Paratrooper Wild Drops (reels 2–4 over non-bonus cells)
     const paraDrops = [];
-    const dropChance = isFs ? 68 : 16;
-    if (h.volatility !== 'extreme' && csprngInt(100) < dropChance) {
+    const dropChance = isFs ? 68 : (h.volatility === 'high' ? 32 : 16);
+    if ((isFs || h.volatility !== 'extreme') && csprngInt(100) < dropChance) {
       const dropCnt = csprngInt(100) < (isFs ? 55 : 35) ? 2 : 1;
       for (let d = 0; d < dropCnt; d++) {
         const c = 1 + csprngInt(3);
@@ -2349,7 +2373,8 @@
     // 2. Tactical Sweeping Radar Lock-On Multipliers
     const radarLocks = persistentLocks ? { ...persistentLocks } : {};
     const newRadarCells = [];
-    if (h.volatility !== 'extreme' && (isFs || csprngInt(100) < 42)) {
+    const radarChance = h.volatility === 'high' ? 65 : 42;
+    if ((isFs || h.volatility !== 'extreme') && (isFs || csprngInt(100) < radarChance)) {
       const sweepCnt = isFs ? 2 : (1 + csprngInt(3));
       for (let s = 0; s < sweepCnt; s++) {
         const c = csprngInt(5);
@@ -2506,7 +2531,8 @@
 
   function simAirborneFsFast(stripsFs, h, stake = 1, progMults = null, bonusSpins = 0, seedLocks = null) {
     let spinsLeft = h.baseFsSpins + bonusSpins;
-    let radarLocks = seedLocks ? { ...seedLocks } : { '1,1': 2, '3,2': 2 };
+    const extLocks = h.volatility === 'extreme' ? { '1,1': 4, '2,2': 4, '3,1': 4 } : { '1,1': 2, '3,2': 2 };
+    let radarLocks = seedLocks ? { ...seedLocks } : extLocks;
     let total = 0, guard = 0;
     while (spinsLeft > 0 && guard < 120) {
       spinsLeft--; guard++;

@@ -388,23 +388,131 @@
     return { mod: 'LIFE', label: '+1 LIFE', mult: 0, tier: null };
   }
 
-  const VOLATILITY_MODES = {
-    medium: {
-      id: 'medium', name: 'Medium', minPrestige: 0,
-      short: 'Balanced strips · +15% 3/4-of-a-kind & steady Hot Streaks',
-      desc: 'Full 243-Ways strips with +15% 3/4-of-a-kind consistency and +20% stronger Hot-Streak scaling.',
+  const ERA_VOLATILITY_MODES = {
+    egypt: {
+      medium: {
+        id: 'medium', name: 'Medium', tag: 'BALANCED SANCTUM', minPrestige: 0,
+        short: 'Full 243-Ways · +15% 3/4-of-a-kind · +25% Hot-Streak scaling',
+        desc: 'Balanced sandstone reels with +15% 3/4-of-a-kind consistency and +25% stronger Hot-Streak multipliers.',
+      },
+      high: {
+        id: 'high', name: 'High', tag: 'PHARAOH’S RISK', minPrestige: 0,
+        short: 'Blank Stones over J/10 · +45% 4/5-of-a-kind · +30% Vessel Pop & +2 Wilds',
+        desc: 'Carves Blank Stones over low J/10 glyphs for bigger hits: +45% 4/5-of-a-kind pays, +2 extra Scarab Wilds & +30% Sanctum Vessel Pop.',
+      },
+      extreme: {
+        id: 'extreme', name: 'Extreme', tag: 'ECLIPSE HUNT', minPrestige: 1,
+        short: 'Orbs & Relics ONLY · 2× Pop · 2.2× Pays · +1 Hold Life & +1 FS!',
+        desc: '<strong>BONUS SYMBOLS ONLY</strong> in Base · ~2× Bonus Odds · <strong>2.2× Bonus Pays</strong> · <strong>+1 Extra Sun Vault Life &amp; +1 Extra Free Spin!</strong>',
+      },
     },
-    high: {
-      id: 'high', name: 'High', minPrestige: 0,
-      short: 'Blank stones replace low J/10 · +45% 4/5-of-a-kind · +25% Wilds/Bonuses',
-      desc: 'Carves Blank Stones over low J/10 glyphs for swingier base spins, boosting 4/5-of-a-kind pays +45% and Wild/Orb/Relic odds +25%.',
+    greece: {
+      medium: {
+        id: 'medium', name: 'Medium', tag: 'OLYMPIAN FLOW', minPrestige: 0,
+        short: 'Full 4,096 Ways · +15% 3/4-kind · +20% Zeus Cascade steps',
+        desc: 'Smooth 6×4 lightning cascades with +15% 3/4-of-a-kind consistency and +20% steady Zeus Cascade steps.',
+      },
+      high: {
+        id: 'high', name: 'High', tag: 'THUNDERSTORM SURGE', minPrestige: 0,
+        short: 'Blank Stones over Ω/Laurel · +65% Zeus Cascade Steps · +45% 4–6 kind!',
+        desc: 'Thins low Ω/Laurel with Blank Stones to supercharge lightning chains: <strong>+65% bigger Zeus Cascade steps</strong> &amp; +45% 4/5/6-of-a-kind pays!',
+      },
+      extreme: {
+        id: 'extreme', name: 'Extreme', tag: 'TITAN STORM HUNT', minPrestige: 1,
+        short: 'Pearls/Bolts/Wheels/Mazes ONLY · 2× Pop · 2.2× Pays · 3× Olympus FS Start!',
+        desc: '<strong>BONUS SYMBOLS ONLY</strong> in Base · ~2× Bonus Odds · <strong>2.2× Bonus Pays</strong> · <strong>Olympus Free Spins start at 3× Zeus Mult!</strong>',
+      },
     },
-    extreme: {
-      id: 'extreme', name: 'Extreme', minPrestige: 1,
-      short: 'BONUS SYMBOLS ONLY in Base · ~2× Bonus Odds · 2.2× Bonus Payouts',
-      desc: 'Base game strips ALL regular symbols into Blank Stones — only Sun Orbs & Bonus Relics land! ~2× faster Bonus triggers and 2.2× payouts inside Sun Vault & Free Spins (full paying symbols restored inside Free Spins!).',
+    rome: {
+      medium: {
+        id: 'medium', name: 'Medium', tag: 'LEGION DISCIPLINE', minPrestige: 0,
+        short: 'Full 1,024 Arena Ways · +15% 3/4-kind · steady Gladiator Duels',
+        desc: 'Balanced 5×4 Colosseum strips with +15% 3/4-of-a-kind consistency and reliable Gladiator Duel hits.',
+      },
+      high: {
+        id: 'high', name: 'High', tag: 'GLADIATOR BLOODSPORT', minPrestige: 0,
+        short: 'Blank Stones over Coins/Swords · +2× Duel Power & +2 Extra Duel Wilds!',
+        desc: 'Carves Blank Stones over low Coins/Swords to pack the arena with champions: <strong>+2× min Gladiator Duel Mult</strong>, +2 Duel Wilds &amp; +45% 4/5-kind!',
+      },
+      extreme: {
+        id: 'extreme', name: 'Extreme', tag: 'TRIUMPH HUNT', minPrestige: 1,
+        short: 'Denarii/Arena/Race ONLY · 2× Pop · 2.2× Pays · 1 Pre-Locked 4× Sticky Wild!',
+        desc: '<strong>BONUS SYMBOLS ONLY</strong> in Base · ~2× Bonus Odds · <strong>2.2× Bonus Pays</strong> · <strong>Colosseum FS starts with a Sticky 4× Duel Wild locked!</strong>',
+      },
+    },
+    norse: {
+      medium: {
+        id: 'medium', name: 'Medium', tag: 'MIDGARD HARMONY', minPrestige: 0,
+        short: 'Full 6×5 Clusters · +15% 5–8 clusters · steady Rune Spot charging',
+        desc: 'Balanced 6×5 cluster grid with +15% on 5–8 symbol clusters and smooth Rune Multiplier Spot charging.',
+      },
+      high: {
+        id: 'high', name: 'High', tag: 'BIFROST SHATTER', minPrestige: 0,
+        short: 'Blank Stones over Runes/Axes · 1.5× Rune Spot Power · +50% 10+ Mega Clusters!',
+        desc: 'Thins low Runes/Axes for explosive frost cascades: <strong>1.5× stronger Rune Multiplier Spots</strong> &amp; <strong>+50% on 10+ Mega Clusters</strong>!',
+      },
+      extreme: {
+        id: 'extreme', name: 'Extreme', tag: 'RAGNAROK HUNT', minPrestige: 1,
+        short: 'Bifrost/Ragnarok/Yggdrasil ONLY · 2× Pop · 2.2× Pays · 4 Pre-Charged 2× Runes!',
+        desc: '<strong>BONUS SYMBOLS ONLY</strong> in Base · ~2× Bonus Odds · <strong>2.2× Bonus Pays</strong> · <strong>Ragnarok FS starts with 4 Pre-Charged 2× Rune Spots!</strong>',
+      },
+    },
+    camelot: {
+      medium: {
+        id: 'medium', name: 'Medium', tag: 'ROUND TABLE', minPrestige: 0,
+        short: 'Full 1,024 Ways · +15% 3/4-kind · steady Mystery Shield flips',
+        desc: 'Balanced 5×4 Camelot reels with +15% 3/4-of-a-kind pays and frequent Knight Mystery Shield flips.',
+      },
+      high: {
+        id: 'high', name: 'High', tag: 'EXCALIBUR CHARGE', minPrestige: 0,
+        short: 'Blank Stones over Roses/Crowns · +2 Mystery Shields & +2× Excalibur Reels!',
+        desc: 'Clears low Roses/Crowns for royal peaks: <strong>+2 extra Mystery Shields</strong> on strips, <strong>+2× Excalibur Expanding Reel Mult</strong> &amp; +45% 4/5-kind!',
+      },
+      extreme: {
+        id: 'extreme', name: 'Extreme', tag: 'DRAGON SIEGE HUNT', minPrestige: 1,
+        short: 'Sovereigns/Siege/Joust/Lair ONLY · 2× Pop · 2.2× Pays · 2 Pre-Locked Frames!',
+        desc: '<strong>BONUS SYMBOLS ONLY</strong> in Base · ~2× Bonus Odds · <strong>2.2× Bonus Pays</strong> · <strong>Siege FS starts with 2 Sticky Golden Mystery Frames!</strong>',
+      },
+    },
+    industrial: {
+      medium: {
+        id: 'medium', name: 'Medium', tag: 'CLOCKWORK RHYTHM', minPrestige: 0,
+        short: 'Full 6×5 Pay-Anywhere · +18% 8–9 tumbles · steady Brass Gear hits',
+        desc: 'Smooth 6×5 Pay-Anywhere engine with +18% 8–9 symbol tumble consistency and reliable Brass Gear Multipliers.',
+      },
+      high: {
+        id: 'high', name: 'High', tag: 'OVERPRESSURE BOILER', minPrestige: 0,
+        short: 'Blank Stones over Wrenches/Lamps · +6 Brass Gears & 1.45× Gear Multipliers!',
+        desc: 'Thins low Wrenches/Lamps to crank steam pressure: <strong>+1 extra Brass Gear on every reel</strong>, <strong>1.45× Brass Gear Mults</strong> &amp; +45% on 10–12+ tumbles!',
+      },
+      extreme: {
+        id: 'extreme', name: 'Extreme', tag: 'GRAND FOUNDRY HUNT', minPrestige: 1,
+        short: 'Bullion/Boiler/Rail/Vault ONLY · 2× Pop · 2.2× Pays · 5× Factory FS Start!',
+        desc: '<strong>BONUS SYMBOLS ONLY</strong> in Base · ~2× Bonus Odds · <strong>2.2× Bonus Pays</strong> · <strong>Steamworks FS starts at 5× Total Factory Mult!</strong>',
+      },
+    },
+    wwii: {
+      medium: {
+        id: 'medium', name: 'Medium', tag: 'COMBINED ARMS', minPrestige: 0,
+        short: 'Full 1,024 Tactical Ways · +15% 3/4-kind · steady Radar Lock-On sweeps',
+        desc: 'Balanced 5×4 Operation Victory strips with +15% 3/4-of-a-kind pays and steady Radar Lock-On sweeps.',
+      },
+      high: {
+        id: 'high', name: 'High', tag: 'BLITZKRIEG STRIKE', minPrestige: 0,
+        short: 'Blank Stones over Tags/Radios · 65% Radar Lock-On & 2× Paratrooper Drops!',
+        desc: 'Clears low Dog Tags/Radios for tactical shockwaves: <strong>65% Radar Lock-On sweep rate</strong>, <strong>2× Paratrooper Wild Drops</strong> &amp; +45% 4/5-kind!',
+      },
+      extreme: {
+        id: 'extreme', name: 'Extreme', tag: 'OVERLORD HUNT', minPrestige: 1,
+        short: 'Bonds/Airborne/Convoy/Enigma ONLY · 2× Pop · 2.2× Pays · 3 Pre-Locked 4× Radars!',
+        desc: '<strong>BONUS SYMBOLS ONLY</strong> in Base · ~2× Bonus Odds · <strong>2.2× Bonus Pays</strong> · <strong>Airborne FS starts with 3 Pre-Locked 4× Radar Crosshairs!</strong>',
+      },
     },
   };
+  const VOLATILITY_MODES = ERA_VOLATILITY_MODES.egypt;
+  function getEraVolatilityModes(eraId = 'egypt') {
+    return ERA_VOLATILITY_MODES[eraId] || ERA_VOLATILITY_MODES.egypt;
+  }
 
   const BASE_COST = 25;
   const BASE_STAKE = 10;
@@ -752,18 +860,19 @@
     const vaultOrbMult = 1 + (upg.vaultMastery || 0) * 0.45;
     const orbCrownMult = jackpotMult * vaultOrbMult;
 
-    // Pop odds scale by volatility: Medium = 1.0x, High = 1.25x, Extreme = 2.0x!
-    const volPopScale = volatility === 'extreme' ? 2.0 : volatility === 'high' ? 1.25 : 1.0;
+    // Egypt Volatility tuning: High = +30% Vessel Pop; Extreme = 2.0x Pop + +1 Hold Life & +1 FS!
+    const volPopScale = volatility === 'extreme' ? 2.0 : volatility === 'high' ? 1.30 : 1.0;
     const basePopPermille = Math.round(
       (14 + (upg.vesselPop || 0) * 6.5) * volPopScale * (rel.rTrinity ? 1.15 : 1.0) * pb.popScale
     );
     const fsUpgPermille = Math.min(260, Math.round((75 + (upg.vesselPop || 0) * 12) * (volatility === 'extreme' ? 1.25 : 1.0) * pb.popScale));
     const holdHitPermille = Math.round((52 + (upg.vaultMastery || 0) * 6.0 + (rel.rSuperKey ? 12 : 0) + pb.holdLockBonusPermille) * (volatility === 'extreme' ? 1.10 : 1.0));
-    const holdStartLives = ((upg.vaultMastery || 0) >= 4 ? 4 : 3) + pb.extraHoldLives;
+    const holdStartLives = ((upg.vaultMastery || 0) >= 4 ? 4 : 3) + pb.extraHoldLives + (volatility === 'extreme' ? 1 : 0);
     const blueMult = 2.5 + (upg.vesselPower || 0) * 0.75;
     const fsWaysBonusMult = (1 + (upg.vesselPower || 0) * 0.35) * relicBonusMult * extremeBonusMult;
-    const greenSpins = 4 + (upg.vesselPower || 0);
+    const greenSpins = 4 + (upg.vesselPower || 0) + (volatility === 'extreme' ? 1 : 0);
     const redStrikes = 1 + Math.floor(((upg.vesselPower || 0) + 1) / 3);
+    const extremeExtraFs = volatility === 'extreme' ? 1 : 0;
 
     // Volatility pay-tier shaping:
     // Medium: +15% on 2/3/4-of-a-kind consistency
@@ -776,7 +885,7 @@
     return {
       asc, volatility, hasSunVault, hasSapphire, hasEmerald, hasRuby, hasMastery, pb,
       wildMult, payMult, payShare, jackpotMult, orbCrownMult, vaultOrbMult, fsWaysBonusMult, extremeBonusMult,
-      basePopPermille, fsUpgPermille, holdHitPermille, holdStartLives,
+      basePopPermille, fsUpgPermille, holdHitPermille, holdStartLives, extremeExtraFs,
       blueMult, greenSpins, redStrikes, lowKindBoost, fourKindBoost, fiveKindBoost,
       rel, ast, upg,
     };
@@ -1261,7 +1370,7 @@
 
   const api = {
     ERA_ORDER, ERA_META, ERA_WONDERS, PANTHEON_NODES, PATRON_GODS, getPantheonBonuses,
-    REGULAR_SYMS, REG_SET, SC_SYMS, isScatterSym, isWildSym, VOLATILITY_MODES,
+    REGULAR_SYMS, REG_SET, SC_SYMS, isScatterSym, isWildSym, VOLATILITY_MODES, ERA_VOLATILITY_MODES, getEraVolatilityModes,
     BIT_B, BIT_G, BIT_R, SC_TO_BIT, SC_TO_KEY, FEATURE_INFO, SYM_META,
     BASE_COST, BASE_STAKE, WILD_STEPS, MOTOR_STEPS, AUTO_INTERVALS_MS,
     PAYTABLE, SCATTER_PAY_BET, SCATTER_FS_INIT, SCATTER_FS_RETRIG, POP_INIT_FS, MID_POP_EXTRA_SPINS,
