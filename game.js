@@ -3709,6 +3709,7 @@
     let mask = initMask;
     runtime.activeFeatureMask = mask;
     let spinsLeft = initSpins + ((mask & BIT_G) ? h.greenSpins : 0) + (seal.addSpins || 0) + (h.pb?.extraFsSpins || 0) + (h.extremeExtraFs || 0);
+    let totalSpins = spinsLeft;
     let spinsPlayed = 0, bonusTotal = 0;
 
     const describeMask = (m) => {
@@ -3737,8 +3738,8 @@
     while (spinsLeft > 0 && spinsPlayed < 250) {
       spinsLeft--; spinsPlayed++;
       dom.modeBadge.textContent = mask === 7 ? 'TRIPLE SANCTUM' : 'FREE SPINS';
-      dom.modeInfo.textContent = describeMask(mask);
-      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      dom.modeInfo.textContent = `Spin ${spinsPlayed} of ${totalSpins} · ${describeMask(mask)}`;
+      dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · +${fmtNum(bonusTotal)}`;
 
       const stops = sampleStops(LIVE_FS_STRIPS);
       const grid = buildGrid(LIVE_FS_STRIPS, stops);
@@ -3769,20 +3770,20 @@
       if (ev.scCount >= 3) {
         if (nm) { mask |= nm; runtime.activeFeatureMask = mask; state.stats.vesselPops++; if (mask === 7) state.stats.triplePops++; sfx.vesselPop(); triggerCabinetShake(); updateVesselsUI(); }
         const addSp = SCATTER_FS_RETRIG[Math.min(5, ev.scCount)] + ((nm & BIT_G) ? h.greenSpins : 0);
-        spinsLeft += addSp;
+        spinsLeft += addSp; totalSpins += addSp;
         showToast(nm ? 'RETRIGGER + VESSEL POP!' : 'FREE SPINS RETRIGGER!', `+${addSp} Free Spins added!`);
       } else if (nm) {
         mask |= nm; runtime.activeFeatureMask = mask; state.stats.vesselPops++; if (mask === 7) state.stats.triplePops++;
         let addSp = 0;
         for (const bit of bits) if (nm & bit) addSp += (bit === BIT_G) ? h.greenSpins : MID_POP_EXTRA_SPINS;
-        spinsLeft += addSp;
+        spinsLeft += addSp; totalSpins += addSp;
         sfx.vesselPop(); triggerCabinetShake(); updateVesselsUI();
         showToast('MID-BONUS VESSEL POP!', `${maskToTitle(mask)} · +${addSp} Extra Spins!`);
       }
 
       if (hasSunVault() && ev.orbCount >= 6) bonusTotal += await runSunVaultBonus(grid, orbPrizes, stake);
 
-      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · +${fmtNum(bonusTotal)}`;
       updateHud();
       await sleep(Math.round(380 / (getMotorMult() * getBonusSpeed())));
     }
@@ -4026,6 +4027,7 @@
     }
 
     let spinsLeft = h.baseFsSpins;
+    let totalSpins = spinsLeft;
     let spinsPlayed = 0, bonusTotal = 0;
     let globalMult = Math.max(h.volatility === 'extreme' ? 3.0 : 1.0, startMult);
     runtime.activeFeatureMask = BIT_B;
@@ -4043,8 +4045,8 @@
     while (spinsLeft > 0 && spinsPlayed < 120) {
       spinsLeft--; spinsPlayed++;
       dom.modeBadge.textContent = 'OLYMPUS FS';
-      dom.modeInfo.textContent = `Persistent Zeus Cascade Multiplier: ${globalMult.toFixed(1)}× (NEVER RESETS!)`;
-      dom.modeRight.textContent = `${spinsLeft} LEFT · ${globalMult.toFixed(1)}×`;
+      dom.modeInfo.textContent = `Spin ${spinsPlayed} of ${totalSpins} · Persistent Zeus Cascade Mult: ${globalMult.toFixed(1)}×`;
+      dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · ${globalMult.toFixed(1)}×`;
 
       const stops = sampleStops(LIVE_FS_STRIPS);
       const initGrid = buildGrid(LIVE_FS_STRIPS, stops);
@@ -4070,13 +4072,13 @@
         sfx.win(casc.cascadeCount >= 3 ? 1 : 0, casc.cascadeCount);
       }
       if (casc.boltCoords.length >= 3) {
-        spinsLeft += 4;
+        spinsLeft += 4; totalSpins += 4;
         showToast('OLYMPUS RETRIGGER!', '+4 Lightning Free Spins added!');
       }
       if (hasP1() && casc.pearlCoords.length >= 6) {
         bonusTotal += await runPoseidonCollectorBonus(casc.pearlCoords, stake);
       }
-      dom.modeRight.textContent = `${spinsLeft} LEFT · ${globalMult.toFixed(1)}×`;
+      dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · ${globalMult.toFixed(1)}×`;
       updateHud();
       await sleep(Math.round(320 / (getMotorMult() * getBonusSpeed())));
     }
@@ -4553,6 +4555,7 @@
     }
 
     let spinsLeft = h.baseFsSpins;
+    let totalSpins = spinsLeft;
     let spinsPlayed = 0, bonusTotal = 0;
     const sticky = h.volatility === 'extreme' ? { '2,1': { sym: 'W_R', mult: 4 } } : {}; // "c,r" -> { sym, mult }
     runtime.activeFeatureMask = BIT_B;
@@ -4571,8 +4574,8 @@
     while (spinsLeft > 0 && spinsPlayed < 120) {
       spinsLeft--; spinsPlayed++;
       dom.modeBadge.textContent = 'COLOSSEUM FS';
-      dom.modeInfo.textContent = `Sticky Gladiators: ${Object.keys(sticky).length}/6 · Duels boost Wilds permanently!`;
-      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      dom.modeInfo.textContent = `Spin ${spinsPlayed} of ${totalSpins} · Sticky Gladiators: ${Object.keys(sticky).length}/6`;
+      dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · +${fmtNum(bonusTotal)}`;
 
       const upgradedKeys = [];
       for (const k of Object.keys(sticky)) {
@@ -4620,13 +4623,13 @@
         sfx.win(getPrestigeWinPct(ev.totalWin) >= 5 ? 1 : 0, spinsPlayed);
       }
       if (ev.arenaCoords.length >= 3) {
-        spinsLeft += 4;
+        spinsLeft += 4; totalSpins += 4;
         showToast('ARENA RETRIGGER!', '+4 Colosseum Battle Spins!');
       }
       if (hasP1() && ev.denariusCoords.length >= 6) {
         bonusTotal += await runCaesarTriumphBonus(ev.denariusCoords, stake);
       }
-      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · +${fmtNum(bonusTotal)}`;
       updateHud();
       await sleep(Math.round(320 / (getMotorMult() * getBonusSpeed())));
     }
@@ -4949,6 +4952,7 @@
     }
 
     let spinsLeft = h.baseFsSpins + bonusSpins;
+    let totalSpins = spinsLeft;
     let spinsPlayed = 0, bonusTotal = 0;
     let runeSpots = E.createEmptyRuneSpots();
     if (h.volatility === 'extreme') {
@@ -4977,8 +4981,8 @@
         if (runeSpots[c][r] > peakSpot) peakSpot = runeSpots[c][r];
       }
       dom.modeBadge.textContent = 'RAGNAROK FS';
-      dom.modeInfo.textContent = `Persistent Rune Spots: ${activeSpots}/30 charged (Peak ${Math.max(1, peakSpot)}×) — NEVER RESETS!`;
-      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      dom.modeInfo.textContent = `Spin ${spinsPlayed} of ${totalSpins} · Rune Spots: ${activeSpots}/30 (Peak ${Math.max(1, peakSpot)}×)`;
+      dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · +${fmtNum(bonusTotal)}`;
       if (peakSpot >= 2) showCascadeMultPill(peakSpot, 'RAGNAROK');
 
       const stops = sampleStops(LIVE_FS_STRIPS);
@@ -5006,13 +5010,13 @@
         sfx.win(res.cascadeCount >= 3 ? 1 : 0, res.cascadeCount);
       }
       if (res.fsCoords.length >= 3) {
-        spinsLeft += 4;
+        spinsLeft += 4; totalSpins += 4;
         showToast('RAGNAROK RETRIGGER!', '+4 Ragnarok Free Spins added!');
       }
       if (hasP1() && res.orbCoords.length >= 6) {
         bonusTotal += await runValhallaHoardBonus(res.orbCoords, stake);
       }
-      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · +${fmtNum(bonusTotal)}`;
       updateHud();
       await sleep(Math.round(310 / (getMotorMult() * getBonusSpeed())));
     }
@@ -5458,6 +5462,7 @@
     }
 
     let spinsLeft = h.baseFsSpins + bonusSpins;
+    let totalSpins = spinsLeft;
     let spinsPlayed = 0, bonusTotal = 0;
     const stickyFrames = h.volatility === 'extreme' ? new Set(['1,1', '3,2']) : new Set();
     let expandBonus = startExpandBonus;
@@ -5477,8 +5482,8 @@
     while (spinsLeft > 0 && spinsPlayed < 120) {
       spinsLeft--; spinsPlayed++;
       dom.modeBadge.textContent = 'CAMELOT SIEGE';
-      dom.modeInfo.textContent = `Sticky Mystery Frames: ${stickyFrames.size}/8 · Excalibur Bonus: +${expandBonus}×`;
-      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      dom.modeInfo.textContent = `Spin ${spinsPlayed} of ${totalSpins} · Sticky Frames: ${stickyFrames.size}/8 · Excalibur +${expandBonus}×`;
+      dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · +${fmtNum(bonusTotal)}`;
       if (expandBonus > 0) showCascadeMultPill(2 + expandBonus, 'EXCALIBUR');
 
       const stops = sampleStops(LIVE_FS_STRIPS);
@@ -5509,13 +5514,13 @@
         sfx.win(getPrestigeWinPct(ev.totalWin) >= 5 ? 1 : 0, spinsPlayed);
       }
       if (ev.siegeCoords.length >= 3) {
-        spinsLeft += 4;
+        spinsLeft += 4; totalSpins += 4;
         showToast('CAMELOT RETRIGGER!', '+4 Siege of Camelot Free Spins!');
       }
       if (hasP1() && ev.sovereignCoords.length >= 6) {
         bonusTotal += await runDragonHoardBonus(ev.sovereignCoords, stake);
       }
-      dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
+      dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · +${fmtNum(bonusTotal)}`;
       updateHud();
       await sleep(Math.round(310 / (getMotorMult() * getBonusSpeed())));
     }
@@ -6093,6 +6098,7 @@
     }
 
     let spinsLeft = h.baseFsSpins + bonusSpins;
+    let totalSpins = spinsLeft;
     let factoryMult = Math.max(h.volatility === 'extreme' ? 5 : 3, startMult);
     let totalBonusWin = 0;
     runtime.activeFeatureMask = BIT_B;
@@ -6114,8 +6120,8 @@
     let guard = 0;
     while (spinsLeft > 0 && guard < 120) {
       spinsLeft--; guard++;
-      dom.modeInfo.textContent = `Spin ${guard} · ${spinsLeft} left · Total Factory Mult: ${factoryMult}× · Bonus: ${fmtNum(totalBonusWin)} Bn`;
-      dom.modeRight.textContent = `FACTORY ${factoryMult}×`;
+      dom.modeInfo.textContent = `Spin ${guard} of ${totalSpins} · Total Factory Mult: ${factoryMult}× · Bonus: ${fmtNum(totalBonusWin)} Bn`;
+      dom.modeRight.textContent = `${guard} of ${totalSpins} Spins · ${factoryMult}×`;
 
       const stops = sampleStops(LIVE_FS_STRIPS);
       const res = E.resolveIndustrialTumbles(LIVE_FS_STRIPS, stops, h, factoryMult, stake, true, h.bonusPayMult * 7.8);
@@ -6149,11 +6155,11 @@
       if (res.totalWin > 0) {
         totalBonusWin += res.totalWin;
         awardCredits(res.totalWin, { popup: res.totalWin >= stake * 15, popupCls: 'big' });
-        dom.winTickerMsg.textContent = `STEAMWORKS SPIN ${guard}: +${fmtNum(res.totalWin)} Bn (${res.cascadeCount} tumble${res.cascadeCount > 1 ? 's' : ''} × ${res.appliedGearMult}× Factory)!`;
+        dom.winTickerMsg.textContent = `STEAMWORKS SPIN ${guard} OF ${totalSpins}: +${fmtNum(res.totalWin)} Bn (${res.cascadeCount} tumble${res.cascadeCount > 1 ? 's' : ''} × ${res.appliedGearMult}× Factory)!`;
         await animateWinCountUp(res.totalWin, 360);
       }
       if (res.boilerCoords.length >= 3) {
-        spinsLeft += 4;
+        spinsLeft += 4; totalSpins += 4;
         sfx.vesselPop();
         showToast('STEAMWORKS RETRIGGER!', '+4 Extra Grand Steamworks Free Spins!');
       }
@@ -6162,6 +6168,7 @@
         dom.modeBadge.className = 'mode-pill fs-pill';
         dom.modeBadge.textContent = 'STEAMWORKS FS';
       }
+      dom.modeRight.textContent = `${guard} of ${totalSpins} Spins · ${factoryMult}×`;
       await sleep(Math.round(240 / getBonusSpeed()));
     }
 
@@ -6661,6 +6668,7 @@
     }
 
     let spinsLeft = h.baseFsSpins + bonusSpins;
+    let totalSpins = spinsLeft;
     let radarLocks = seedLocks
       ? { ...seedLocks }
       : (h.volatility === 'extreme' ? { '1,1': 4, '2,2': 4, '3,1': 4 } : { '1,1': 2, '3,2': 2 });
@@ -6684,8 +6692,8 @@
     while (spinsLeft > 0 && guard < 120) {
       spinsLeft--; guard++;
       const lockCnt = Object.keys(radarLocks).length;
-      dom.modeInfo.textContent = `Spin ${guard} · ${spinsLeft} left · ${lockCnt}/7 Radar Locks · Bonus: ${fmtNum(totalBonusWin)} Wb`;
-      dom.modeRight.textContent = `${lockCnt} RADAR LOCKS`;
+      dom.modeInfo.textContent = `Spin ${guard} of ${totalSpins} · ${lockCnt}/7 Radar Locks · Bonus: ${fmtNum(totalBonusWin)} Wb`;
+      dom.modeRight.textContent = `${guard} of ${totalSpins} Spins · ${lockCnt} Locks`;
 
       const stops = sampleStops(LIVE_FS_STRIPS);
       const rawGrid = buildGrid(LIVE_FS_STRIPS, stops);
@@ -6695,7 +6703,7 @@
       }
       await animateReelsToTarget(LIVE_FS_STRIPS, stops, rawGrid, orbPrizes, h.wildMult, stake);
 
-      const ev = E.evaluateWwiiGrid(rawGrid, h, h.bonusPayMult * 6.8, stake, { persistentLocks: radarLocks, isFs: true });
+      const ev = E.evaluateWwiiGrid(rawGrid, h, h.bonusPayMult * 4.2, stake, { persistentLocks: radarLocks, isFs: true });
       radarLocks = ev.radarLocks;
       await animateWwiiTacticalReveal(ev, orbPrizes, h.wildMult, stake);
       runtime.currentGrid = ev.resolvedGrid.map((col) => [...col]);
@@ -6703,11 +6711,11 @@
       if (ev.totalWin > 0) {
         totalBonusWin += ev.totalWin;
         awardCredits(ev.totalWin, { popup: ev.totalWin >= stake * 15, popupCls: 'big' });
-        dom.winTickerMsg.textContent = `AIRBORNE SPIN ${guard}: +${fmtNum(ev.totalWin)} Wb!`;
+        dom.winTickerMsg.textContent = `AIRBORNE SPIN ${guard} OF ${totalSpins}: +${fmtNum(ev.totalWin)} Wb!`;
         await animateWinCountUp(ev.totalWin, 360);
       }
       if (ev.blitzCoords.length >= 3) {
-        spinsLeft += 4;
+        spinsLeft += 4; totalSpins += 4;
         sfx.vesselPop();
         showToast('AIRBORNE RETRIGGER!', '+4 Extra Airborne Assault Free Spins!');
       }
@@ -6716,6 +6724,7 @@
         dom.modeBadge.className = 'mode-pill fs-pill';
         dom.modeBadge.textContent = 'AIRBORNE FS';
       }
+      dom.modeRight.textContent = `${guard} of ${totalSpins} Spins · ${Object.keys(radarLocks).length} Locks`;
       await sleep(Math.round(240 / getBonusSpeed()));
     }
 
@@ -7184,6 +7193,7 @@
     }
 
     let spinsLeft = h.baseFsSpins + bonusSpins;
+    let totalSpins = spinsLeft;
     let lockedSplits = seedSplits ? { ...seedSplits } : (h.volatility === 'extreme' ? { 1: 3, 3: 3 } : {});
     let missionMult = Math.max(h.volatility === 'extreme' ? 3 : 1, startMult);
     let totalBonusWin = 0;
@@ -7207,8 +7217,8 @@
     while (spinsLeft > 0 && guard < 120) {
       spinsLeft--; guard++;
       const lockedCnt = Object.keys(lockedSplits).length;
-      dom.modeInfo.textContent = `Spin ${guard} · ${spinsLeft} left · ${lockedCnt}/5 Split Reels · Mission ${missionMult}× · Bonus: ${fmtNum(totalBonusWin)} Lc`;
-      dom.modeRight.textContent = `MISSION ${missionMult}×`;
+      dom.modeInfo.textContent = `Spin ${guard} of ${totalSpins} · ${lockedCnt}/5 Split Reels · Mission ${missionMult}× · Bonus: ${fmtNum(totalBonusWin)} Lc`;
+      dom.modeRight.textContent = `${guard} of ${totalSpins} Spins · ${missionMult}×`;
 
       const stops = sampleStops(LIVE_FS_STRIPS);
       const rawGrid = buildGrid(LIVE_FS_STRIPS, stops);
@@ -7235,7 +7245,7 @@
         await animateWinCountUp(ev.totalWin, 340);
       }
       if (ev.orbitCoords.length >= 3) {
-        spinsLeft += 4;
+        spinsLeft += 4; totalSpins += 4;
         sfx.telemetryBeep();
         showToast('ORBITAL RETRIGGER!', '+4 Extra Apollo Orbital Free Spins!');
       }
@@ -7244,6 +7254,7 @@
         dom.modeBadge.className = 'mode-pill fs-pill';
         dom.modeBadge.textContent = 'ORBITAL FS';
       }
+      dom.modeRight.textContent = `${guard} of ${totalSpins} Spins · ${missionMult}×`;
       await sleep(scaleBonusMs(240, 100));
     }
 

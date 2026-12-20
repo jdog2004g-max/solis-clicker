@@ -703,15 +703,15 @@
   };
 
   const WWII_PAYTABLE = {
-    SPITFIRE:   { 3: 7.5, 4: 20,   5: 60 },
-    BATTLESHIP: { 3: 5.5, 4: 14,   5: 42 },
-    SHERMAN:    { 3: 4.0, 4: 10.5, 5: 30 },
-    RADAR:      { 3: 3.2, 4: 8.5,  5: 24 },
-    ENIGMA:     { 3: 2.4, 4: 6.2,  5: 17 },
-    MEDAL:      { 3: 1.9, 4: 4.8,  5: 13 },
-    COMPASS:    { 3: 1.5, 4: 3.8,  5: 10 },
-    RADIO:      { 3: 1.2, 4: 3.0,  5: 8.0 },
-    DOG_TAGS:   { 3: 0.9, 4: 2.3,  5: 6.0 },
+    SPITFIRE:   { 3: 4.4,  4: 11.5, 5: 34.0 },
+    BATTLESHIP: { 3: 3.2,  4: 8.2,  5: 24.0 },
+    SHERMAN:    { 3: 2.35, 4: 6.1,  5: 17.5 },
+    RADAR:      { 3: 1.85, 4: 4.9,  5: 14.0 },
+    ENIGMA:     { 3: 1.40, 4: 3.6,  5: 10.0 },
+    MEDAL:      { 3: 1.10, 4: 2.8,  5: 7.5  },
+    COMPASS:    { 3: 0.88, 4: 2.2,  5: 5.8  },
+    RADIO:      { 3: 0.70, 4: 1.75, 5: 4.6  },
+    DOG_TAGS:   { 3: 0.52, 4: 1.35, 5: 3.5  },
   };
 
   const WWII_JACKPOTS = {
@@ -738,11 +738,11 @@
   for (const e of WWII_BOND_TABLE) for (let i = 0; i < e.weight; i++) WWII_BOND_LUT.push(e);
 
   const WWII_SANCTUMS = [
-    { id: 0, name: 'I. Forward Outpost',      mult: 1.0,  cost: 0,              desc: 'Allied field camp on the eve of Operation Victory.' },
-    { id: 1, name: 'II. Bletchley Park',      mult: 1.6,  cost: 7500000,        desc: '1.6× ALL War Bond payouts & jackpots this run.' },
-    { id: 2, name: 'III. RAF Airfield Base',  mult: 2.8,  cost: 700000000,      desc: '2.8× ALL War Bond payouts & jackpots this run.' },
-    { id: 3, name: 'IV. Atlantic Fleet HQ',   mult: 5.0,  cost: 75000000000,    desc: '5.0× ALL War Bond payouts & jackpots this run.' },
-    { id: 4, name: 'V. Supreme Allied HQ',    mult: 10.0, cost: 9500000000000,  desc: '10× ALL War Bond payouts & jackpots this run.' },
+    { id: 0, name: 'I. Forward Outpost',      mult: 1.0,  cost: 0,               desc: 'Allied field camp on the eve of Operation Victory.' },
+    { id: 1, name: 'II. Bletchley Park',      mult: 1.6,  cost: 12000000,        desc: '1.6× ALL War Bond payouts & jackpots this run.' },
+    { id: 2, name: 'III. RAF Airfield Base',  mult: 2.8,  cost: 1200000000,      desc: '2.8× ALL War Bond payouts & jackpots this run.' },
+    { id: 3, name: 'IV. Atlantic Fleet HQ',   mult: 5.0,  cost: 130000000000,    desc: '5.0× ALL War Bond payouts & jackpots this run.' },
+    { id: 4, name: 'V. Supreme Allied HQ',    mult: 10.0, cost: 16000000000000,  desc: '10× ALL War Bond payouts & jackpots this run.' },
   ];
 
   const WWII_LADDER = [
@@ -754,23 +754,23 @@
   ];
 
   const WWII_UPGRADES = [
-    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'War Bonds Treasury Press',    max: 35, baseCost: 36000,    growth: 2.52, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
-    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Combined Arms Doctrine',      max: 30, baseCost: 58000,    growth: 2.66, effectText: (l) => `Tactical 1,024 ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
-    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Automated Command Desk',      max: 5,  baseCost: 72000,    growth: 3.45, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
-    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Radar Lock & Momentum',       max: 8,  baseCost: 95000,    growth: 3.00, effectText: (l) => `Radar Lock power +${Math.floor(l / 2)}× & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
-    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Merlin Aero-Engine Drive',    max: 4,  baseCost: 120000,   growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
-    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Radar Fire-Control Optics',   max: 4,  baseCost: 250000,   growth: 7.50, effectText: (l) => `Radar Lock & Paratrooper Mult +${l}× → +${l + 1}×` },
-    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'C-47 Airlift (+Craft Wild)',  max: 6,  baseCost: 360000,   growth: 4.55, effectText: (l) => `+${l} → +${l + 1} crafted Paratrooper Wilds (Craft tab)` },
-    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Promote Dog Tags (→ Spitfire)',max: 8, baseCost: 480000,   growth: 4.15, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Dog Tags upgraded on strips` },
-    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'War Bond Drive (+Craft Bond)',max: 6,  baseCost: 1500000,  growth: 5.05, effectText: (l) => `+${l} → +${l + 1} crafted Gold War Bonds (Craft tab)` },
-    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Battleship Broadside Mastery',max: 6,  baseCost: 2200000,  growth: 4.85, effectText: (l) => `${16 + l * 3}% Artillery Salvo rate · ${(1 + l * 0.45).toFixed(2)}× Bond value` },
-    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Allied Reserve Treasury',     max: 10, baseCost: 1700000,  growth: 4.05, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Bonds & Jackpots` },
-    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',         max: 1,  baseCost: 2800000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for WWII' },
-    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',           max: 1,  baseCost: 7500000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for WWII' },
-    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Signal Corps (+Craft Scatter)',max: 6, baseCost: 4200000,  growth: 5.15, effectText: (l) => `+${l} → +${l + 1} crafted Airborne/Convoy/Cipher Scatters` },
-    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Ultra Signal Intercept',      max: 8,  baseCost: 3800000,  growth: 4.45, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
-    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Operation Overlord Mastery',  max: 6,  baseCost: 6400000,  growth: 4.85, effectText: (l) => `Airborne/Convoy/Enigma pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
-    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',        max: 1,  baseCost: 40000000, growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
+    { id: 'lever',        minPrestige: 0, cat: 'BASE',  name: 'War Bonds Treasury Press',    max: 35, baseCost: 85000,     growth: 2.58, effectText: (l) => `Stake ${Math.pow(1.26, l).toFixed(2)}× → ${Math.pow(1.26, l + 1).toFixed(2)}× (0-cost spins)` },
+    { id: 'relicPolish',  minPrestige: 0, cat: 'MATH',  name: 'Combined Arms Doctrine',      max: 30, baseCost: 135000,    growth: 2.72, effectText: (l) => `Tactical 1,024 ways ${Math.pow(1.15, l).toFixed(2)}× → ${Math.pow(1.15, l + 1).toFixed(2)}×` },
+    { id: 'autoSpin',     minPrestige: 0, cat: 'BASE',  name: 'Automated Command Desk',      max: 5,  baseCost: 165000,    growth: 3.45, effectText: (l) => `${l === 0 ? 'Manual' : `${(1000 / AUTO_INTERVALS_MS[l]).toFixed(2)}/s`} → ${l >= 5 ? '1.00/s MAX' : `${(1000 / AUTO_INTERVALS_MS[l + 1]).toFixed(2)}/s`}` },
+    { id: 'hotStreak',    minPrestige: 0, cat: 'BASE',  name: 'Radar Lock & Momentum',       max: 8,  baseCost: 220000,    growth: 3.05, effectText: (l) => `Radar Lock power +${Math.floor(l / 2)}× & Streak ${(1.65 + l * 0.16).toFixed(2)}×` },
+    { id: 'reelMotor',    minPrestige: 0, cat: 'BASE',  name: 'Merlin Aero-Engine Drive',    max: 4,  baseCost: 275000,    growth: 3.55, effectText: (l) => `Reel pace ${MOTOR_STEPS[l].toFixed(2)}× → ${MOTOR_STEPS[Math.min(4, l + 1)].toFixed(2)}×` },
+    { id: 'wildMult',     minPrestige: 0, cat: 'MATH',  name: 'Radar Fire-Control Optics',   max: 4,  baseCost: 580000,    growth: 7.50, effectText: (l) => `Radar Lock & Paratrooper Mult +${l}× → +${l + 1}×` },
+    { id: 'addWilds',     minPrestige: 0, cat: 'MATH',  name: 'C-47 Airlift (+Craft Wild)',  max: 6,  baseCost: 820000,    growth: 4.55, effectText: (l) => `+${l} → +${l + 1} crafted Paratrooper Wilds (Craft tab)` },
+    { id: 'purgeLow',     minPrestige: 0, cat: 'MATH',  name: 'Promote Dog Tags (→ Spitfire)',max: 8, baseCost: 1100000,   growth: 4.15, effectText: (l) => `${l * 3} → ${(l + 1) * 3} low Dog Tags upgraded on strips` },
+    { id: 'addOrbs',      minPrestige: 1, cat: 'MATH',  name: 'War Bond Drive (+Craft Bond)',max: 6,  baseCost: 3600000,   growth: 5.05, effectText: (l) => `+${l} → +${l + 1} crafted Gold War Bonds (Craft tab)` },
+    { id: 'vaultMastery', minPrestige: 1, cat: 'BONUS', name: 'Battleship Broadside Mastery',max: 6,  baseCost: 5200000,   growth: 4.85, effectText: (l) => `${16 + l * 3}% Artillery Salvo rate · ${(1 + l * 0.45).toFixed(2)}× Bond value` },
+    { id: 'jackpotCrown', minPrestige: 1, cat: 'BONUS', name: 'Allied Reserve Treasury',     max: 10, baseCost: 4000000,   growth: 4.05, effectText: (l) => `${Math.pow(1.22, l).toFixed(2)}× → ${Math.pow(1.22, l + 1).toFixed(2)}× All Bonds & Jackpots` },
+    { id: 'autoClaim',    minPrestige: 1, cat: 'AUTO',  name: 'Auto-Claim Bounties',         max: 1,  baseCost: 6500000,   growth: 1,    effectText: (l) => l ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for WWII' },
+    { id: 'autoBuy',      minPrestige: 1, cat: 'AUTO',  name: 'Auto-Buy Upgrades',           max: 1,  baseCost: 17500000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for WWII' },
+    { id: 'addRelics',    minPrestige: 2, cat: 'MATH',  name: 'Signal Corps (+Craft Scatter)',max: 6, baseCost: 10500000,  growth: 5.15, effectText: (l) => `+${l} → +${l + 1} crafted Airborne/Convoy/Cipher Scatters` },
+    { id: 'vesselPop',    minPrestige: 2, cat: 'BONUS', name: 'Ultra Signal Intercept',      max: 8,  baseCost: 9200000,   growth: 4.45, effectText: (l) => `Random Pop ${(2.0 + l * 0.7).toFixed(1)}% → ${(2.0 + (l + 1) * 0.7).toFixed(1)}% per Scatter` },
+    { id: 'vesselPower',  minPrestige: 2, cat: 'BONUS', name: 'Operation Overlord Mastery',  max: 6,  baseCost: 15500000,  growth: 4.85, effectText: (l) => `Airborne/Convoy/Enigma pays ${(1 + l * 0.40).toFixed(2)}× · +${8 + l} base FS` },
+    { id: 'fastBonus',    minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator',        max: 1,  baseCost: 95000000,  growth: 1,    effectText: (l) => l ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle' },
   ];
 
   const WWII_BOUNTIES = [
@@ -962,12 +962,12 @@
       return Math.round(45000000000000000 * Math.pow(18, asc - 4));
     }
     if (eraId === 'wwii') {
-      // Era VII smooth escalating curve for 6 built Wonders & deep Pantheon
-      if (asc === 0) return 11000000;
-      if (asc === 1) return 9500000000;
-      if (asc === 2) return 7200000000000;
-      if (asc === 3) return 3800000000000000;
-      return Math.round(380000000000000000 * Math.pow(20, asc - 4));
+      // Era VII smooth escalating slow-burn curve for 6 built Wonders & deep Pantheon
+      if (asc === 0) return 20000000;
+      if (asc === 1) return 18000000000;
+      if (asc === 2) return 12000000000000;
+      if (asc === 3) return 6200000000000000;
+      return Math.round(600000000000000000 * Math.pow(20, asc - 4));
     }
     if (eraId === 'apollo') {
       // Era VIII smooth escalating curve for 7 built Wonders & full Pantheon
@@ -2594,7 +2594,7 @@
       }
       if (pays[count]) {
         const boost = count >= 5 ? h.fiveKindBoost : count === 4 ? h.fourKindBoost : h.lowKindBoost;
-        const radarMultTotal = radarAddSum > 0 ? (1 + radarAddSum * 0.72) : 1;
+        const radarMultTotal = radarAddSum > 0 ? (1 + radarAddSum * 0.52) : 1;
         if (radarAddSum > 0) radarTriggered = true;
         const payout = (pays[count] / BASE_COST) * effWays * radarMultTotal * globalMult * h.payMult * boost * stake;
         waysTotal += payout;
@@ -2709,7 +2709,7 @@
         const L = st.length, s = csprngInt(L);
         return [st[s], st[(s + 1) % L], st[(s + 2) % L], st[(s + 3) % L]];
       });
-      const ev = evaluateWwiiGrid(grid, h, h.bonusPayMult * 6.8, stake, { persistentLocks: radarLocks, isFs: true });
+      const ev = evaluateWwiiGrid(grid, h, h.bonusPayMult * 4.2, stake, { persistentLocks: radarLocks, isFs: true });
       radarLocks = ev.radarLocks;
       total += ev.totalWin;
       if (ev.blitzCoords.length >= 3) spinsLeft += 4;
