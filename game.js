@@ -1062,7 +1062,7 @@
   }
 
   function cleanupTransientFx() {
-    document.querySelectorAll('.flying-orb, .flying-orb-trail, .bonus-curtain, .hold-era-fx, .hold-val-pop, .grid-win-popup').forEach((el) => el.remove());
+    document.querySelectorAll('.flying-orb, .flying-orb-trail, .bonus-curtain, .hold-era-fx, .hold-link-svg, .hold-val-pop, .grid-win-popup').forEach((el) => el.remove());
     document.querySelectorAll('.bonus-pop-source').forEach((el) => el.classList.remove('bonus-pop-source'));
     if (dom.vessels) {
       for (const k of ['B', 'G', 'R']) {
@@ -1943,14 +1943,93 @@
     setTimeout(() => pop.remove(), 860);
   }
 
-  async function animateHoldPostFx({ eraKey, locked, newlyLocked, boostedSet, cols, rows, hitTiers }) {
+  function playHoldSpecialSfx(kind) {
+    if (kind === 'beam' || kind === 'laser') sfx.laserZap();
+    else if (kind === 'piston') sfx.pistonSlam();
+    else if (kind === 'crucible') sfx.cruciblePour();
+    else if (kind === 'salvo') sfx.artillerySalvo();
+    else if (kind === 'radar') sfx.radarPing();
+    else if (kind === 'dragon') sfx.dragonRoar();
+    else if (kind === 'rocket') sfx.rocketRumble();
+    else if (kind === 'clash') sfx.joustClash();
+    else if (kind === 'mystery') sfx.wheelTick(1.1);
+    else sfx.vesselPop();
+  }
+
+  async function animateHoldSpecialBeams(specialEvents, cols, rows) {
+    if (!specialEvents || specialEvents.length === 0 || document.hidden || !dom.vaultOverlay) return;
+    const ovRect = dom.vaultOverlay.getBoundingClientRect();
+    if (!ovRect.width || !ovRect.height) return;
+    for (const ev of specialEvents) {
+      playHoldSpecialSfx(ev.soundKind);
+      triggerCabinetShake();
+      const srcEl = dom.vaultOverlay.querySelector(`[data-vcell="${ev.srcCol},${ev.srcRow}"]`);
+      const sx = srcEl
+        ? (srcEl.getBoundingClientRect().left - ovRect.left) + srcEl.getBoundingClientRect().width * 0.5
+        : ((ev.srcCol + 0.5) / cols) * ovRect.width;
+      const sy = srcEl
+        ? (srcEl.getBoundingClientRect().top - ovRect.top) + srcEl.getBoundingClientRect().height * 0.5
+        : ((ev.srcRow + 0.5) / rows) * ovRect.height;
+
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'hold-link-svg');
+      svg.setAttribute('viewBox', `0 0 ${Math.round(ovRect.width)} ${Math.round(ovRect.height)}`);
+      svg.setAttribute('preserveAspectRatio', 'none');
+
+      const targets = Array.isArray(ev.targets) ? ev.targets : [];
+      if (targets.length === 0 && ev.actionTag) {
+        spawnHoldValuePopup(ev.srcCol, ev.srcRow, cols, rows, ev.actionTag, 'boost-pop');
+      } else {
+        for (let i = 0; i < targets.length; i++) {
+          const tk = targets[i];
+          const [tc, tr] = tk.split(',').map(Number);
+          const tEl = dom.vaultOverlay.querySelector(`[data-vcell="${tk}"]`);
+          const tx = tEl
+            ? (tEl.getBoundingClientRect().left - ovRect.left) + tEl.getBoundingClientRect().width * 0.5
+            : ((tc + 0.5) / cols) * ovRect.width;
+          const ty = tEl
+            ? (tEl.getBoundingClientRect().top - ovRect.top) + tEl.getBoundingClientRect().height * 0.5
+            : ((tr + 0.5) / rows) * ovRect.height;
+          const mx = (sx + tx) * 0.5;
+          const my = (sy + ty) * 0.5 - 22;
+          const d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`;
+          const delay = `${Math.min(i * 38, 190)}ms`;
+
+          const outer = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          outer.setAttribute('class', 'hold-link-beam');
+          outer.setAttribute('d', d);
+          outer.setAttribute('stroke', ev.beamColor || '#ffe066');
+          outer.style.animationDelay = delay;
+          svg.appendChild(outer);
+
+          const core = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          core.setAttribute('class', 'hold-link-core');
+          core.setAttribute('d', d);
+          core.style.animationDelay = delay;
+          svg.appendChild(core);
+
+          if (!rootState.lowFx) {
+            spawnParticleBurst(ovRect.left + tx, ovRect.top + ty, ev.beamColor || '#ffe066', 7);
+          }
+          if (ev.actionTag) {
+            spawnHoldValuePopup(tc, tr, cols, rows, ev.actionTag, 'boost-pop');
+          }
+        }
+      }
+      dom.vaultOverlay.appendChild(svg);
+      await sleep(scaleBonusMs(440, 170));
+      svg.remove();
+    }
+  }
+
+  async function animateHoldPostFx({ eraKey, locked, newlyLocked, boostedSet, cols, rows, hitTiers, specialEvents = [] }) {
     if (document.hidden || !dom.vaultOverlay) return;
     const mysteryKeys = [];
     for (const k of newlyLocked) {
       const item = locked[k];
       if (!item) continue;
       const [c, r] = k.split(',').map(Number);
-      if (item.mod === 'MYSTERY_JP') {
+      if (item.mod === 'MYSTERY_JP' || item.specialId === 'MYSTERY_JP') {
         mysteryKeys.push({ k, c, r, item });
       } else {
         const lbl = item.tier ? `${item.tier}!` : `+${fmtNum(item.val, 0)}`;
@@ -1958,13 +2037,18 @@
       }
     }
 
-    // Bespoke Era special FX when boosted cells fire
+    // Bespoke Era special FX + animated linking beams when special balls fire
     if (boostedSet && boostedSet.size > 0) {
       playHoldEraSpecialFx(eraKey, [...boostedSet], cols, rows);
-      for (const bk of boostedSet) {
-        const [bc, br] = bk.split(',').map(Number);
-        spawnHoldValuePopup(bc, br, cols, rows, 'BOOST!', 'boost-pop');
+      if (!specialEvents || specialEvents.length === 0) {
+        for (const bk of boostedSet) {
+          const [bc, br] = bk.split(',').map(Number);
+          spawnHoldValuePopup(bc, br, cols, rows, 'BOOST!', 'boost-pop');
+        }
       }
+    }
+    if (specialEvents && specialEvents.length > 0) {
+      await animateHoldSpecialBeams(specialEvents, cols, rows);
     }
 
     // Spinning Mystery Jackpot Orb live reveal (cycles MINI → MINOR → MAJOR → GRAND → wonTier!)
@@ -1972,7 +2056,7 @@
       const tiers = hasMastery() ? ['MINI', 'MINOR', 'MAJOR', 'GRAND', 'SUPER'] : ['MINI', 'MINOR', 'MAJOR', 'GRAND'];
       const tickMs = scaleBonusMs(92, 42);
       for (const mk of mysteryKeys) {
-        const cellEl = dom.vaultGrid?.children?.[mk.r * cols + mk.c];
+        const cellEl = dom.vaultOverlay?.querySelector(`[data-vcell="${mk.k}"]`);
         const badgeEl = cellEl?.querySelector('.orb-label-badge');
         if (cellEl) cellEl.classList.add('mystery-jp-spinning');
         for (let t = 0; t < 6; t++) {
@@ -1982,8 +2066,8 @@
           await sleep(tickMs);
         }
         if (badgeEl) {
-          badgeEl.textContent = `${mk.item.tier} · ${fmtNum(mk.item.val, 0)}`;
-          badgeEl.className = `orb-label-badge tier-${mk.item.tier.toLowerCase()}`;
+          badgeEl.textContent = mk.item.tier || fmtNum(mk.item.val, 0);
+          badgeEl.className = `orb-label-badge tier-${(mk.item.tier || 'mini').toLowerCase()}`;
         }
         if (cellEl) {
           cellEl.classList.remove('mystery-jp-spinning');
@@ -3456,7 +3540,7 @@
   }
 
   async function animateReelsToTarget(strips, stops, grid, orbPrizes, wildMult, stake, opts = {}) {
-    const { rubySet = null, surgeSet = null, duelMults = null, stickyMap = null, runeSpots = null } = opts;
+    const { rubySet = null, surgeSet = null, duelMults = null, stickyMap = null, runeSpots = null, lockedSplits = null } = opts;
     clearSuspenseVisuals();
 
     const cfg = eraCfg();
@@ -3496,6 +3580,12 @@
       const isSusp = Boolean(suspInfo[c]);
       const fillerCount = extraRows[c] + (isSusp ? 10 : 0);
       const st = strips[c], L = st.length;
+      const lockedF = (lockedSplits && lockedSplits[c] >= 2) ? lockedSplits[c] : 1;
+      const sym0 = grid[c][0];
+      const u0 = (lockedF >= 2 && sym0 !== 'BLANK' && sym0 !== orbSym && !isSc(sym0)) ? lockedF : 1;
+      const targetCellsCount = (rows - 1) + u0;
+      const isLockedSplitCol = targetCellsCount > rows;
+      const colCellH = isLockedSplitCol ? ((cellH * rows) / targetCellsCount) : cellH;
       let html = '';
 
       for (let r = 0; r < rows; r++) {
@@ -3505,22 +3595,37 @@
         if (stickyMap && stickyMap[key]) clsList.push('sticky-duel-cell');
         const dm = duelMults ? duelMults[key] : (stickyMap && stickyMap[key] ? stickyMap[key].mult : null);
         const rSpot = runeSpots && runeSpots[c] ? (runeSpots[c][r] || 0) : 0;
-        html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, clsList.join(' '), dm, false, rSpot);
+        const copies = (r === 0 && isLockedSplitCol) ? u0 : 1;
+        if (copies >= 2) clsList.push('split-expanded-cell');
+        const clsStr = clsList.join(' ');
+        for (let cp = 0; cp < copies; cp++) {
+          html += makeCellHTML(sym, orbPrizes ? orbPrizes[key] : null, wildMult, stake, clsStr, dm, false, rSpot, 0, false, r);
+        }
       }
       const startOff = (stops[c] + rows) % L;
-      for (let k = 0; k < fillerCount; k++) {
+      const effFiller = fillerCount + (isLockedSplitCol ? 4 : 0);
+      for (let k = 0; k < effFiller; k++) {
         const sym = st[(startOff + k) % L];
         html += makeCellHTML(sym, sym === orbSym ? ORB_TABLE[1] : null, wildMult, stake);
       }
       for (let r = 0; r < rows; r++) {
         const prevSym = (runtime.currentGrid[c] && runtime.currentGrid[c][r]) || topSym;
-        html += makeCellHTML(prevSym, prevSym === orbSym ? ORB_TABLE[1] : null, wildMult, stake);
+        const pCopies = (r === 0 && isLockedSplitCol && prevSym !== 'BLANK' && prevSym !== orbSym && !isSc(prevSym)) ? lockedF : 1;
+        for (let cp = 0; cp < pCopies; cp++) {
+          html += makeCellHTML(prevSym, prevSym === orbSym ? ORB_TABLE[1] : null, wildMult, stake, pCopies >= 2 ? 'split-expanded-cell' : '');
+        }
       }
 
-      const startY = -(fillerCount + rows) * cellH;
+      const startY = -(effFiller + targetCellsCount) * colCellH;
       const track = dom.reelTracks[c];
-      track.classList.remove('reel-split-expanded', 'split-expanded-active');
-      track.style.removeProperty('--col-rows');
+      if (dom.reelCols[c]) dom.reelCols[c].classList.toggle('split-reel-locked', lockedF >= 2);
+      if (isLockedSplitCol) {
+        track.style.setProperty('--col-rows', String(targetCellsCount));
+        track.classList.add('reel-split-expanded', 'split-expanded-active');
+      } else {
+        track.classList.remove('reel-split-expanded', 'split-expanded-active');
+        track.style.removeProperty('--col-rows');
+      }
       track.innerHTML = html;
       track.style.transform = `translateY(${Math.round(startY)}px)`;
       track.classList.add('fast-blur');
@@ -3759,18 +3864,18 @@
     const livesState = { maxLives: h.holdStartLives };
     let lives = livesState.maxLives;
     const hitPermille = getEffectiveHoldHitPermille(h);
-    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+    const specialPermille = Math.min(340, 150 + (state.upg.vaultMastery || 0) * 28 + (h.pb?.modOrbBonusPct || 0) * 10);
 
     sfx.vesselPop(); triggerCabinetShake();
     await showCabinetOverlay({
       kicker: '6+ SUN ORBS LANDED', title: 'SUN VAULT HOLD & RESPIN',
       amount: `${Object.keys(locked).length} / 15 LOCKED`,
-      sub: `${livesState.maxLives} Respins — watch for COLLECTOR, 2× DOUBLER & +1 LIFE Modifier Orbs! Fill 15/15 for GRAND!`,
+      sub: `${livesState.maxLives} Respins — Ra’s Sunbeam, Golden Scarab, Pharaoh Tax, Ankh Rebirth & Pharaoh Sarcophagus! Fill 15/15 for GRAND!`,
       btnText: 'ENTER VAULT', autoMs: 2200, tierCls: 'tier-mega',
     });
 
     dom.modeBadge.textContent = 'SUN VAULT';
-    dom.modeInfo.textContent = `Respins Left: ${lives}/${livesState.maxLives} · Modifier Orbs active!`;
+    dom.modeInfo.textContent = `Respins Left: ${lives}/${livesState.maxLives} · Egyptian Special Orbs active!`;
     dom.modeRight.textContent = `${Object.keys(locked).length} / 15 ORBS`;
     dom.vaultOverlay.classList.add('active');
 
@@ -3781,14 +3886,14 @@
         for (let c = 0; c < 5; c++) {
           const k = `${c},${r}`, item = locked[k];
           if (item) {
-            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const spCls = item.specialId ? ' era-special-orb' : '';
+            const accent = item.beamColor ? ` style="--orb-accent:${item.beamColor}"` : '';
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
             const jl = justLockedSet && justLockedSet.has(k) ? ' just-locked' : '';
             const bf = boostedSet && boostedSet.has(k) ? ' mod-boost-flash' : '';
-            const art = item.mod ? getModifierOrbSVG(item.mod) : orbSvgHTML;
-            const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : '';
-            const lbl = item.tier ? item.tier : `${prefix}${fmtNum(item.val, 0)}`;
-            html += `<div class="vault-cell locked${modCls}${jl}${bf}">${art}<span class="orb-label-badge${tc}">${lbl}</span></div>`;
+            const art = item.specialId ? E.getEraHoldSpecialSVG('egypt', item.specialId) : orbSvgHTML;
+            const lbl = item.tier || fmtNum(item.val, 0);
+            html += `<div class="vault-cell locked${spCls}${jl}${bf}" data-vcell="${k}"${accent}>${art}<span class="orb-label-badge${tc}">${lbl}</span></div>`;
           } else {
             html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
           }
@@ -3812,7 +3917,8 @@
       const cellTasks = [];
       const newlyLocked = new Set();
       const boostedSet = new Set();
-      let modToast = null;
+      const specialEvents = [];
+      let specialMsg = null;
 
       for (let c = 0; c < 5; c++) {
         for (let r = 0; r < 3; r++) {
@@ -3824,12 +3930,14 @@
           const didHit = csprngInt(1000) < hitPermille;
           let item = null;
           if (didHit) {
-            if (csprngInt(1000) < modPermille) {
-              const mo = drawModifierOrb(livesState.maxLives < 5);
-              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
-              item = applied.item;
-              for (const bk of applied.boostedKeys) boostedSet.add(bk);
-              modToast = [applied.toastTitle, applied.toastMsg];
+            if (csprngInt(1000) < specialPermille) {
+              const sp = E.drawEraHoldSpecial('egypt', livesState.maxLives < 5);
+              const res = E.resolveEraHoldSpecial('egypt', sp, c, r, 5, 3, locked, stake, h, livesState, JACKPOTS, state.progMults);
+              item = res.item;
+              if (item.tier) hitTiers.add(item.tier);
+              for (const tk of res.targets) boostedSet.add(tk);
+              specialEvents.push({ srcCol: c, srcRow: r, targets: res.targets, beamColor: res.beamColor, actionTag: res.actionTag, soundKind: res.soundKind });
+              specialMsg = res.hudMsg;
             } else {
               const p = drawOrbPrize(hasMastery());
               if (p.tier) hitTiers.add(p.tier);
@@ -3842,10 +3950,9 @@
           const fillerCnt = (isVaultSuspense ? 10 : 6) + c * 2;
           let trackHtml = '';
           if (didHit) {
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
-            const art = item.mod ? getModifierOrbSVG(item.mod) : orbSvgHTML;
-            const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : '';
-            trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || `${prefix}${fmtNum(item.val, 0)}`}</span></div>`;
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
+            const art = item.specialId ? E.getEraHoldSpecialSVG('egypt', item.specialId) : orbSvgHTML;
+            trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
           } else {
             trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
           }
@@ -3869,18 +3976,18 @@
 
       if (newlyLocked.size > 0) {
         lives = livesState.maxLives;
-        sfx.win(modToast ? 1 : 0, newlyLocked.size + 1);
+        sfx.win(specialMsg ? 1 : 0, newlyLocked.size + 1);
         triggerCabinetShake();
         const pt = getViewportCenter();
-        spawnParticleBurst(pt.x, pt.y, modToast ? '#e8b8ff' : '#ffcf4d', 20);
-        if (modToast) dom.modeInfo.textContent = `${modToast[0]} — ${modToast[1]}`;
+        spawnParticleBurst(pt.x, pt.y, specialMsg ? '#e8b8ff' : '#ffcf4d', 20);
+        if (specialMsg) dom.modeInfo.textContent = specialMsg;
       } else {
         lives--;
         if (isVaultSuspense) sfx.nearMissSigh();
         else sfx.reelStop(2, false);
       }
       renderVaultStatic(newlyLocked, boostedSet);
-      await animateHoldPostFx({ eraKey: 'egypt', locked, newlyLocked, boostedSet, cols: 5, rows: 3, hitTiers });
+      await animateHoldPostFx({ eraKey: 'egypt', locked, newlyLocked, boostedSet, cols: 5, rows: 3, hitTiers, specialEvents });
       dom.modeRight.textContent = `${Object.keys(locked).length} / 15 ORBS`;
       await sleep(Math.round(380 / (getMotorMult() * getBonusSpeed())));
     }
@@ -4171,21 +4278,19 @@
     const livesState = { maxLives: h.holdStartLives };
     let lives = livesState.maxLives;
     const hitPermille = getEffectiveHoldHitPermille(h);
-    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
-    const tridentPermille = 140 + (state.upg.vaultMastery || 0) * 30;
+    const specialPermille = Math.min(340, 150 + (state.upg.vaultMastery || 0) * 28 + (h.pb?.modOrbBonusPct || 0) * 10);
     const pearlSvg = E.getEraSymbolSVG('greece', 'PEARL');
-    const tridentSvg = E.getEraSymbolSVG('greece', 'POSEIDON');
 
     sfx.vesselPop(); triggerCabinetShake();
     await showCabinetOverlay({
       kicker: '6+ POSEIDON PEARLS LANDED', title: 'POSEIDON’S TRIDENT COLLECTOR',
       amount: `${Object.keys(locked).length} / 24 LOCKED`,
-      sub: `${livesState.maxLives} Respins — Trident Collectors & COLLECTOR / 2× DOUBLER / +1 LIFE Modifier Orbs! Fill 24/24 for GRAND!`,
+      sub: `${livesState.maxLives} Respins — Trident, Whirlpool Vortex, Zeus Bolt, Ambrosia Shell & Pandora’s Urn! Fill 24/24 for GRAND!`,
       btnText: 'DIVE DEEP', autoMs: 2200, tierCls: 'tier-mega',
     });
 
     dom.modeBadge.textContent = 'POSEIDON COLLECTOR';
-    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Tridents & Modifier Orbs active!`;
+    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Olympian Special Pearls active!`;
     dom.modeRight.textContent = `${Object.keys(locked).length} / 24 PEARLS`;
     dom.vaultOverlay.classList.add('active');
 
@@ -4195,15 +4300,14 @@
         for (let c = 0; c < 6; c++) {
           const k = `${c},${r}`, item = locked[k];
           if (item) {
-            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const spCls = item.specialId ? ' era-special-orb' : '';
+            const accent = item.beamColor ? ` style="--orb-accent:${item.beamColor}"` : '';
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
             const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
             const bf = boostedSet && boostedSet.has(k) ? ' mod-boost-flash' : '';
-            const sp = item.isTrident ? ' trident-locked' : '';
-            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.isTrident ? tridentSvg : pearlSvg);
-            const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : (item.isTrident ? 'TRID ' : '');
-            const lbl = item.tier ? item.tier : `${prefix}${fmtNum(item.val, 0)}`;
-            html += `<div class="vault-cell locked${sp}${modCls}${jl}${bf}">${art}<span class="orb-label-badge${tc}">${lbl}</span></div>`;
+            const art = item.specialId ? E.getEraHoldSpecialSVG('greece', item.specialId) : pearlSvg;
+            const lbl = item.tier || fmtNum(item.val, 0);
+            html += `<div class="vault-cell locked${spCls}${jl}${bf}" data-vcell="${k}"${accent}>${art}<span class="orb-label-badge${tc}">${lbl}</span></div>`;
           } else {
             html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
           }
@@ -4221,13 +4325,13 @@
       const isSusp = lives === 1 || cntNow >= 21;
       dom.modeInfo.textContent = isSusp
         ? `FINAL TENSION! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to GRAND!`
-        : `Respins: ${lives}/${livesState.maxLives} · Flying Pearls, Tridents & Modifier Orbs...`;
+        : `Respins: ${lives}/${livesState.maxLives} · Flying Pearls & Olympian Specials...`;
 
       const cellTasks = [];
       const newlyLocked = new Set();
       const boostedSet = new Set();
-      let tridentLanded = false;
-      let modToast = null;
+      const specialEvents = [];
+      let specialMsg = null;
 
       for (let c = 0; c < 6; c++) {
         for (let r = 0; r < 4; r++) {
@@ -4239,20 +4343,14 @@
           const didHit = csprngInt(1000) < hitPermille;
           let item = null;
           if (didHit) {
-            const roll = csprngInt(1000);
-            if (roll < modPermille) {
-              const mo = drawModifierOrb(livesState.maxLives < 5);
-              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
-              item = { ...applied.item, isTrident: false };
-              for (const bk of applied.boostedKeys) boostedSet.add(bk);
-              modToast = [applied.toastTitle, applied.toastMsg];
-            } else if (roll < modPermille + tridentPermille) {
-              tridentLanded = true;
-              const existing = Object.values(locked);
-              const scooped = existing.reduce((a, x) => a + x.val, 0) * 0.55;
-              const boosts = Math.min(existing.length, 3);
-              for (let b = 0; b < boosts; b++) existing[csprngInt(existing.length)].val *= 1.35;
-              item = { val: Math.max(stake * h.orbCrownMult * 3, scooped), tier: null, isTrident: true, mod: null };
+            if (csprngInt(1000) < specialPermille) {
+              const sp = E.drawEraHoldSpecial('greece', livesState.maxLives < 5);
+              const res = E.resolveEraHoldSpecial('greece', sp, c, r, 6, 4, locked, stake, h, livesState, jp, state.progMults);
+              item = res.item;
+              if (item.tier) hitTiers.add(item.tier);
+              for (const tk of res.targets) boostedSet.add(tk);
+              specialEvents.push({ srcCol: c, srcRow: r, targets: res.targets, beamColor: res.beamColor, actionTag: res.actionTag, soundKind: res.soundKind });
+              specialMsg = res.hudMsg;
             } else {
               const p = E.drawEraOrbPrize('greece', hasMastery());
               if (p.tier) hitTiers.add(p.tier);
@@ -4265,8 +4363,8 @@
           const fillerCnt = (isSusp ? 9 : 5) + c * 2;
           let trackHtml = '';
           if (didHit) {
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
-            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.isTrident ? tridentSvg : pearlSvg);
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
+            const art = item.specialId ? E.getEraHoldSpecialSVG('greece', item.specialId) : pearlSvg;
             trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
           } else {
             trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
@@ -4288,17 +4386,16 @@
 
       if (newlyLocked.size > 0) {
         lives = livesState.maxLives;
-        sfx.win(tridentLanded || modToast ? 1 : 0, newlyLocked.size + 1);
+        sfx.win(specialMsg ? 1 : 0, newlyLocked.size + 1);
         triggerCabinetShake();
-        if (modToast) dom.modeInfo.textContent = `${modToast[0]} — ${modToast[1]}`;
-        else if (tridentLanded) dom.modeInfo.textContent = 'TRIDENT COLLECTOR — scooped pearls & upgraded board!';
+        if (specialMsg) dom.modeInfo.textContent = specialMsg;
       } else {
         lives--;
         if (isSusp) sfx.nearMissSigh();
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
-      await animateHoldPostFx({ eraKey: 'greece', locked, newlyLocked, boostedSet, cols: 6, rows: 4, hitTiers });
+      await animateHoldPostFx({ eraKey: 'greece', locked, newlyLocked, boostedSet, cols: 6, rows: 4, hitTiers, specialEvents });
       dom.modeRight.textContent = `${Object.keys(locked).length} / 24 PEARLS`;
       await sleep(Math.round(350 / (getMotorMult() * getBonusSpeed())));
     }
@@ -4783,22 +4880,19 @@
     const livesState = { maxLives: h.holdStartLives };
     let lives = livesState.maxLives;
     const hitPermille = getEffectiveHoldHitPermille(h);
-    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
-    const specialPermille = 150 + (state.upg.vaultMastery || 0) * 30;
+    const specialPermille = Math.min(340, 150 + (state.upg.vaultMastery || 0) * 28 + (h.pb?.modOrbBonusPct || 0) * 10);
     const coinSvg = E.getEraSymbolSVG('rome', 'DENARIUS');
-    const caesarSvg = E.getEraSymbolSVG('rome', 'CAESAR');
-    const gladSvg = E.getEraSymbolSVG('rome', 'GLAD');
 
     sfx.vesselPop(); triggerCabinetShake();
     await showCabinetOverlay({
       kicker: '6+ IMPERIAL DENARII LANDED', title: 'CAESAR’S TRIUMPH HOLD & UPGRADE',
       amount: `${Object.keys(locked).length} / 20 LOCKED`,
-      sub: `${livesState.maxLives} Respins — Centurions, Senators, CAESAR & COLLECTOR / 2× DOUBLER / +1 LIFE Modifier Orbs!`,
+      sub: `${livesState.maxLives} Respins — Centurion Tax, Gladiator Duel, Legion Banner, Emperor Laurel & Imperial Vault!`,
       btnText: 'HAIL CAESAR', autoMs: 2200, tierCls: 'tier-mega',
     });
 
     dom.modeBadge.textContent = 'CAESAR TRIUMPH';
-    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Roman Leaders & Modifier Orbs!`;
+    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Roman Special Coins active!`;
     dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
     dom.vaultOverlay.classList.add('active');
 
@@ -4808,14 +4902,14 @@
         for (let c = 0; c < 5; c++) {
           const k = `${c},${r}`, item = locked[k];
           if (item) {
-            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const spCls = item.specialId ? ' era-special-orb' : '';
+            const accent = item.beamColor ? ` style="--orb-accent:${item.beamColor}"` : '';
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
             const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
             const bf = boostedSet && boostedSet.has(k) ? ' mod-boost-flash' : '';
-            const sp = item.role !== 'COIN' && !item.mod ? ' roman-special' : '';
-            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'CAESAR' ? caesarSvg : item.role !== 'COIN' ? gladSvg : coinSvg);
-            const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : (item.role !== 'COIN' ? `${item.role.slice(0, 4)} ` : '');
-            html += `<div class="vault-cell locked${sp}${modCls}${jl}${bf}">${art}<span class="orb-label-badge${tc}">${prefix}${item.tier || fmtNum(item.val, 0)}</span></div>`;
+            const art = item.specialId ? E.getEraHoldSpecialSVG('rome', item.specialId) : coinSvg;
+            const lbl = item.tier || fmtNum(item.val, 0);
+            html += `<div class="vault-cell locked${spCls}${jl}${bf}" data-vcell="${k}"${accent}>${art}<span class="orb-label-badge${tc}">${lbl}</span></div>`;
           } else {
             html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
           }
@@ -4833,13 +4927,13 @@
       const isSusp = lives === 1 || cntNow >= 18;
       dom.modeInfo.textContent = isSusp
         ? `FINAL TENSION! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to CAESAR GRAND!`
-        : `Respins: ${lives}/${livesState.maxLives} · Flying Denarii, Leaders & Modifier Orbs...`;
+        : `Respins: ${lives}/${livesState.maxLives} · Flying Denarii & Imperial Specials...`;
 
       const cellTasks = [];
       const newlyLocked = new Set();
       const boostedSet = new Set();
-      let specialHit = null;
-      let modToast = null;
+      const specialEvents = [];
+      let specialMsg = null;
 
       for (let c = 0; c < 5; c++) {
         for (let r = 0; r < 4; r++) {
@@ -4851,29 +4945,14 @@
           const didHit = csprngInt(1000) < hitPermille;
           let item = null;
           if (didHit) {
-            const roll = csprngInt(1000);
-            if (roll < modPermille) {
-              const mo = drawModifierOrb(livesState.maxLives < 5);
-              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
-              item = { ...applied.item, role: 'COIN' };
-              for (const bk of applied.boostedKeys) boostedSet.add(bk);
-              modToast = [applied.toastTitle, applied.toastMsg];
-            } else if (roll < modPermille + specialPermille) {
-              const spRoll = csprngInt(10);
-              const vals = Object.values(locked);
-              if (spRoll < 5) {
-                specialHit = 'CENTURION COLLECTED 60% OF BOARD!';
-                const scooped = vals.reduce((a, x) => a + x.val, 0) * 0.60;
-                item = { val: Math.max(stake * h.orbCrownMult * 3, scooped), tier: null, role: 'CENTURION', mod: null };
-              } else if (spRoll < 9) {
-                specialHit = 'SENATOR BOOSTED 2 COINS ×1.6!';
-                for (let b = 0; b < Math.min(vals.length, 2); b++) vals[csprngInt(vals.length)].val *= 1.6;
-                item = { val: stake * h.orbCrownMult * 3.5, tier: null, role: 'SENATOR', mod: null };
-              } else {
-                specialHit = 'CAESAR MULTIPLIED THE ENTIRE BOARD ×1.35!';
-                for (const x of vals) x.val *= 1.35;
-                item = { val: stake * h.orbCrownMult * 5, tier: null, role: 'CAESAR', mod: null };
-              }
+            if (csprngInt(1000) < specialPermille) {
+              const sp = E.drawEraHoldSpecial('rome', livesState.maxLives < 5);
+              const res = E.resolveEraHoldSpecial('rome', sp, c, r, 5, 4, locked, stake, h, livesState, jp, state.progMults);
+              item = res.item;
+              if (item.tier) hitTiers.add(item.tier);
+              for (const tk of res.targets) boostedSet.add(tk);
+              specialEvents.push({ srcCol: c, srcRow: r, targets: res.targets, beamColor: res.beamColor, actionTag: res.actionTag, soundKind: res.soundKind });
+              specialMsg = res.hudMsg;
             } else {
               const p = E.drawEraOrbPrize('rome', hasMastery());
               if (p.tier) hitTiers.add(p.tier);
@@ -4886,8 +4965,8 @@
           const fillerCnt = (isSusp ? 9 : 5) + c * 2;
           let trackHtml = '';
           if (didHit) {
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
-            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'CAESAR' ? caesarSvg : item.role !== 'COIN' ? gladSvg : coinSvg);
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
+            const art = item.specialId ? E.getEraHoldSpecialSVG('rome', item.specialId) : coinSvg;
             trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
           } else {
             trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
@@ -4909,17 +4988,16 @@
 
       if (newlyLocked.size > 0) {
         lives = livesState.maxLives;
-        sfx.win(specialHit || modToast ? 1 : 0, newlyLocked.size + 1);
+        sfx.win(specialMsg ? 1 : 0, newlyLocked.size + 1);
         triggerCabinetShake();
-        if (modToast) dom.modeInfo.textContent = `${modToast[0]} — ${modToast[1]}`;
-        else if (specialHit) dom.modeInfo.textContent = specialHit;
+        if (specialMsg) dom.modeInfo.textContent = specialMsg;
       } else {
         lives--;
         if (isSusp) sfx.nearMissSigh();
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
-      await animateHoldPostFx({ eraKey: 'rome', locked, newlyLocked, boostedSet, cols: 5, rows: 4, hitTiers });
+      await animateHoldPostFx({ eraKey: 'rome', locked, newlyLocked, boostedSet, cols: 5, rows: 4, hitTiers, specialEvents });
       dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
       await sleep(Math.round(350 / (getMotorMult() * getBonusSpeed())));
     }
@@ -5245,19 +5323,19 @@
     const livesState = { maxLives: h.holdStartLives };
     let lives = livesState.maxLives;
     const hitPermille = getEffectiveHoldHitPermille(h);
-    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
+    const specialPermille = Math.min(340, 150 + (state.upg.vaultMastery || 0) * 28 + (h.pb?.modOrbBonusPct || 0) * 10);
     const orbSvg = E.getEraSymbolSVG('norse', 'BIFROST');
 
     sfx.vesselPop(); triggerCabinetShake();
     await showCabinetOverlay({
       kicker: '6+ BIFROST ORBS LANDED', title: 'VALHALLA HOARD HOLD & SPIN',
       amount: `${Object.keys(locked).length} / 30 LOCKED`,
-      sub: `${livesState.maxLives} Respins on the 6×5 Valhalla board — COLLECTOR, 2× DOUBLER & +1 LIFE Modifier Orbs active! Fill 30/30 for GRAND!`,
+      sub: `${livesState.maxLives} Respins — Mjolnir Hammer, Loki Mimic, Odin’s Raven, Valkyrie Shield & Odin’s Rune Stone! Fill 30/30 for GRAND!`,
       btnText: 'RAID VALHALLA', autoMs: 2200, tierCls: 'tier-mega',
     });
 
     dom.modeBadge.textContent = 'VALHALLA HOARD';
-    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Bifrost & Modifier Orbs active!`;
+    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Norse Special Orbs active!`;
     dom.modeRight.textContent = `${Object.keys(locked).length} / 30 ORBS`;
     dom.vaultOverlay.classList.add('active');
 
@@ -5267,13 +5345,14 @@
         for (let c = 0; c < 6; c++) {
           const k = `${c},${r}`, item = locked[k];
           if (item) {
-            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const spCls = item.specialId ? ' era-special-orb' : '';
+            const accent = item.beamColor ? ` style="--orb-accent:${item.beamColor}"` : '';
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
             const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
             const bf = boostedSet && boostedSet.has(k) ? ' mod-boost-flash' : '';
-            const art = item.mod ? getModifierOrbSVG(item.mod) : orbSvg;
-            const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : '';
-            html += `<div class="vault-cell locked${modCls}${jl}${bf}">${art}<span class="orb-label-badge${tc}">${prefix}${item.tier || fmtNum(item.val, 0)}</span></div>`;
+            const art = item.specialId ? E.getEraHoldSpecialSVG('norse', item.specialId) : orbSvg;
+            const lbl = item.tier || fmtNum(item.val, 0);
+            html += `<div class="vault-cell locked${spCls}${jl}${bf}" data-vcell="${k}"${accent}>${art}<span class="orb-label-badge${tc}">${lbl}</span></div>`;
           } else {
             html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
           }
@@ -5291,12 +5370,13 @@
       const isSusp = lives === 1 || cntNow >= 26;
       dom.modeInfo.textContent = isSusp
         ? `FINAL TENSION! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to VALHALLA GRAND!`
-        : `Respins: ${lives}/${livesState.maxLives} · Bifrost & Modifier Orbs spinning...`;
+        : `Respins: ${lives}/${livesState.maxLives} · Bifrost & Norse Specials spinning...`;
 
       const cellTasks = [];
       const newlyLocked = new Set();
       const boostedSet = new Set();
-      let modToast = null;
+      const specialEvents = [];
+      let specialMsg = null;
 
       for (let c = 0; c < 6; c++) {
         for (let r = 0; r < 5; r++) {
@@ -5308,12 +5388,14 @@
           const didHit = csprngInt(1000) < hitPermille;
           let item = null;
           if (didHit) {
-            if (csprngInt(1000) < modPermille) {
-              const mo = drawModifierOrb(livesState.maxLives < 5);
-              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
-              item = applied.item;
-              for (const bk of applied.boostedKeys) boostedSet.add(bk);
-              modToast = [applied.toastTitle, applied.toastMsg];
+            if (csprngInt(1000) < specialPermille) {
+              const sp = E.drawEraHoldSpecial('norse', livesState.maxLives < 5);
+              const res = E.resolveEraHoldSpecial('norse', sp, c, r, 6, 5, locked, stake, h, livesState, jp, state.progMults);
+              item = res.item;
+              if (item.tier) hitTiers.add(item.tier);
+              for (const tk of res.targets) boostedSet.add(tk);
+              specialEvents.push({ srcCol: c, srcRow: r, targets: res.targets, beamColor: res.beamColor, actionTag: res.actionTag, soundKind: res.soundKind });
+              specialMsg = res.hudMsg;
             } else {
               const p = E.drawEraOrbPrize('norse', hasMastery());
               if (p.tier) hitTiers.add(p.tier);
@@ -5326,8 +5408,8 @@
           const fillerCnt = (isSusp ? 8 : 5) + c * 2;
           let trackHtml = '';
           if (didHit) {
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
-            const art = item.mod ? getModifierOrbSVG(item.mod) : orbSvg;
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
+            const art = item.specialId ? E.getEraHoldSpecialSVG('norse', item.specialId) : orbSvg;
             trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
           } else {
             trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
@@ -5349,16 +5431,16 @@
 
       if (newlyLocked.size > 0) {
         lives = livesState.maxLives;
-        sfx.win(modToast ? 1 : 0, newlyLocked.size + 1);
+        sfx.win(specialMsg ? 1 : 0, newlyLocked.size + 1);
         triggerCabinetShake();
-        if (modToast) dom.modeInfo.textContent = `${modToast[0]} — ${modToast[1]}`;
+        if (specialMsg) dom.modeInfo.textContent = specialMsg;
       } else {
         lives--;
         if (isSusp) sfx.nearMissSigh();
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
-      await animateHoldPostFx({ eraKey: 'norse', locked, newlyLocked, boostedSet, cols: 6, rows: 5, hitTiers });
+      await animateHoldPostFx({ eraKey: 'norse', locked, newlyLocked, boostedSet, cols: 6, rows: 5, hitTiers, specialEvents });
       dom.modeRight.textContent = `${Object.keys(locked).length} / 30 ORBS`;
       await sleep(Math.round(330 / (getMotorMult() * getBonusSpeed())));
     }
@@ -5616,39 +5698,36 @@
     const livesState = { maxLives: h.holdStartLives };
     let lives = livesState.maxLives;
     const hitPermille = getEffectiveHoldHitPermille(h);
-    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
-    const dragonPermille = 160 + (state.upg.vaultMastery || 0) * 30;
+    const specialPermille = Math.min(340, 150 + (state.upg.vaultMastery || 0) * 28 + (h.pb?.modOrbBonusPct || 0) * 10);
     const sovSvg = E.getEraSymbolSVG('camelot', 'SOVEREIGN');
-    const dragSvg = E.getEraSymbolSVG('camelot', 'DRAGON');
 
     sfx.vesselPop(); triggerCabinetShake();
     await showCabinetOverlay({
       kicker: '6+ GOLD SOVEREIGNS LANDED', title: 'DRAGON’S HOARD HOLD & SPIN',
       amount: `${Object.keys(locked).length} / 20 LOCKED`,
-      sub: `${livesState.maxLives} Respins — Fire Dragons swoop across rows & columns to torch & 1.85× Sovereigns! Fill 20/20 for GRAND!`,
+      sub: `${livesState.maxLives} Respins — Fire Dragon, Excalibur Cleave, Merlin Chalice, Knight’s Oath & Holy Grail! Fill 20/20 for GRAND!`,
       btnText: 'CLAIM HOARD', autoMs: 2200, tierCls: 'tier-mega',
     });
 
     dom.modeBadge.textContent = 'DRAGON HOARD';
-    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Fire Dragons & Modifier Orbs active!`;
+    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Camelot Special Orbs active!`;
     dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
     dom.vaultOverlay.classList.add('active');
 
-    const renderBoard = (justLocked = null, boostedSet = null, valOverrides = null) => {
+    const renderBoard = (justLocked = null, boostedSet = null) => {
       let html = '';
       for (let r = 0; r < 4; r++) {
         for (let c = 0; c < 5; c++) {
           const k = `${c},${r}`, item = locked[k];
           if (item) {
-            const dispVal = (valOverrides && valOverrides[k] != null) ? valOverrides[k] : item.val;
-            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const spCls = item.specialId ? ' era-special-orb' : '';
+            const accent = item.beamColor ? ` style="--orb-accent:${item.beamColor}"` : '';
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
             const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
             const bf = boostedSet && boostedSet.has(k) ? ' mod-boost-flash' : '';
-            const drCls = item.isDragon ? ' dragon-locked' : '';
-            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.isDragon ? dragSvg : sovSvg);
-            const prefix = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : (item.isDragon ? 'FIRE ' : '');
-            html += `<div class="vault-cell locked${drCls}${modCls}${jl}${bf}" data-vcell="${k}">${art}<span class="orb-label-badge${tc}">${prefix}${item.tier || fmtNum(dispVal, 0)}</span></div>`;
+            const art = item.specialId ? E.getEraHoldSpecialSVG('camelot', item.specialId) : sovSvg;
+            const lbl = item.tier || fmtNum(item.val, 0);
+            html += `<div class="vault-cell locked${spCls}${jl}${bf}" data-vcell="${k}"${accent}>${art}<span class="orb-label-badge${tc}">${lbl}</span></div>`;
           } else {
             html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
           }
@@ -5666,15 +5745,13 @@
       const isSusp = lives === 1 || cntNow >= 18;
       dom.modeInfo.textContent = isSusp
         ? `FINAL TENSION! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to CAMELOT GRAND!`
-        : `Respins: ${lives}/${livesState.maxLives} · Gold Sovereigns, Fire Dragons & Modifier Orbs...`;
+        : `Respins: ${lives}/${livesState.maxLives} · Gold Sovereigns & Camelot Specials...`;
 
       const cellTasks = [];
       const newlyLocked = new Set();
       const boostedSet = new Set();
-      const dragonEvents = [];
-      const preBurnVals = {};
-      let dragonMsg = null;
-      let modToast = null;
+      const specialEvents = [];
+      let specialMsg = null;
 
       for (let c = 0; c < 5; c++) {
         for (let r = 0; r < 4; r++) {
@@ -5686,43 +5763,14 @@
           const didHit = csprngInt(1000) < hitPermille;
           let item = null;
           if (didHit) {
-            const roll = csprngInt(1000);
-            if (roll < modPermille) {
-              const mo = drawModifierOrb(livesState.maxLives < 5);
-              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
-              item = { ...applied.item, isDragon: false };
-              for (const bk of applied.boostedKeys) boostedSet.add(bk);
-              modToast = [applied.toastTitle, applied.toastMsg];
-            } else if (roll < modPermille + dragonPermille) {
-              // Fire Dragon torches its entire row OR column (multiplying every locked coin on it by 1.85×)!
-              const burnRow = csprngInt(2) === 0;
-              const targets = [];
-              for (const [ek, evItem] of Object.entries(locked)) {
-                const [ec, er] = ek.split(',').map(Number);
-                if ((burnRow && er === r) || (!burnRow && ec === c)) {
-                  if (preBurnVals[ek] == null) preBurnVals[ek] = evItem.val;
-                  const oldV = evItem.val;
-                  evItem.val *= 1.85;
-                  boostedSet.add(ek);
-                  targets.push({ key: ek, col: ec, row: er, oldVal: oldV, newVal: evItem.val });
-                }
-              }
-              if (targets.length === 0) {
-                const keysAll = Object.keys(locked);
-                for (let b = 0; b < Math.min(3, keysAll.length); b++) {
-                  const pickK = keysAll[csprngInt(keysAll.length)];
-                  const [ec, er] = pickK.split(',').map(Number);
-                  if (preBurnVals[pickK] == null) preBurnVals[pickK] = locked[pickK].val;
-                  const oldV = locked[pickK].val;
-                  locked[pickK].val *= 1.85;
-                  boostedSet.add(pickK);
-                  targets.push({ key: pickK, col: ec, row: er, oldVal: oldV, newVal: locked[pickK].val });
-                }
-              }
-              targets.sort((a, b) => burnRow ? (a.col - b.col) : (a.row - b.row));
-              dragonEvents.push({ key: k, col: c, row: r, burnRow, targets });
-              dragonMsg = `FIRE DRAGON TORCHED ${burnRow ? `ROW ${r + 1}` : `REEL ${c + 1}`} (${targets.length} Coins ×1.85)!`;
-              item = { val: stake * h.orbCrownMult * 5, tier: null, isDragon: true, mod: null };
+            if (csprngInt(1000) < specialPermille) {
+              const sp = E.drawEraHoldSpecial('camelot', livesState.maxLives < 5);
+              const res = E.resolveEraHoldSpecial('camelot', sp, c, r, 5, 4, locked, stake, h, livesState, jp, state.progMults);
+              item = res.item;
+              if (item.tier) hitTiers.add(item.tier);
+              for (const tk of res.targets) boostedSet.add(tk);
+              specialEvents.push({ srcCol: c, srcRow: r, targets: res.targets, beamColor: res.beamColor, actionTag: res.actionTag, soundKind: res.soundKind });
+              specialMsg = res.hudMsg;
             } else {
               const p = E.drawEraOrbPrize('camelot', hasMastery());
               if (p.tier) hitTiers.add(p.tier);
@@ -5735,8 +5783,8 @@
           const fillerCnt = (isSusp ? 9 : 5) + c * 2;
           let trackHtml = '';
           if (didHit) {
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
-            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.isDragon ? dragSvg : sovSvg);
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
+            const art = item.specialId ? E.getEraHoldSpecialSVG('camelot', item.specialId) : sovSvg;
             trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
           } else {
             trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
@@ -5758,85 +5806,17 @@
 
       if (newlyLocked.size > 0) {
         lives = livesState.maxLives;
-        sfx.win(dragonMsg || modToast ? 1 : 0, newlyLocked.size + 1);
+        sfx.win(specialMsg ? 1 : 0, newlyLocked.size + 1);
         triggerCabinetShake();
-        if (modToast) dom.modeInfo.textContent = `${modToast[0]} — ${modToast[1]}`;
-        else if (dragonMsg) dom.modeInfo.textContent = dragonMsg;
+        if (specialMsg) dom.modeInfo.textContent = specialMsg;
       } else {
         lives--;
         if (isSusp) sfx.nearMissSigh();
         else sfx.reelStop(2, false);
       }
 
-      if (dragonEvents.length > 0 && !document.hidden) {
-        // Render with pre-burn Sovereign values first so the player watches the Fire Dragon roar & visibly torch each Sovereign!
-        renderBoard(newlyLocked, null, preBurnVals);
-        const bSpd = getBonusSpeed();
-        const ovRect = dom.vaultOverlay.getBoundingClientRect();
-        for (const dev of dragonEvents) {
-          const dragEl = dom.vaultOverlay.querySelector(`[data-vcell="${dev.key}"]`);
-          if (dragEl) dragEl.classList.add('dragon-roar-flare');
-          sfx.dragonRoar();
-          triggerCabinetShake();
-          if (dragEl) {
-            const dr = dragEl.getBoundingClientRect();
-            spawnParticleBurst(dr.left + dr.width * 0.5, dr.top + dr.height * 0.5, '#ff7a22', 18);
-          }
-          await sleep(scaleBonusMs(230, 110));
-
-          // Launch sweeping crimson-gold dragonfire torrent across the Dragon's exact row or column
-          const flameDurMs = scaleBonusMs(680, 280);
-          const stream = document.createElement('div');
-          stream.className = `dragon-flame-stream ${dev.burnRow ? 'stream-row' : 'stream-col'}`;
-          stream.style.setProperty('--flame-dur', `${(flameDurMs / 1000).toFixed(2)}s`);
-          if (dragEl) {
-            if (dev.burnRow) {
-              stream.style.top = `${dragEl.offsetTop + Math.round(dragEl.offsetHeight * 0.14)}px`;
-              stream.style.height = `${Math.round(dragEl.offsetHeight * 0.72)}px`;
-            } else {
-              stream.style.left = `${dragEl.offsetLeft + Math.round(dragEl.offsetWidth * 0.14)}px`;
-              stream.style.width = `${Math.round(dragEl.offsetWidth * 0.72)}px`;
-            }
-          }
-          dom.vaultOverlay.appendChild(stream);
-
-          // Ignite each target Sovereign one-by-one along the dragonfire stream with floating "×1.85!" pops!
-          const hopMs = Math.max(55, Math.round(95 / bSpd));
-          for (const tgt of dev.targets) {
-            const tEl = dom.vaultOverlay.querySelector(`[data-vcell="${tgt.key}"]`);
-            const itemObj = locked[tgt.key];
-            if (tEl && itemObj) {
-              tEl.classList.remove('dragon-scorched-cell');
-              void tEl.offsetWidth;
-              tEl.classList.add('dragon-scorched-cell');
-              const badgeEl = tEl.querySelector('.orb-label-badge');
-              if (badgeEl && !itemObj.tier) {
-                const pfx = itemObj.mod === 'COLLECT' ? 'COL ' : itemObj.mod === 'DOUBLE' ? '2× ' : itemObj.mod === 'LIFE' ? '+1L ' : (itemObj.isDragon ? 'FIRE ' : '');
-                badgeEl.textContent = `${pfx}${fmtNum(tgt.newVal, 0)}`;
-              }
-              const tr = tEl.getBoundingClientRect();
-              spawnParticleBurst(tr.left + tr.width * 0.5, tr.top + tr.height * 0.5, '#ff9832', 10);
-              const pop = document.createElement('div');
-              pop.className = 'dragon-mult-float';
-              pop.textContent = '×1.85!';
-              pop.style.left = `${(tr.left - ovRect.left) + tr.width * 0.5}px`;
-              pop.style.top = `${(tr.top - ovRect.top) + tr.height * 0.3}px`;
-              dom.vaultOverlay.appendChild(pop);
-              setTimeout(() => pop.remove(), 740);
-            }
-            await sleep(hopMs);
-          }
-
-          await sleep(Math.max(140, flameDurMs - dev.targets.length * hopMs));
-          stream.remove();
-          if (dragEl) dragEl.classList.remove('dragon-roar-flare');
-        }
-        renderBoard(null, boostedSet);
-        await animateHoldPostFx({ eraKey: 'camelot', locked, newlyLocked, boostedSet, cols: 5, rows: 4, hitTiers });
-      } else {
-        renderBoard(newlyLocked, boostedSet);
-        await animateHoldPostFx({ eraKey: 'camelot', locked, newlyLocked, boostedSet, cols: 5, rows: 4, hitTiers });
-      }
+      renderBoard(newlyLocked, boostedSet);
+      await animateHoldPostFx({ eraKey: 'camelot', locked, newlyLocked, boostedSet, cols: 5, rows: 4, hitTiers, specialEvents });
       dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
       await sleep(Math.round(350 / (getMotorMult() * getBonusSpeed())));
     }
@@ -6336,21 +6316,18 @@
     const livesState = { maxLives: h.holdStartLives };
     let lives = livesState.maxLives;
     const hitPermille = getEffectiveHoldHitPermille(h);
-    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
-    const foundryPermille = 150 + (state.upg.vaultMastery || 0) * 25;
+    const specialPermille = Math.min(340, 150 + (state.upg.vaultMastery || 0) * 28 + (h.pb?.modOrbBonusPct || 0) * 10);
     const bulSvg = E.getEraSymbolSVG('industrial', 'BULLION');
-    const crucSvg = E.getEraSymbolSVG('industrial', 'FACTORY');
-    const pistSvg = E.getEraSymbolSVG('industrial', 'W_I');
 
     await showCabinetOverlay({
       kicker: '6+ GOLD BULLION LANDED', title: 'IRON FOUNDRY HOLD & SPIN',
       amount: `${Object.keys(locked).length} / 30 LOCKED`,
-      sub: `${livesState.maxLives} Respins — Molten Crucibles pour ×1.65 liquid gold onto neighbors & Steam Pistons boost entire rows ×1.55! Fill 30/30 for GRAND!`,
+      sub: `${livesState.maxLives} Respins — Hydraulic Piston, Molten Crucible, Steam Dynamo & Brass Safe! Fill 30/30 for GRAND!`,
       btnText: 'FIRE THE FOUNDRY', autoMs: 2200, tierCls: 'tier-mega',
     });
 
     dom.modeBadge.textContent = 'IRON FOUNDRY';
-    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Molten Crucibles & Steam Pistons active!`;
+    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Foundry Special Orbs active!`;
     dom.modeRight.textContent = `${Object.keys(locked).length} / 30 BARS`;
     dom.vaultOverlay.classList.add('active');
 
@@ -6360,13 +6337,14 @@
         for (let c = 0; c < 6; c++) {
           const k = `${c},${r}`, item = locked[k];
           if (item) {
-            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const spCls = item.specialId ? ' era-special-orb' : '';
+            const accent = item.beamColor ? ` style="--orb-accent:${item.beamColor}"` : '';
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
             const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
             const bf = boostedSet && boostedSet.has(k) ? ' foundry-boosted' : '';
-            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'CRUCIBLE' ? crucSvg : item.role === 'PISTON' ? pistSvg : bulSvg);
-            const pfx = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : (item.role === 'CRUCIBLE' ? 'POUR ' : item.role === 'PISTON' ? 'SLAM ' : '');
-            html += `<div class="vault-cell locked${modCls}${jl}${bf}" data-vcell="${k}">${art}<span class="orb-label-badge${tc}">${pfx}${item.tier || fmtNum(item.val, 0)}</span></div>`;
+            const art = item.specialId ? E.getEraHoldSpecialSVG('industrial', item.specialId) : bulSvg;
+            const lbl = item.tier || fmtNum(item.val, 0);
+            html += `<div class="vault-cell locked${spCls}${jl}${bf}" data-vcell="${k}"${accent}>${art}<span class="orb-label-badge${tc}">${lbl}</span></div>`;
           } else {
             html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
           }
@@ -6384,12 +6362,12 @@
       const isSusp = lives === 1 || cntNow >= 27;
       dom.modeInfo.textContent = isSusp
         ? `FINAL STEAM! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to IRONWORKS GRAND!`
-        : `Respins: ${lives}/${livesState.maxLives} · Spinning for Bullion, Crucibles & Steam Pistons...`;
+        : `Respins: ${lives}/${livesState.maxLives} · Bullion & Foundry Specials spinning...`;
 
       const cellTasks = [];
       const newlyLocked = new Set();
       const boostedSet = new Set();
-      const foundryEvents = [];
+      const specialEvents = [];
       let specialMsg = null;
 
       for (let c = 0; c < 6; c++) {
@@ -6402,35 +6380,14 @@
           const didHit = csprngInt(1000) < hitPermille;
           let item = null;
           if (didHit) {
-            const roll = csprngInt(1000);
-            if (roll < modPermille) {
-              const mo = drawModifierOrb(livesState.maxLives < 5);
-              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
-              item = { ...applied.item, role: mo.mod };
-              for (const bk of applied.boostedKeys) boostedSet.add(bk);
-              specialMsg = `${applied.toastTitle} — ${applied.toastMsg}`;
-            } else if (roll < modPermille + foundryPermille) {
-              if (csprngInt(2) === 0) {
-                // Molten Crucible pours liquid gold onto up to 4 neighboring/nearest locked cells (×1.65)!
-                const neighbors = Object.keys(locked).filter((ek) => {
-                  const [ec, er] = ek.split(',').map(Number);
-                  return Math.abs(ec - c) <= 1 && Math.abs(er - r) <= 1;
-                });
-                const pool = neighbors.length ? neighbors : Object.keys(locked);
-                const picks = pool.slice(0, 4);
-                for (const pk of picks) { locked[pk].val *= 1.65; boostedSet.add(pk); }
-                foundryEvents.push({ type: 'CRUCIBLE', key: k, row: r, targets: picks });
-                specialMsg = `MOLTEN CRUCIBLE poured liquid gold onto ${picks.length} bars (×1.65)!`;
-                item = { val: stake * h.orbCrownMult * 5, tier: null, role: 'CRUCIBLE', mod: null };
-              } else {
-                // Steam Piston slams across its row (boosting every locked bar in that row ×1.55)!
-                const rowKeys = Object.keys(locked).filter((ek) => Number(ek.split(',')[1]) === r);
-                const pool = rowKeys.length ? rowKeys : Object.keys(locked).slice(0, 4);
-                for (const pk of pool) { locked[pk].val *= 1.55; boostedSet.add(pk); }
-                foundryEvents.push({ type: 'PISTON', key: k, row: r, targets: pool });
-                specialMsg = `STEAM PISTON slammed Row ${r + 1} (${pool.length} bars ×1.55)!`;
-                item = { val: stake * h.orbCrownMult * 4.5, tier: null, role: 'PISTON', mod: null };
-              }
+            if (csprngInt(1000) < specialPermille) {
+              const sp = E.drawEraHoldSpecial('industrial', livesState.maxLives < 5);
+              const res = E.resolveEraHoldSpecial('industrial', sp, c, r, 6, 5, locked, stake, h, livesState, jp, state.progMults);
+              item = res.item;
+              if (item.tier) hitTiers.add(item.tier);
+              for (const tk of res.targets) boostedSet.add(tk);
+              specialEvents.push({ srcCol: c, srcRow: r, targets: res.targets, beamColor: res.beamColor, actionTag: res.actionTag, soundKind: res.soundKind });
+              specialMsg = res.hudMsg;
             } else {
               const p = E.drawEraOrbPrize('industrial', hasMastery());
               if (p.tier) hitTiers.add(p.tier);
@@ -6443,8 +6400,8 @@
           const fillerCnt = (isSusp ? 8 : 4) + c;
           let trackHtml = '';
           if (didHit) {
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
-            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'CRUCIBLE' ? crucSvg : item.role === 'PISTON' ? pistSvg : bulSvg);
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
+            const art = item.specialId ? E.getEraHoldSpecialSVG('industrial', item.specialId) : bulSvg;
             trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
           } else {
             trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
@@ -6474,68 +6431,7 @@
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
-      await animateHoldPostFx({ eraKey: 'industrial', locked, newlyLocked, boostedSet: foundryEvents.length ? new Set() : boostedSet, cols: 6, rows: 5, hitTiers });
-      if (foundryEvents.length > 0 && !document.hidden) {
-        const ovRect = dom.vaultOverlay.getBoundingClientRect();
-        for (const fev of foundryEvents) {
-          const srcEl = dom.vaultOverlay.querySelector(`[data-vcell="${fev.key}"]`);
-          if (fev.type === 'PISTON') {
-            sfx.pistonSlam(); triggerCabinetShake(); triggerHaptic([20, 35]);
-            const bar = document.createElement('div');
-            bar.className = 'piston-slam-bar';
-            bar.style.setProperty('--piston-dur', `${(scaleBonusMs(600, 260) / 1000).toFixed(2)}s`);
-            if (srcEl) {
-              bar.style.top = `${srcEl.offsetTop + Math.round(srcEl.offsetHeight * 0.2)}px`;
-              bar.style.height = `${Math.round(srcEl.offsetHeight * 0.6)}px`;
-            }
-            dom.vaultOverlay.appendChild(bar);
-            for (const tk of fev.targets) {
-              const tEl = dom.vaultOverlay.querySelector(`[data-vcell="${tk}"]`);
-              if (tEl) {
-                const tr = tEl.getBoundingClientRect();
-                const pop = document.createElement('div');
-                pop.className = 'dragon-mult-float';
-                pop.textContent = '×1.55!';
-                pop.style.left = `${(tr.left - ovRect.left) + tr.width * 0.5}px`;
-                pop.style.top = `${(tr.top - ovRect.top) + tr.height * 0.3}px`;
-                dom.vaultOverlay.appendChild(pop);
-                setTimeout(() => pop.remove(), 740);
-              }
-            }
-            await sleep(scaleBonusMs(540, 220));
-            bar.remove();
-          } else {
-            sfx.cruciblePour(); triggerHaptic(18);
-            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            svg.setAttribute('class', 'foundry-beam-svg');
-            const sr = srcEl ? srcEl.getBoundingClientRect() : ovRect;
-            const sx = (sr.left - ovRect.left) + sr.width * 0.5;
-            const sy = (sr.top - ovRect.top) + sr.height * 0.5;
-            for (const tk of fev.targets) {
-              const tEl = dom.vaultOverlay.querySelector(`[data-vcell="${tk}"]`);
-              if (!tEl) continue;
-              const tr = tEl.getBoundingClientRect();
-              const tx = (tr.left - ovRect.left) + tr.width * 0.5;
-              const ty = (tr.top - ovRect.top) + tr.height * 0.5;
-              const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-              path.setAttribute('class', 'crucible-pour-line');
-              path.setAttribute('d', `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${((sx + tx) * 0.5).toFixed(1)} ${(Math.min(sy, ty) - 24).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`);
-              svg.appendChild(path);
-              spawnParticleBurst(tr.left + tr.width * 0.5, tr.top + tr.height * 0.5, '#ffcf4d', 10);
-              const pop = document.createElement('div');
-              pop.className = 'dragon-mult-float';
-              pop.textContent = '×1.65!';
-              pop.style.left = `${tx.toFixed(1)}px`;
-              pop.style.top = `${(ty - 10).toFixed(1)}px`;
-              dom.vaultOverlay.appendChild(pop);
-              setTimeout(() => pop.remove(), 740);
-            }
-            dom.vaultOverlay.appendChild(svg);
-            await sleep(scaleBonusMs(480, 200));
-            svg.remove();
-          }
-        }
-      }
+      await animateHoldPostFx({ eraKey: 'industrial', locked, newlyLocked, boostedSet, cols: 6, rows: 5, hitTiers, specialEvents });
       dom.modeRight.textContent = `${Object.keys(locked).length} / 30 BARS`;
       await sleep(Math.round(330 / (getMotorMult() * getBonusSpeed())));
     }
@@ -6989,20 +6885,18 @@
     const livesState = { maxLives: h.holdStartLives };
     let lives = livesState.maxLives;
     const hitPermille = getEffectiveHoldHitPermille(h);
-    const modPermille = (8 + (h.pb?.modOrbBonusPct || 0)) * 10;
-    const salvoPermille = 160 + (state.upg.vaultMastery || 0) * 30;
+    const specialPermille = Math.min(340, 150 + (state.upg.vaultMastery || 0) * 28 + (h.pb?.modOrbBonusPct || 0) * 10);
     const bondSvg = E.getEraSymbolSVG('wwii', 'BOND');
-    const shipSvg = E.getEraSymbolSVG('wwii', 'BATTLESHIP');
 
     await showCabinetOverlay({
       kicker: '6+ GOLD WAR BONDS LANDED', title: 'BATTLESHIP STRIKE HOLD & SPIN',
       amount: `${Object.keys(locked).length} / 20 LOCKED`,
-      sub: `${livesState.maxLives} Respins — Naval Artillery Salvos bombard up to 4 locked War Bonds ×1.75! Fill 20/20 for VICTORY GRAND!`,
+      sub: `${livesState.maxLives} Respins — Battleship Salvo, Radar Targeter, Parachute Supply & Enigma Crate! Fill 20/20 for VICTORY GRAND!`,
       btnText: 'FIRE BROADSIDES', autoMs: 2200, tierCls: 'tier-mega',
     });
 
     dom.modeBadge.textContent = 'BATTLESHIP H&S';
-    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · Artillery Salvos & Modifier Orbs active!`;
+    dom.modeInfo.textContent = `Respins: ${lives}/${livesState.maxLives} · WWII Special Orbs active!`;
     dom.modeRight.textContent = `${Object.keys(locked).length} / 20 BONDS`;
     dom.vaultOverlay.classList.add('active');
 
@@ -7012,13 +6906,14 @@
         for (let c = 0; c < 5; c++) {
           const k = `${c},${r}`, item = locked[k];
           if (item) {
-            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
+            const spCls = item.specialId ? ' era-special-orb' : '';
+            const accent = item.beamColor ? ` style="--orb-accent:${item.beamColor}"` : '';
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
             const jl = justLocked && justLocked.has(k) ? ' just-locked' : '';
             const bf = boostedSet && boostedSet.has(k) ? ' salvo-struck' : '';
-            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'SALVO' ? shipSvg : bondSvg);
-            const pfx = item.mod === 'COLLECT' ? 'COL ' : item.mod === 'DOUBLE' ? '2× ' : item.mod === 'LIFE' ? '+1L ' : (item.role === 'SALVO' ? 'SALVO ' : '');
-            html += `<div class="vault-cell locked${modCls}${jl}${bf}" data-vcell="${k}">${art}<span class="orb-label-badge${tc}">${pfx}${item.tier || fmtNum(item.val, 0)}</span></div>`;
+            const art = item.specialId ? E.getEraHoldSpecialSVG('wwii', item.specialId) : bondSvg;
+            const lbl = item.tier || fmtNum(item.val, 0);
+            html += `<div class="vault-cell locked${spCls}${jl}${bf}" data-vcell="${k}"${accent}>${art}<span class="orb-label-badge${tc}">${lbl}</span></div>`;
           } else {
             html += `<div class="vault-cell" data-vcell="${k}"><div class="vault-blank-glyph"></div></div>`;
           }
@@ -7036,13 +6931,13 @@
       const isSusp = lives === 1 || cntNow >= 18;
       dom.modeInfo.textContent = isSusp
         ? `FINAL SALVO! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to VICTORY GRAND!`
-        : `Respins: ${lives}/${livesState.maxLives} · Gold War Bonds, Artillery Salvos & Modifiers...`;
+        : `Respins: ${lives}/${livesState.maxLives} · War Bonds & Naval Specials...`;
 
       const cellTasks = [];
       const newlyLocked = new Set();
       const boostedSet = new Set();
-      const salvoEvents = [];
-      let salvoMsg = null;
+      const specialEvents = [];
+      let specialMsg = null;
 
       for (let c = 0; c < 5; c++) {
         for (let r = 0; r < 4; r++) {
@@ -7054,26 +6949,14 @@
           const didHit = csprngInt(1000) < hitPermille;
           let item = null;
           if (didHit) {
-            const roll = csprngInt(1000);
-            if (roll < modPermille) {
-              const mo = drawModifierOrb(livesState.maxLives < 5);
-              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
-              item = { ...applied.item, role: mo.mod };
-              for (const bk of applied.boostedKeys) boostedSet.add(bk);
-              salvoMsg = `${applied.toastTitle} — ${applied.toastMsg}`;
-            } else if (roll < modPermille + salvoPermille) {
-              const stdKeys = Object.keys(locked);
-              const hitCnt = Math.min(stdKeys.length, 3 + csprngInt(2));
-              const struckKeys = [];
-              for (let s = 0; s < hitCnt; s++) {
-                const pk = stdKeys[csprngInt(stdKeys.length)];
-                locked[pk].val *= 1.75;
-                boostedSet.add(pk);
-                struckKeys.push(pk);
-              }
-              salvoEvents.push({ key: k, targets: struckKeys });
-              salvoMsg = `ARTILLERY SALVO! ${hitCnt} locked War Bonds struck ×1.75!`;
-              item = { val: stake * h.orbCrownMult * 5, tier: null, role: 'SALVO', mod: null };
+            if (csprngInt(1000) < specialPermille) {
+              const sp = E.drawEraHoldSpecial('wwii', livesState.maxLives < 5);
+              const res = E.resolveEraHoldSpecial('wwii', sp, c, r, 5, 4, locked, stake, h, livesState, jp, state.progMults);
+              item = res.item;
+              if (item.tier) hitTiers.add(item.tier);
+              for (const tk of res.targets) boostedSet.add(tk);
+              specialEvents.push({ srcCol: c, srcRow: r, targets: res.targets, beamColor: res.beamColor, actionTag: res.actionTag, soundKind: res.soundKind });
+              specialMsg = res.hudMsg;
             } else {
               const p = E.drawEraOrbPrize('wwii', hasMastery());
               if (p.tier) hitTiers.add(p.tier);
@@ -7086,8 +6969,8 @@
           const fillerCnt = (isSusp ? 9 : 5) + c * 2;
           let trackHtml = '';
           if (didHit) {
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
-            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'SALVO' ? shipSvg : bondSvg);
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
+            const art = item.specialId ? E.getEraHoldSpecialSVG('wwii', item.specialId) : bondSvg;
             trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
           } else {
             trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
@@ -7108,50 +6991,16 @@
       await animateVaultTasks(cellTasks, isSusp);
       if (newlyLocked.size > 0) {
         lives = livesState.maxLives;
-        sfx.win(salvoMsg ? 1 : 0, newlyLocked.size + 1);
+        sfx.win(specialMsg ? 1 : 0, newlyLocked.size + 1);
         triggerCabinetShake();
-        if (salvoMsg) dom.modeInfo.textContent = salvoMsg;
+        if (specialMsg) dom.modeInfo.textContent = specialMsg;
       } else {
         lives--;
         if (isSusp) sfx.nearMissSigh();
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
-      await animateHoldPostFx({ eraKey: 'wwii', locked, newlyLocked, boostedSet: salvoEvents.length ? new Set() : boostedSet, cols: 5, rows: 4, hitTiers });
-      if (salvoEvents.length > 0 && !document.hidden) {
-        const ovRect = dom.vaultOverlay.getBoundingClientRect();
-        for (const sev of salvoEvents) {
-          sfx.artillerySalvo(); triggerCabinetShake(); triggerHaptic([24, 32, 24]);
-          const srcEl = dom.vaultOverlay.querySelector(`[data-vcell="${sev.key}"]`);
-          const sr = srcEl ? srcEl.getBoundingClientRect() : ovRect;
-          const sx = (sr.left - ovRect.left) + sr.width * 0.5;
-          const sy = (sr.top - ovRect.top) + sr.height * 0.5;
-          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-          svg.setAttribute('class', 'salvo-tracer-svg');
-          for (const tk of sev.targets) {
-            const tEl = dom.vaultOverlay.querySelector(`[data-vcell="${tk}"]`);
-            if (!tEl) continue;
-            const tr = tEl.getBoundingClientRect();
-            const tx = (tr.left - ovRect.left) + tr.width * 0.5;
-            const ty = (tr.top - ovRect.top) + tr.height * 0.5;
-            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            path.setAttribute('class', 'salvo-tracer-line');
-            path.setAttribute('d', `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${((sx + tx) * 0.5).toFixed(1)} ${(Math.min(sy, ty) - 34).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`);
-            svg.appendChild(path);
-            spawnParticleBurst(tr.left + tr.width * 0.5, tr.top + tr.height * 0.5, '#9cf5a4', 12);
-            const pop = document.createElement('div');
-            pop.className = 'dragon-mult-float';
-            pop.textContent = '×1.75!';
-            pop.style.left = `${tx.toFixed(1)}px`;
-            pop.style.top = `${(ty - 10).toFixed(1)}px`;
-            dom.vaultOverlay.appendChild(pop);
-            setTimeout(() => pop.remove(), 740);
-          }
-          dom.vaultOverlay.appendChild(svg);
-          await sleep(scaleBonusMs(520, 220));
-          svg.remove();
-        }
-      }
+      await animateHoldPostFx({ eraKey: 'wwii', locked, newlyLocked, boostedSet, cols: 5, rows: 4, hitTiers, specialEvents });
       dom.modeRight.textContent = `${Object.keys(locked).length} / 20 BONDS`;
       await sleep(Math.round(330 / (getMotorMult() * getBonusSpeed())));
     }
@@ -7599,13 +7448,9 @@
     const livesState = { maxLives: h.holdStartLives };
     let lives = livesState.maxLives;
     const hitPermille = Math.min(190, h.holdHitPermille + 12 + (isPatronActiveKind('holdBoost') ? 25 : 0));
-    const thrusterPermille = Math.min(260, 140 + (h.upg.vaultMastery || 0) * 20);
-    const dockPermille = Math.min(160, 75 + (h.upg.vaultMastery || 0) * 12);
-    const modPermille = Math.min(140, 55 + (h.pb?.modOrbBonusPct || 0) * 10);
+    const specialPermille = Math.min(340, 150 + (state.upg.vaultMastery || 0) * 28 + (h.pb?.modOrbBonusPct || 0) * 10);
 
     const podSvg = E.getEraSymbolSVG('apollo', 'LUNAR_POD');
-    const saturnSvg = E.getEraSymbolSVG('apollo', 'SATURN');
-    const capsuleSvg = E.getEraSymbolSVG('apollo', 'CAPSULE');
 
     const renderBoard = (newSet = null, boostSet = null) => {
       let html = '';
@@ -7613,12 +7458,13 @@
         for (let c = 0; c < 5; c++) {
           const k = `${c},${r}`, item = locked[k];
           if (item) {
-            const modCls = item.mod ? ` mod-${item.mod.toLowerCase()}` : '';
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
-            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'THRUSTER' ? saturnSvg : item.role === 'DOCKING' ? capsuleSvg : podSvg);
-            const tag = item.role === 'THRUSTER' ? 'THRUST ×1.5' : item.role === 'DOCKING' ? 'DOCK SUM' : (item.tier || fmtNum(item.val, 0));
+            const spCls = item.specialId ? ' era-special-orb' : '';
+            const accent = item.beamColor ? ` style="--orb-accent:${item.beamColor}"` : '';
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
+            const art = item.specialId ? E.getEraHoldSpecialSVG('apollo', item.specialId) : podSvg;
+            const tag = item.tier || fmtNum(item.val, 0);
             const bCls = boostSet && boostSet.has(k) ? ' mod-boost-flash' : '';
-            html += `<div class="vault-cell locked${newSet && newSet.has(k) ? ' just-locked' : ''}${modCls}${bCls}" data-vcell="${k}">${art}<span class="orb-label-badge${tc}">${tag}</span></div>`;
+            html += `<div class="vault-cell locked${newSet && newSet.has(k) ? ' just-locked' : ''}${spCls}${bCls}" data-vcell="${k}"${accent}>${art}<span class="orb-label-badge${tc}">${tag}</span></div>`;
           } else {
             html += `<div class="vault-cell" data-vcell="${k}"></div>`;
           }
@@ -7634,7 +7480,7 @@
     await showCabinetOverlay({
       kicker: 'TRANQUILITY BASE TOUCHDOWN!', title: 'LUNAR LANDING HOLD & SPIN',
       amount: `${initCoords.length} / 20 PODS LOCKED`,
-      sub: 'Thruster Orbs boost entire columns ×1.5 · Docking Collectors vacuum all locked Lunar Pods · Fill 20/20 for APOLLO GRAND!',
+      sub: 'Saturn Thruster, Docking Module, Solar Array, Orbital Beacon & Lunar Monolith · Fill 20/20 for APOLLO GRAND!',
       btnText: 'BEGIN LANDING', autoMs: 2200, tierCls: 'tier-mega',
     });
 
@@ -7646,13 +7492,12 @@
       const isSusp = lives === 1 || cntNow >= 18;
       dom.modeInfo.textContent = isSusp
         ? `FINAL BURN! Respins: ${lives}/${livesState.maxLives} · ${totalCells - cntNow} left to APOLLO GRAND!`
-        : `Respins: ${lives}/${livesState.maxLives} · Lunar Pods, Thruster Column Boosts & Docking Collectors...`;
+        : `Respins: ${lives}/${livesState.maxLives} · Lunar Pods & Apollo Specials...`;
 
       const cellTasks = [];
       const newlyLocked = new Set();
       const boostedSet = new Set();
-      const thrusterCols = new Set();
-      const dockKeys = [];
+      const specialEvents = [];
       let specialMsg = null;
 
       for (let c = 0; c < 5; c++) {
@@ -7665,27 +7510,14 @@
           const didHit = csprngInt(1000) < hitPermille;
           let item = null;
           if (didHit) {
-            const roll = csprngInt(1000);
-            if (roll < modPermille) {
-              const mo = drawModifierOrb(livesState.maxLives < 5);
-              const applied = applyHoldModifierOrb(mo, locked, stake, h, livesState);
-              item = { ...applied.item, role: mo.mod };
-              for (const bk of applied.boostedKeys) boostedSet.add(bk);
-              specialMsg = `${applied.toastTitle} — ${applied.toastMsg}`;
-            } else if (roll < modPermille + thrusterPermille) {
-              for (let rr = 0; rr < 4; rr++) {
-                const tk = `${c},${rr}`;
-                if (locked[tk]) { locked[tk].val *= 1.5; boostedSet.add(tk); }
-              }
-              thrusterCols.add(c);
-              specialMsg = `THRUSTER BOOSTER! Column ${c + 1} boosted ×1.5!`;
-              item = { val: stake * h.orbCrownMult * 5, tier: null, role: 'THRUSTER', mod: null };
-            } else if (roll < modPermille + thrusterPermille + dockPermille) {
-              let sum = 0;
-              for (const v of Object.values(locked)) sum += v.val;
-              dockKeys.push(k);
-              specialMsg = `DOCKING COLLECTOR! Vacuumed +${fmtNum(sum * 0.65)} Lc!`;
-              item = { val: Math.max(stake * h.orbCrownMult * 5, sum * 0.65), tier: null, role: 'DOCKING', mod: null };
+            if (csprngInt(1000) < specialPermille) {
+              const sp = E.drawEraHoldSpecial('apollo', livesState.maxLives < 5);
+              const res = E.resolveEraHoldSpecial('apollo', sp, c, r, 5, 4, locked, stake, h, livesState, jp, state.progMults);
+              item = res.item;
+              if (item.tier) hitTiers.add(item.tier);
+              for (const tk of res.targets) boostedSet.add(tk);
+              specialEvents.push({ srcCol: c, srcRow: r, targets: res.targets, beamColor: res.beamColor, actionTag: res.actionTag, soundKind: res.soundKind });
+              specialMsg = res.hudMsg;
             } else {
               const p = E.drawEraOrbPrize('apollo', hasMastery());
               if (p.tier) hitTiers.add(p.tier);
@@ -7698,8 +7530,8 @@
           const fillerCnt = (isSusp ? 9 : 5) + c * 2;
           let trackHtml = '';
           if (didHit) {
-            const tc = item.mod ? ` tier-mod-${item.mod.toLowerCase()}` : (item.tier ? ` tier-${item.tier.toLowerCase()}` : '');
-            const art = item.mod ? getModifierOrbSVG(item.mod) : (item.role === 'THRUSTER' ? saturnSvg : item.role === 'DOCKING' ? capsuleSvg : podSvg);
+            const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
+            const art = item.specialId ? E.getEraHoldSpecialSVG('apollo', item.specialId) : podSvg;
             trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
           } else {
             trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
@@ -7729,22 +7561,7 @@
         else sfx.reelStop(2, false);
       }
       renderBoard(newlyLocked, boostedSet);
-      await animateHoldPostFx({ eraKey: 'apollo', locked, newlyLocked, boostedSet, cols: 5, rows: 4, hitTiers });
-      if (thrusterCols.size > 0 && !document.hidden) {
-        sfx.rocketRumble(); triggerHaptic([18, 30]);
-        for (const colIdx of thrusterCols) {
-          const beam = document.createElement('div');
-          beam.className = 'apollo-thruster-col';
-          beam.style.left = `${colIdx * 20 + 1}%`;
-          beam.style.width = '18%';
-          dom.vaultOverlay.appendChild(beam);
-          setTimeout(() => beam.remove(), 580);
-        }
-        await sleep(scaleBonusMs(420, 180));
-      } else if (dockKeys.length > 0 && !document.hidden) {
-        sfx.telemetryBeep(); sfx.laserZap();
-        await sleep(scaleBonusMs(360, 160));
-      }
+      await animateHoldPostFx({ eraKey: 'apollo', locked, newlyLocked, boostedSet, cols: 5, rows: 4, hitTiers, specialEvents });
       let runSum = 0;
       for (const v of Object.values(locked)) runSum += v.val;
       dom.modeRight.textContent = `${Object.keys(locked).length}/20 · ${fmtNum(runSum)} Lc`;
@@ -7833,15 +7650,16 @@
       if (hasP1()) {
         for (let c = 0; c < 5; c++) for (let r = 0; r < 4; r++) if (rawGrid[c][r] === 'LUNAR_POD') orbPrizes[`${c},${r}`] = E.drawEraOrbPrize('apollo', hasMastery());
       }
-      await animateReelsToTarget(LIVE_FS_STRIPS, stops, rawGrid, orbPrizes, h.wildMult, stake);
+      await animateReelsToTarget(LIVE_FS_STRIPS, stops, rawGrid, orbPrizes, h.wildMult, stake, { lockedSplits });
 
+      const prevLockedSplits = { ...lockedSplits };
       const ev = E.evaluateApolloGrid(rawGrid, h, h.bonusPayMult * 0.68 * missionMult, stake, { lockedSplits, isFs: true });
       lockedSplits = ev.lockedSplits;
       if (ev.orbitalWildCount > 0) {
         missionMult = Math.min(10, missionMult + 1);
         showCascadeMultPill(missionMult, 'MISSION');
       }
-      await animateApolloReveal(ev, orbPrizes, h.wildMult, stake, lockedSplits, rawGrid);
+      await animateApolloReveal(ev, orbPrizes, h.wildMult, stake, lockedSplits, rawGrid, prevLockedSplits);
       runtime.currentGrid = ev.resolvedGrid.map((col) => [...col]);
 
       if (ev.totalWin > 0) {
@@ -9005,16 +8823,16 @@
     }
   }
 
-  async function animateApolloReveal(ev, orbPrizes, wildMult, stake, lockedSplits = null, rawGrid = null) {
+  async function animateApolloReveal(ev, orbPrizes, wildMult, stake, lockedSplits = null, rawGrid = null, prevLockedSplits = null) {
     const splitPopSet = new Set(ev.splitEvents.map((s) => `${s.col},${s.row}`));
-    const hasLockedSplit = Boolean(lockedSplits && Object.values(lockedSplits).some((f) => f >= 2));
+    const hasNewLockedSplit = Boolean(lockedSplits && Object.entries(lockedSplits).some(([cStr, f]) => f >= 2 && f > ((prevLockedSplits && prevLockedSplits[cStr]) || 1)));
     const preLaserGrid = (rawGrid && ev.laserEvents.length > 0)
       ? rawGrid.map((col, c) => col.map((s, r) => (ev.splitMap[`${c},${r}`] ? ev.splitMap[`${c},${r}`].sym : s)))
       : ev.resolvedGrid;
     if (ev.splitEvents.length > 0 && !document.hidden) {
       sfx.telemetryBeep();
       if (rawGrid) {
-        renderStaticGrid(rawGrid, orbPrizes, wildMult, stake, { splitChargeSet: splitPopSet, lockedSplits: null });
+        renderStaticGrid(rawGrid, orbPrizes, wildMult, stake, { splitChargeSet: splitPopSet, lockedSplits: prevLockedSplits });
         await sleep(Math.round(145 / getActiveSpinSpeed()));
       }
       renderStaticGrid(preLaserGrid, orbPrizes, wildMult, stake, {
@@ -9022,10 +8840,10 @@
       });
       spawnGridWinPopup(ev.splitEvents.map((s) => ({ col: s.col, row: s.row })), `${ev.totalWays.toLocaleString()} WAYS!`);
       await sleep(Math.round(440 / getActiveSpinSpeed()));
-    } else if (hasLockedSplit && !document.hidden) {
+    } else if (hasNewLockedSplit && !document.hidden) {
       sfx.telemetryBeep();
       const lockedPopSet = new Set();
-      for (const [cStr, f] of Object.entries(lockedSplits)) if (f >= 2) lockedPopSet.add(`${cStr},0`);
+      for (const [cStr, f] of Object.entries(lockedSplits)) if (f >= 2 && f > ((prevLockedSplits && prevLockedSplits[cStr]) || 1)) lockedPopSet.add(`${cStr},0`);
       renderStaticGrid(preLaserGrid, orbPrizes, wildMult, stake, {
         splitMap: ev.splitMap, splitPopSet: lockedPopSet, lockedSplits, splitAnimate: true,
       });
