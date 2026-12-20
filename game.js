@@ -986,12 +986,90 @@
     resetConfirmUntil: 0,
     pendingOfflineCredits: 0,
     countUpToken: 0,
+    runToken: 0,
+    abortRejectors: new Set(),
   };
 
   /* =========================================================================
      5. ROLLING BALANCE HUD, VISUAL FX, TROPHIES & TEMPLE BOUNTIES
      ========================================================================= */
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  function makeRunAbortedError() {
+    const err = new Error('Run aborted for Prestige');
+    err.name = 'RunAbortedError';
+    return err;
+  }
+
+  function abortablePromise(executor) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const onAbort = (err) => {
+        if (settled) return;
+        settled = true;
+        runtime.abortRejectors.delete(onAbort);
+        reject(err);
+      };
+      runtime.abortRejectors.add(onAbort);
+      const safeResolve = (v) => {
+        if (settled) return;
+        settled = true;
+        runtime.abortRejectors.delete(onAbort);
+        resolve(v);
+      };
+      const safeReject = (e) => {
+        if (settled) return;
+        settled = true;
+        runtime.abortRejectors.delete(onAbort);
+        reject(e);
+      };
+      executor(safeResolve, safeReject, () => settled);
+    });
+  }
+
+  function abortActiveSpinOrBonus() {
+    runtime.runToken = (runtime.runToken || 0) + 1;
+    runtime.countUpToken = (runtime.countUpToken || 0) + 1;
+    const toReject = Array.from(runtime.abortRejectors);
+    runtime.abortRejectors.clear();
+    const abortErr = makeRunAbortedError();
+    for (const fn of toReject) { try { fn(abortErr); } catch {} }
+    if (runtime.overlayTimer) { clearTimeout(runtime.overlayTimer); runtime.overlayTimer = null; }
+    runtime.overlayResolver = null;
+    if (dom.cabinetOverlay) dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+    if (dom.ovCustomArea) dom.ovCustomArea.innerHTML = '';
+    if (dom.ovBtn) dom.ovBtn.style.display = 'inline-block';
+    if (dom.vaultOverlay) {
+      dom.vaultOverlay.classList.remove('active');
+      dom.vaultOverlay.innerHTML = '';
+    }
+    if (dom.cabinetOuter) dom.cabinetOuter.classList.remove('vault-active');
+    if (dom.cabinetEventFx) {
+      dom.cabinetEventFx.className = 'cabinet-event-fx';
+      dom.cabinetEventFx.innerHTML = '';
+    }
+    clearSuspenseVisuals();
+    clearFxOverlay();
+    hideCascadeMultPill();
+    clearMobileBonusBanner();
+    runtime.activeFeatureMask = 0;
+    runtime.activeRuneSpots = null;
+    runtime.pendingVolatility = null;
+    runtime.phase = 'IDLE';
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve, reject) => {
+      const onAbort = (err) => {
+        clearTimeout(tid);
+        runtime.abortRejectors.delete(onAbort);
+        reject(err);
+      };
+      const tid = setTimeout(() => {
+        runtime.abortRejectors.delete(onAbort);
+        resolve();
+      }, ms);
+      runtime.abortRejectors.add(onAbort);
+    });
+  }
   function getCellHeight() {
     const col = dom.reelCols[0];
     const rows = eraMeta().rows;
@@ -1503,7 +1581,7 @@
     dom.ovBtn.textContent = btnText;
     dom.cabinetOverlay.classList.remove('no-backdrop-dismiss');
     dom.cabinetOverlay.classList.add('active');
-    return new Promise((resolve) => {
+    return abortablePromise((resolve) => {
       runtime.overlayResolver = resolve;
       if (autoMs > 0) runtime.overlayTimer = setTimeout(() => dismissCabinetOverlay(true), scaleBonusMs(autoMs, 350));
     });
@@ -1547,7 +1625,7 @@
         <span class="seal-desc">Click to Crack</span>
       </button>`).join('')}</div>`;
 
-    return new Promise((resolve) => {
+    return abortablePromise((resolve) => {
       const btns = Array.from(dom.ovCustomArea.querySelectorAll('.seal-btn'));
       let picked = false;
       btns.forEach((btn) => {
@@ -1905,7 +1983,7 @@
   }
 
   function renderStaticGrid(grid, orbPrizes, wildMult, stake, opts = {}) {
-    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null, gearValGrid = null, gearLitSet = null, gearSpinSet = null, gearRevealSet = null, radarLocks = null, newRadarSet = null, paraDropSet = null } = opts;
+    const { winCellMask = null, anyWin = false, rubySet = null, surgeSet = null, shatterMask = null, strikeMask = null, duelMults = null, stickyMap = null, revealDuelSet = null, runeSpots = null, mysteryFrameSet = null, flipSet = null, gearValGrid = null, gearLitSet = null, gearSpinSet = null, gearRevealSet = null, gearHideVal = false, radarLocks = null, newRadarSet = null, paraDropSet = null } = opts;
     const { cols, rows } = eraMeta();
     for (let c = 0; c < cols; c++) {
       const track = dom.reelTracks[c];
@@ -1929,7 +2007,7 @@
         let dm = duelMults ? duelMults[key] : (stickyMap && stickyMap[key] ? stickyMap[key].mult : null);
         if (!dm && sym === 'GEAR_MULT') {
           if (gearSpinSet && gearSpinSet.has(key)) dm = '?';
-          else if (gearValGrid && gearValGrid[c]?.[r]) dm = gearValGrid[c][r];
+          else if (!gearHideVal && gearValGrid && gearValGrid[c]?.[r]) dm = gearValGrid[c][r];
         }
         const rev = Boolean(revealDuelSet && revealDuelSet.has(key));
         const rSpot = runeSpots && runeSpots[c] ? (runeSpots[c][r] || 0) : 0;
@@ -2421,8 +2499,9 @@
       void dom.reelsViewport.offsetHeight;
       const dropDur = Math.round(330 / speedFactor);
       const t0 = performance.now();
-      await new Promise((resolve) => {
+      await abortablePromise((resolve, _rej, isSettled) => {
         function frame(now) {
+          if (isSettled()) return;
           let allDone = true;
           for (const item of dropping) {
             const elapsed = now - t0 - item.delayMs;
@@ -2560,8 +2639,9 @@
       void dom.reelsViewport.offsetHeight;
       const dropDur = Math.round(310 / speedFactor);
       const t0 = performance.now();
-      await new Promise((resolve) => {
+      await abortablePromise((resolve, _rej, isSettled) => {
         function frame(now) {
+          if (isSettled()) return;
           let allDone = true;
           for (const item of dropping) {
             const elapsed = now - t0 - item.delayMs;
@@ -3089,11 +3169,12 @@
       });
     }
 
-    await new Promise((resolve) => {
+    await abortablePromise((resolve, _rej, isSettled) => {
       let prevTime = performance.now();
       let nextWhirrAt = prevTime + 55;
 
       function frame(now) {
+        if (isSettled()) return;
         const dt = Math.min(50, now - prevTime);
         prevTime = now;
         let spinningCount = 0;
@@ -3486,10 +3567,11 @@
   }
 
   function animateVaultTasks(cellTasks, isVaultSuspense) {
-    return new Promise((resolve) => {
+    return abortablePromise((resolve, _rej, isSettled) => {
       let prevT = performance.now();
       let nextTick = prevT + 60;
       function frame(now) {
+        if (isSettled()) return;
         const dt = Math.min(50, now - prevT);
         prevT = now;
         let active = 0;
@@ -4033,7 +4115,7 @@
       <div id="oracleRingBanner" class="ring-mult-pill">MULTIPLIER RING: READY (2× · 3× · 4× · 5×)</div>
       <button id="btnSpinOracleWheel" class="overlay-cta" type="button">SPIN WHEEL OF FATE</button>`;
 
-    await new Promise((resolve) => {
+    await abortablePromise((resolve) => {
       const btn = $('btnSpinOracleWheel');
       const disc = $('oracleWheelDisc');
       const ringPill = $('oracleRingBanner');
@@ -4114,7 +4196,7 @@
     dom.ovBtn.style.display = 'none';
     dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
 
-    const total = await new Promise((resolve) => {
+    const total = await abortablePromise((resolve) => {
       const renderFloor = () => {
         const prizeMult = multSteps[floor];
         const minotaurIdx = csprngInt(3);
@@ -4971,7 +5053,7 @@
       <div id="norseRingBanner" class="ring-mult-pill">MULTIPLIER RING: READY (2× · 3× · 4× · 5×)</div>
       <button id="btnSpinNorseWheel" class="overlay-cta" type="button">SPIN NINE REALMS WHEEL</button>`;
 
-    await new Promise((resolve) => {
+    await abortablePromise((resolve) => {
       const btn = $('btnSpinNorseWheel');
       const disc = $('norseWheelDisc');
       const ringPill = $('norseRingBanner');
@@ -5574,7 +5656,7 @@
     dom.ovBtn.style.display = 'none';
     dom.cabinetOverlay.classList.add('active', 'no-backdrop-dismiss');
 
-    const total = await new Promise((resolve) => {
+    const total = await abortablePromise((resolve) => {
       const renderStrike = () => {
         const curLoot = dmgMult * h.bonusPayMult * ps * stake;
         dom.ovAmount.style.display = 'block';
@@ -6005,14 +6087,14 @@
         for (let c = 0; c < 6; c++) for (let r = 0; r < 5; r++) if (initGrid[c][r] === 'BULLION') liveOrbs[`${c},${r}`] = E.drawEraOrbPrize('industrial', hasMastery());
       }
       await animateReelsToTarget(LIVE_FS_STRIPS, stops, initGrid, liveOrbs, h.wildMult, stake);
-      const revealedGears = new Set();
-      await animateIndustrialGearReveal(initGrid, initGears, revealedGears, liveOrbs, h.wildMult, stake);
+      renderStaticGrid(initGrid, liveOrbs, h.wildMult, stake, { gearHideVal: true });
 
       for (let si = 0; si < res.steps.length; si++) {
-        await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, factoryMult, si, revealedGears);
+        await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, factoryMult, si);
       }
 
       if (res.rawSpinWin > 0 && res.spinGearSum > 0) {
+        await animateIndustrialGearReveal(res.finalGrid, res.finalGearValGrid, res.gearCoords, liveOrbs, h.wildMult, stake);
         const litSet = new Set(res.gearCoords.map((pt) => `${pt.col},${pt.row}`));
         renderStaticGrid(res.finalGrid, liveOrbs, h.wildMult, stake, { gearValGrid: res.finalGearValGrid, gearLitSet: litSet });
         factoryMult = res.endPersistMult;
@@ -6192,7 +6274,7 @@
     let total = 0;
     let wonTier = 'MINOR';
 
-    await new Promise((resolve) => {
+    await abortablePromise((resolve) => {
       let dial = 0;
       let rotDeg = 0;
       const renderDial = () => {
@@ -6744,7 +6826,7 @@
     let total = 0;
     let wonTier = 'MINOR';
 
-    await new Promise((resolve) => {
+    await abortablePromise((resolve) => {
       let rotor = 0;
       const letters = ['U', 'L', 'T', 'R', 'A'];
       const renderRotor = () => {
@@ -6852,6 +6934,7 @@
   async function executeSpin(isAuto = false) {
     if (runtime.phase !== 'IDLE') return;
     hideSymbolPopover();
+    const spinToken = runtime.runToken;
     runtime.phase = 'SPINNING';
     runtime.slamBoost = 1;
     dom.winCalloutBar.classList.remove('has-win');
@@ -6931,26 +7014,31 @@
       updateSpinDeckUI();
       refreshShopAffordability();
       updateTabNotificationDots();
+    } catch (err) {
+      if (err && err.name === 'RunAbortedError') return;
+      throw err;
     } finally {
-      runtime.phase = 'IDLE';
-      runtime.lastSpinEndAt = performance.now();
-      clearFxOverlay();
-      hideCascadeMultPill();
-      clearMobileBonusBanner();
-      if (dom.cabinetOuter) dom.cabinetOuter.classList.remove('vault-active');
-      setAmbienceIntensity(runtime.hotStreak >= 2);
-      if (runtime.pendingVolatility) {
-        const queuedVol = runtime.pendingVolatility;
-        runtime.pendingVolatility = null;
-        if (queuedVol !== state.volatility && (queuedVol !== 'extreme' || hasP1())) {
-          applyVolatilityNow(queuedVol, { previewReels: !state.autoPlayOn, queued: true });
-        } else {
-          renderCraftTab();
-          updateSpinDeckUI();
+      if (spinToken === runtime.runToken) {
+        runtime.phase = 'IDLE';
+        runtime.lastSpinEndAt = performance.now();
+        clearFxOverlay();
+        hideCascadeMultPill();
+        clearMobileBonusBanner();
+        if (dom.cabinetOuter) dom.cabinetOuter.classList.remove('vault-active');
+        setAmbienceIntensity(runtime.hotStreak >= 2);
+        if (runtime.pendingVolatility) {
+          const queuedVol = runtime.pendingVolatility;
+          runtime.pendingVolatility = null;
+          if (queuedVol !== state.volatility && (queuedVol !== 'extreme' || hasP1())) {
+            applyVolatilityNow(queuedVol, { previewReels: !state.autoPlayOn, queued: true });
+          } else {
+            renderCraftTab();
+            updateSpinDeckUI();
+          }
         }
+        resetBaseModeHeader();
+        updateSpinDeckUI();
       }
-      resetBaseModeHeader();
-      updateSpinDeckUI();
     }
   }
 
@@ -7313,30 +7401,33 @@
     }
   }
 
-  async function animateIndustrialGearReveal(grid, gearValGrid, revealedGears, orbMap, wildMult, stake) {
-    const newGears = [];
-    for (let c = 0; c < 6; c++) {
-      for (let r = 0; r < 5; r++) {
-        const key = `${c},${r}`;
-        if (grid[c][r] === 'GEAR_MULT' && gearValGrid?.[c]?.[r] && !revealedGears.has(key)) {
-          newGears.push({ c, r, key, val: gearValGrid[c][r] });
+  async function animateIndustrialGearReveal(grid, gearValGrid, gearCoords, orbMap, wildMult, stake) {
+    const gears = [];
+    if (Array.isArray(gearCoords) && gearCoords.length) {
+      for (const pt of gearCoords) {
+        const val = gearValGrid?.[pt.col]?.[pt.row];
+        if (val) gears.push({ c: pt.col, r: pt.row, key: `${pt.col},${pt.row}`, val });
+      }
+    } else {
+      for (let c = 0; c < 6; c++) {
+        for (let r = 0; r < 5; r++) {
+          if (grid[c][r] === 'GEAR_MULT' && gearValGrid?.[c]?.[r]) {
+            gears.push({ c, r, key: `${c},${r}`, val: gearValGrid[c][r] });
+          }
         }
       }
     }
-    if (!newGears.length) {
-      renderStaticGrid(grid, orbMap, wildMult, stake, { gearValGrid });
-      return;
-    }
+    if (!gears.length) return;
 
-    const spinSet = new Set(newGears.map((g) => g.key));
+    const spinSet = new Set(gears.map((g) => g.key));
     renderStaticGrid(grid, orbMap, wildMult, stake, { gearValGrid, gearSpinSet: spinSet });
 
     if (!document.hidden) {
       const rollPool = [2, 3, 5, 8, 10, 15, 25, 50];
       const tickMs = Math.max(42, Math.round(76 / getActiveSpinSpeed()));
       for (let t = 0; t < 4; t++) {
-        for (let gi = 0; gi < newGears.length; gi++) {
-          const g = newGears[gi];
+        for (let gi = 0; gi < gears.length; gi++) {
+          const g = gears[gi];
           const txtEl = dom.reelTracks[g.c]?.children[g.r]?.querySelector('.gear-mult-text');
           if (txtEl) {
             const sample = rollPool[(t * 2 + gi * 3 + csprngInt(rollPool.length)) % rollPool.length];
@@ -7349,10 +7440,7 @@
     }
 
     let peakVal = 0;
-    for (const g of newGears) {
-      revealedGears.add(g.key);
-      if (g.val > peakVal) peakVal = g.val;
-    }
+    for (const g of gears) if (g.val > peakVal) peakVal = g.val;
     renderStaticGrid(grid, orbMap, wildMult, stake, { gearValGrid, gearRevealSet: spinSet });
     sfx.win(0, peakVal >= 15 ? 3 : 1);
     if (!document.hidden) {
@@ -7360,8 +7448,8 @@
     }
   }
 
-  async function animateIndustrialTumbleStep(step, orbMap, wildMult, stake, factoryMult = 1, stepIdx = 0, revealedGears = null) {
-    renderStaticGrid(step.grid, orbMap, wildMult, stake, { winCellMask: step.winCellMask, anyWin: true, gearValGrid: step.gearValGrid });
+  async function animateIndustrialTumbleStep(step, orbMap, wildMult, stake, factoryMult = 1, stepIdx = 0) {
+    renderStaticGrid(step.grid, orbMap, wildMult, stake, { winCellMask: step.winCellMask, anyWin: true, gearHideVal: true });
     const winPts = [];
     for (let c = 0; c < 6; c++) for (let r = 0; r < 5; r++) if (step.shatterMask[c][r]) winPts.push({ col: c, row: r });
     sfx.cascadePop(stepIdx + 1);
@@ -7375,32 +7463,19 @@
     await sleep(Math.round(240 / getActiveSpinSpeed()));
 
     const nextOrbs = {};
-    const nextRevealed = new Set();
-    const pendingNewGearSet = new Set();
     for (let c = 0; c < 6; c++) {
       for (let r = 0; r < 5; r++) {
-        const srcRow = r - step.dropRows[c][r];
-        const prevKey = `${c},${srcRow}`;
         if (step.nextGrid[c][r] === 'BULLION') {
+          const srcRow = r - step.dropRows[c][r];
+          const prevKey = `${c},${srcRow}`;
           nextOrbs[`${c},${r}`] = (srcRow >= 0 && orbMap[prevKey]) ? orbMap[prevKey] : E.drawEraOrbPrize('industrial', hasMastery());
-        }
-        if (step.nextGrid[c][r] === 'GEAR_MULT') {
-          if (revealedGears && srcRow >= 0 && revealedGears.has(prevKey)) {
-            nextRevealed.add(`${c},${r}`);
-          } else {
-            pendingNewGearSet.add(`${c},${r}`);
-          }
         }
       }
     }
     Object.keys(orbMap).forEach((k) => delete orbMap[k]);
     Object.assign(orbMap, nextOrbs);
-    if (revealedGears) {
-      revealedGears.clear();
-      nextRevealed.forEach((k) => revealedGears.add(k));
-    }
 
-    renderStaticGrid(step.nextGrid, orbMap, wildMult, stake, { gearValGrid: step.nextGearValGrid, gearSpinSet: pendingNewGearSet.size ? pendingNewGearSet : null });
+    renderStaticGrid(step.nextGrid, orbMap, wildMult, stake, { gearHideVal: true });
     const cellH = getCellHeight();
     const fallMs = Math.round(290 / getActiveSpinSpeed());
     for (let c = 0; c < 6; c++) {
@@ -7434,9 +7509,6 @@
         if (track.children[r]) { track.children[r].style.transition = ''; track.children[r].style.transform = ''; }
       }
     }
-    if (pendingNewGearSet.size && revealedGears) {
-      await animateIndustrialGearReveal(step.nextGrid, step.nextGearValGrid, revealedGears, orbMap, wildMult, stake);
-    }
   }
 
   async function resolveIndustrialSpin(strips, stops, orbPrizes, h, vol, stake) {
@@ -7451,16 +7523,15 @@
     }
 
     const liveOrbs = { ...orbPrizes };
-    const initGears = res.steps.length ? res.steps[0].gearValGrid : res.finalGearValGrid;
     const initGrid = res.steps.length ? res.steps[0].grid : res.finalGrid;
-    const revealedGears = new Set();
-    await animateIndustrialGearReveal(initGrid, initGears, revealedGears, liveOrbs, h.wildMult, stake);
+    renderStaticGrid(initGrid, liveOrbs, h.wildMult, stake, { gearHideVal: true });
 
     for (let si = 0; si < res.steps.length; si++) {
-      await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, 1, si, revealedGears);
+      await animateIndustrialTumbleStep(res.steps[si], liveOrbs, h.wildMult, stake, 1, si);
     }
 
     if (res.rawSpinWin > 0 && res.spinGearSum > 0) {
+      await animateIndustrialGearReveal(res.finalGrid, res.finalGearValGrid, res.gearCoords, liveOrbs, h.wildMult, stake);
       const litSet = new Set(res.gearCoords.map((pt) => `${pt.col},${pt.row}`));
       renderStaticGrid(res.finalGrid, liveOrbs, h.wildMult, stake, { gearValGrid: res.finalGearValGrid, gearLitSet: litSet });
       showCascadeMultPill(res.spinGearSum, 'GEARS');
@@ -9069,16 +9140,22 @@
   }
 
   async function performAscension() {
-    if (!isPrestigeReady() || runtime.phase !== 'IDLE') return;
+    if (!isPrestigeReady()) return;
     const pending = getPendingShards();
     const panPts = getPendingPantheonPts();
     const now = performance.now();
+    const busyNow = runtime.phase !== 'IDLE';
     if (now > runtime.ascConfirmUntil) {
       runtime.ascConfirmUntil = now + 5000;
-      dom.btnAscend.textContent = `CLICK AGAIN (+${fmtNum(pending, 0)} SHARDS · +${panPts} PAN)`;
+      dom.btnAscend.textContent = busyNow
+        ? `CLICK AGAIN TO SKIP BONUS & ASCEND (+${fmtNum(pending, 0)} SHARDS · +${panPts} PAN)`
+        : `CLICK AGAIN (+${fmtNum(pending, 0)} SHARDS · +${panPts} PAN)`;
       return;
     }
     runtime.ascConfirmUntil = 0;
+    if (runtime.phase !== 'IDLE') {
+      abortActiveSpinOrBonus();
+    }
 
     const cfg = eraCfg();
     const meta = eraMeta();
@@ -9111,6 +9188,8 @@
     rebuildLiveStripsAndMath({ eraSwitch: true, immediate: true });
     applyEraLayoutAndTheme();
     applyProgressiveRevealUI();
+    runtime.currentGrid = makeInitialGridForEra(eraId());
+    renderStaticGrid(runtime.currentGrid, {}, eraHelpers().wildMult, getEffectiveStake(), { gearHideVal: eraId() === 'industrial' });
     checkTrophies();
     renderUpgrades();
     renderCraftTab();
