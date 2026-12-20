@@ -27,7 +27,7 @@
     SC_B: 'Sapphire Relic', SC_G: 'Emerald Relic', SC_R: 'Ruby Relic', ORB: 'Golden Sun Orb',
   };
 
-  const ERA_ORDER = ['egypt', 'greece', 'rome', 'norse', 'camelot', 'industrial', 'wwii', 'apollo'];
+  const ERA_ORDER = ['egypt', 'greece', 'rome', 'norse', 'camelot', 'industrial', 'wwii', 'apollo', 'modern'];
 
   const ERA_META = {
     egypt: {
@@ -84,6 +84,13 @@
       currencyName: 'Lunar Credits', currencyShort: 'Lc',
       shardName: 'Starlight Shards', cols: 5, rows: 4, waysLabel: '5×4 SPLIT-BOOSTER WAYS',
       unlockDesc: 'Complete WWII Prestige IV & build the Monument of Victory',
+      nextEra: 'modern',
+    },
+    modern: {
+      id: 'modern', roman: 'IX', name: 'Modern Age', title: 'Silicon Valley 3-Reel',
+      currencyName: 'Digital Credits', currencyShort: 'Dc',
+      shardName: 'Quantum Shards', cols: 3, rows: 3, waysLabel: '5 CLASSIC LINES',
+      unlockDesc: 'Complete Space Age Prestige IV & build Tranquility Lunar Base',
       nextEra: null,
     },
   };
@@ -126,8 +133,13 @@
     },
     apollo: {
       id: 'apollo', name: 'Tranquility Lunar Base', era: 'apollo', reqAsc: 4,
-      buffText: '+260% All-Era Payouts, +25% Bonus Trigger Odds across all Eras & unlocks Era IX!',
+      buffText: '+260% All-Era Payouts, +25% Bonus Trigger Odds & unlocks Era IX: Modern Age!',
       allPayMult: 3.60, popMult: 1.25,
+    },
+    modern: {
+      id: 'modern', name: 'The Quantum Spire', era: 'modern', reqAsc: 4,
+      buffText: '+400% All-Era Payouts, +1 Base Wild Mult & +25% All-Era Bonus Power!',
+      allPayMult: 4.00, bonusMult: 1.25, wildAdd: 1,
     },
   };
 
@@ -180,6 +192,12 @@
     { id: 'pTelemetryNet', branch: 'apollo',    tier: 2, cost: 6, req: 'pSaturnThrust',name: 'Telemetry Array',     desc: '+20% Random Bonus Pop & +5% Hold & Spin Modifier Orb odds.' },
     { id: 'pLunarOrbit',   branch: 'apollo',    tier: 3, cost: 7, req: 'pTelemetryNet',name: 'Lunar Orbit Relay',   desc: '+30% Progressive Jackpot seeds & -15% Patron cooldowns.' },
     { id: 'pTranquility',  branch: 'apollo',    tier: 4, cost: 12,req: 'pLunarOrbit',  name: 'Tranquility Horizon', desc: '+35% All-Era Payouts, +1 Extra Free Spin & +45% Era Tribute!' },
+
+    // Modern Tech Branch (Silicon Valley 3-Reel)
+    { id: 'pSiliconClock', branch: 'modern',    tier: 1, cost: 5, req: null,           name: 'Silicon Clock Cycle', desc: '+18% Stepper Wild, Nudge & All-Era Ways/Line payouts.' },
+    { id: 'pNeuralNet',    branch: 'modern',    tier: 2, cost: 6, req: 'pSiliconClock',name: 'Neural Net Router',   desc: '+20% Random Bonus Pop & +5% Hold & Spin Special Orb odds.' },
+    { id: 'pQuantumLedger',branch: 'modern',    tier: 3, cost: 7, req: 'pNeuralNet',   name: 'Quantum Ledger',      desc: '+30% Progressive Jackpot seeds & -15% Patron cooldowns.' },
+    { id: 'pSingularity',  branch: 'modern',    tier: 4, cost: 12,req: 'pQuantumLedger',name: 'The Singularity',    desc: '+40% All-Era Payouts, +1 Extra Free Spin & +50% Era Tribute!' },
   ];
 
   // Swappable Patron Gods (3 per Era — Passive Playstyle + Active Cooldown Blessing)
@@ -392,6 +410,32 @@
         active: { kind: 'popBoost', mult: 2.8 },
       },
     ],
+    modern: [
+      {
+        id: 'architect', name: 'The Architect', role: 'Speed / Wilds', color: '#38bdf8',
+        passiveDesc: '+18% Reel Speed & +1 Base Wild Mult',
+        activeName: 'Overclock Bus', activeDesc: '2.0× All Slot Payouts for 20s',
+        cooldownSec: 75, durationSec: 20,
+        passive: { speedMult: 1.18, wildAdd: 1 },
+        active: { kind: 'waysBoost', mult: 2.0 },
+      },
+      {
+        id: 'hacker', name: 'The Hacker', role: 'Bonus Pops', color: '#a78bfa',
+        passiveDesc: '+20% Random Bonus Pop & Scatter odds',
+        activeName: 'Zero-Day Exploit', activeDesc: '2.5× Bonus Pop chance for 20s',
+        cooldownSec: 80, durationSec: 20,
+        passive: { popScale: 1.20 },
+        active: { kind: 'popBoost', mult: 2.5 },
+      },
+      {
+        id: 'founder', name: 'The Founder', role: 'Vault / Jackpots', color: '#34d399',
+        passiveDesc: '+20% Data Orb & Hardware Wallet payouts',
+        activeName: 'Seed Round', activeDesc: '+20% Hold lock odds & 1.3× Orb values (25s)',
+        cooldownSec: 85, durationSec: 25,
+        passive: { orbMult: 1.20 },
+        active: { kind: 'holdBoost', lockAdd: 20, orbMult: 1.3 },
+      },
+    ],
   };
 
   function getPantheonBonuses(pantheonNodes = {}, wonders = {}) {
@@ -403,26 +447,27 @@
         * (n.pSteamBoiler ? 1.14 : 1.0) * (n.pCrystalCrown ? 1.25 : 1.0)
         * (n.pRadarLock ? 1.15 : 1.0) * (n.pVictoryMedal ? 1.30 : 1.0)
         * (n.pSaturnThrust ? 1.18 : 1.0) * (n.pTranquility ? 1.35 : 1.0)
+        * (n.pSiliconClock ? 1.18 : 1.0) * (n.pSingularity ? 1.40 : 1.0)
         * (w.egypt ? 1.40 : 1.0) * (w.rome ? 2.0 : 1.0) * (w.norse ? 2.20 : 1.0)
-        * (w.camelot ? 2.50 : 1.0) * (w.industrial ? 2.80 : 1.0) * (w.wwii ? 3.20 : 1.0) * (w.apollo ? 3.60 : 1.0),
+        * (w.camelot ? 2.50 : 1.0) * (w.industrial ? 2.80 : 1.0) * (w.wwii ? 3.20 : 1.0) * (w.apollo ? 3.60 : 1.0) * (w.modern ? 4.00 : 1.0),
       bonusMult: (n.pOracleEye ? 1.10 : 1.0) * (n.pPaxImperia ? 1.08 : 1.0) * (n.pRoundTable ? 1.15 : 1.0)
-        * (n.pRailBaron ? 1.15 : 1.0) * (w.greece ? 1.60 : 1.0) * (w.camelot ? 1.15 : 1.0) * (w.industrial ? 1.20 : 1.0),
+        * (n.pRailBaron ? 1.15 : 1.0) * (w.greece ? 1.60 : 1.0) * (w.camelot ? 1.15 : 1.0) * (w.industrial ? 1.20 : 1.0) * (w.modern ? 1.25 : 1.0),
       holdLockBonusPermille: n.pVaultKey ? 6 : 0,
       popScale: (n.pPopAura ? 1.10 : 1.0) * (n.pRoundTable ? 1.15 : 1.0) * (n.pEnigmaBreak ? 1.18 : 1.0)
-        * (n.pTelemetryNet ? 1.20 : 1.0) * (w.apollo ? 1.25 : 1.0),
+        * (n.pTelemetryNet ? 1.20 : 1.0) * (n.pNeuralNet ? 1.20 : 1.0) * (w.apollo ? 1.25 : 1.0),
       eternalQol: Boolean(n.pEternalQol),
       streakCascadeScale: (n.pZeusFlow ? 1.10 : 1.0) * (w.norse ? 1.25 : 1.0) * (w.camelot ? 1.15 : 1.0) * (w.industrial ? 1.20 : 1.0),
       extraWildSym: n.pHephaestus ? 1 : 0,
       extraStripSym: 0,
       tributeScale: (n.pAmbrosia ? 1.35 : 1.0) * (n.pWorldTree ? 1.25 : 1.0) * (n.pHolyGrail ? 1.30 : 1.0)
-        * (n.pCrystalCrown ? 1.35 : 1.0) * (n.pVictoryMedal ? 1.40 : 1.0) * (n.pTranquility ? 1.45 : 1.0),
-      wildAdd: (n.pGladEdge ? 0.25 : 0) + (w.camelot ? 0.25 : 0),
+        * (n.pCrystalCrown ? 1.35 : 1.0) * (n.pVictoryMedal ? 1.40 : 1.0) * (n.pTranquility ? 1.45 : 1.0) * (n.pSingularity ? 1.50 : 1.0),
+      wildAdd: (n.pGladEdge ? 0.25 : 0) + (w.camelot ? 0.25 : 0) + (w.modern ? 1.0 : 0),
       stakeMult: (n.pLegionGold ? 1.15 : 1.0) * (n.pRailBaron ? 1.18 : 1.0),
-      jpSeedMult: (n.pSenateJp ? 1.20 : 1.0) * (n.pDragonFire ? 1.15 : 1.0) * (n.pBrassDynamo ? 1.18 : 1.0) * (n.pFleetCommand ? 1.25 : 1.0) * (n.pLunarOrbit ? 1.30 : 1.0),
-      extraFsSpins: (n.pPaxImperia ? 1 : 0) + (w.rome ? 1 : 0) + (n.pHolyGrail ? 1 : 0) + (n.pVictoryMedal ? 1 : 0) + (w.wwii ? 1 : 0) + (n.pTranquility ? 1 : 0),
+      jpSeedMult: (n.pSenateJp ? 1.20 : 1.0) * (n.pDragonFire ? 1.15 : 1.0) * (n.pBrassDynamo ? 1.18 : 1.0) * (n.pFleetCommand ? 1.25 : 1.0) * (n.pLunarOrbit ? 1.30 : 1.0) * (n.pQuantumLedger ? 1.30 : 1.0),
+      extraFsSpins: (n.pPaxImperia ? 1 : 0) + (w.rome ? 1 : 0) + (n.pHolyGrail ? 1 : 0) + (n.pVictoryMedal ? 1 : 0) + (w.wwii ? 1 : 0) + (n.pTranquility ? 1 : 0) + (n.pSingularity ? 1 : 0),
       extraHoldLives: (w.rome ? 1 : 0) + (w.wwii ? 1 : 0),
-      modOrbBonusPct: (n.pBifrostOrb ? 4 : 0) + (n.pEnigmaBreak ? 5 : 0) + (n.pTelemetryNet ? 5 : 0),
-      patronCdScale: (n.pValkyrieCd ? 0.80 : 1.0) * (n.pFleetCommand ? 0.85 : 1.0) * (n.pLunarOrbit ? 0.85 : 1.0),
+      modOrbBonusPct: (n.pBifrostOrb ? 4 : 0) + (n.pEnigmaBreak ? 5 : 0) + (n.pTelemetryNet ? 5 : 0) + (n.pNeuralNet ? 5 : 0),
+      patronCdScale: (n.pValkyrieCd ? 0.80 : 1.0) * (n.pFleetCommand ? 0.85 : 1.0) * (n.pLunarOrbit ? 0.85 : 1.0) * (n.pQuantumLedger ? 0.85 : 1.0),
     };
   }
 
@@ -577,8 +622,25 @@
       },
       extreme: {
         id: 'extreme', name: 'Extreme', tag: 'DEEP SPACE HUNT', minPrestige: 1,
-        short: 'Lunar Pods & Mission Scatters ONLY · 2× Pop · 2.2× Pays · 2 Pre-Locked 3× Split Reels & 3× FS Mult!',
-        desc: '<strong>BONUS SYMBOLS ONLY</strong> in Base · ~2× Bonus Odds · <strong>2.2× Bonus Pays</strong> · <strong>Apollo Orbital FS starts with 2 Pre-Locked 3× Split Reels &amp; 3× Mission Mult!</strong>',
+        short: 'Lunar Pods & Mission Scatters ONLY · 2 Pre-Locked 3× Split Reels & 3× FS Mult!',
+        desc: '<strong>BONUS SYMBOLS ONLY</strong> in Base · ~2× Bonus Odds · <strong>Apollo Orbital FS starts with 2 Pre-Locked 3× Split Reels &amp; 3× Mission Mult!</strong>',
+      },
+    },
+    modern: {
+      medium: {
+        id: 'medium', name: 'Medium', tag: 'STANDARD STACK', minPrestige: 0,
+        short: '5 Classic Lines + Mixed Tech Pays · 2×/3×/5× Stepper Wilds & steady Auto-Nudges',
+        desc: 'Balanced Silicon Valley 3×3 stepper reels with 5 classic paylines, Any-High / Any-Low mixed tech pays &amp; steady Auto-Nudges.',
+      },
+      high: {
+        id: 'high', name: 'High', tag: 'OVERCLOCKED WILDS', minPrestige: 0,
+        short: 'Extra 2×/3×/5× Stepper Wilds · High Auto-Nudge rate (42%) & low blanks!',
+        desc: 'Thins low Fiber/Dish stops for explosive classic 3-reel hits: <strong>extra Stepper Wilds</strong>, <strong>42% Auto-Nudge rate</strong> &amp; higher Wild multiplier rolls!',
+      },
+      extreme: {
+        id: 'extreme', name: 'Extreme', tag: 'BONUS-ONLY 3×3', minPrestige: 1,
+        short: 'Data Orbs & Tech Scatters ONLY on Base Reels · Data Vault, Overclock FS, Elevator & IPO!',
+        desc: '<strong>BONUS SYMBOLS ONLY</strong> on the 3×3 stepper reels — scan for <strong>3+ Data Orbs</strong>, <strong>Overclock FS</strong>, <strong>Penthouse Elevator</strong> &amp; <strong>Global IPO Bell</strong>!',
       },
     },
   };

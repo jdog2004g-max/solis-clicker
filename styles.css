@@ -179,6 +179,23 @@ html, body {
     0 14px 38px rgba(0, 0, 0, 0.82),
     0 0 38px rgba(72, 186, 255, 0.24);
 }
+/* Era IX: Silicon Valley / Modern Age (Matte Aluminum, Electric Blue & Violet Circuit Glass) */
+.clicker-app.era-modern {
+  background:
+    radial-gradient(ellipse 84% 56% at 22% 14%, rgba(56, 189, 248, 0.20), transparent 62%),
+    radial-gradient(ellipse 68% 48% at 84% 82%, rgba(167, 139, 250, 0.20), transparent 60%),
+    radial-gradient(ellipse 46% 36% at 50% 44%, rgba(52, 211, 153, 0.08), transparent 58%),
+    linear-gradient(180deg, #060b16 0%, #0e172a 52%, #070c18 100%);
+}
+.clicker-app.era-modern .cabinet-outer {
+  background: linear-gradient(160deg, rgba(30, 41, 59, 0.94) 0%, rgba(15, 23, 42, 0.96) 52%, rgba(9, 14, 26, 0.98) 100%);
+  border-color: #38bdf8;
+  box-shadow:
+    inset 0 2px 0 rgba(167, 139, 250, 0.36),
+    inset 0 -3px 14px rgba(0, 0, 0, 0.86),
+    0 14px 38px rgba(0, 0, 0, 0.84),
+    0 0 42px rgba(56, 189, 248, 0.24);
+}
 
 .clicker-app.vol-extreme-app::after {
   content: '';
@@ -277,6 +294,7 @@ html, body {
 .era-tab.active[data-era="industrial"] { background: linear-gradient(180deg, #754116, #3b1e0a); border-color: #f6c854; color: #fff0cc; }
 .era-tab.active[data-era="wwii"] { background: linear-gradient(180deg, #1e4a2c, #0f2618); border-color: #8cf5a2; color: #e6ffec; }
 .era-tab.active[data-era="apollo"] { background: linear-gradient(180deg, #133663, #08182e); border-color: #ffd966; color: #e6f4ff; }
+.era-tab.active[data-era="modern"] { background: linear-gradient(180deg, #0f2948, #1e1b4b); border-color: #38bdf8; color: #e0f2fe; }
 .era-tab.locked { opacity: 0.56; }
 .era-tab.ready-unlock { border-color: #52e3a4; box-shadow: 0 0 12px rgba(82, 227, 164, 0.45); opacity: 1; color: #c7ffe7; }
 .era-tab-title { font-family: var(--font-display); font-size: 11px; font-weight: 800; letter-spacing: 0.05em; }
@@ -502,6 +520,15 @@ html, body {
   overflow: hidden;
   --grid-rows: 3;
 }
+.reels-viewport.grid-3x3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 14%;
+  --grid-rows: 3;
+}
+.reels-viewport.grid-3x3 #reelCol3,
+.reels-viewport.grid-3x3 #reelCol4,
+.reels-viewport.grid-3x3 #reelCol5 { display: none; }
 .reels-viewport.grid-5x3 { grid-template-columns: repeat(5, minmax(0, 1fr)); --grid-rows: 3; }
 .reels-viewport.grid-5x3 .reel-col-extra { display: none; }
 .reels-viewport.grid-6x4 { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; padding: 6px; --grid-rows: 4; }
@@ -685,6 +712,16 @@ html, body {
   border-radius: 8px; padding: 2px;
 }
 .vault-grid-overlay.active { display: grid; }
+.vault-grid-overlay.vault-3x3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, 1fr);
+  gap: 10px;
+  padding: 10px 14%;
+}
+.vault-grid-overlay.vault-3x3.vault-layer2-active {
+  background: radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.24), rgba(88, 28, 135, 0.36) 55%, rgba(8, 12, 24, 0.90) 100%);
+  box-shadow: inset 0 0 28px rgba(192, 132, 252, 0.45);
+}
 .vault-grid-overlay.vault-5x3 { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(3, 1fr); }
 .vault-grid-overlay.vault-6x4 { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(4, 1fr); gap: 6px; }
 .vault-grid-overlay.vault-5x4 { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(4, 1fr); gap: 6px; }
@@ -1314,6 +1351,7 @@ html, body {
 .pantheon-col-hdr.industrial { background: linear-gradient(90deg, rgba(196, 108, 32, 0.30), rgba(112, 54, 18, 0.32)); color: #ffdc82; }
 .pantheon-col-hdr.victory { background: linear-gradient(90deg, rgba(46, 168, 86, 0.28), rgba(24, 72, 48, 0.34)); color: #a4ffbc; }
 .pantheon-col-hdr.apollo { background: linear-gradient(90deg, rgba(56, 152, 232, 0.28), rgba(240, 194, 76, 0.28)); color: #b8e4ff; }
+.pantheon-col-hdr.modern { background: linear-gradient(90deg, rgba(56, 189, 248, 0.28), rgba(167, 139, 250, 0.30)); color: #e0f2fe; }
 
 /* Session Earnings Sparkline & Big Hits History Feed */
 .session-chart-box {
@@ -2468,6 +2506,36 @@ html, body {
   background: radial-gradient(circle, #ffffff 0%, #8cf8ff 52%, transparent 100%);
   box-shadow: 0 0 8px rgba(120, 232, 255, 0.75);
 }
+.amb-mote.amb-modern {
+  background: radial-gradient(circle, #e0f2fe 0%, #38bdf8 48%, #a78bfa 78%, transparent 100%);
+  box-shadow: 0 0 9px rgba(56, 189, 248, 0.78);
+}
+/* Modern Age Classic 3-Reel Stepper: Laser Paylines, Auto-Nudge & Center Wild Lock */
+.modern-payline-glow {
+  fill: none; stroke: #38bdf8; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round;
+  opacity: 0.45; animation: modernLaserPulse 0.75s ease-in-out infinite alternate;
+}
+.modern-payline-core {
+  fill: none; stroke: #e0f2fe; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 260; stroke-dashoffset: 260;
+  animation: modernLaserDraw 0.42s ease-out forwards;
+}
+@keyframes modernLaserDraw { to { stroke-dashoffset: 0; } }
+@keyframes modernLaserPulse { from { opacity: 0.32; } to { opacity: 0.68; } }
+.reel-col.reel-nudge-up { animation: modernNudgeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+.reel-col.reel-nudge-down { animation: modernNudgeDown 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes modernNudgeUp { 0% { transform: translateY(22px); } 100% { transform: translateY(0); } }
+@keyframes modernNudgeDown { 0% { transform: translateY(-22px); } 100% { transform: translateY(0); } }
+.reel-col.modern-center-wild-locked {
+  border-color: #38bdf8 !important;
+  box-shadow: inset 0 0 22px rgba(56, 189, 248, 0.55), 0 0 18px rgba(167, 139, 250, 0.50);
+}
+.modern-stage-shell {
+  padding: 12px 14px; border-radius: 12px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(30, 27, 75, 0.88));
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.25);
+}
 /* Space Age Spectacle: Live Split-Reel Expansion, Satellite Laser Beams, Rocket Ignition Plume & Mission Control CRT */
 .reel-strip-track.reel-split-expanded .sym-cell {
   height: calc(var(--cell-h) * var(--grid-rows, 4) / var(--prev-col-rows, var(--grid-rows, 4)));
@@ -2642,6 +2710,7 @@ html, body {
 .cabinet-outer.skin-brass { border-color: #f6c854 !important; box-shadow: inset 0 2px 0 rgba(255,224,148,0.55), 0 0 38px rgba(232,138,38,0.48) !important; }
 .cabinet-outer.skin-starlight { border-color: #a8ffbe !important; box-shadow: inset 0 2px 0 rgba(230,255,238,0.55), 0 0 40px rgba(92,245,155,0.48) !important; }
 .cabinet-outer.skin-apollo { border-color: #ffe484 !important; box-shadow: inset 0 2px 0 rgba(140,248,255,0.55), 0 0 42px rgba(246,204,98,0.52) !important; }
+.cabinet-outer.skin-modern { border-color: #38bdf8 !important; box-shadow: inset 0 2px 0 rgba(192,132,252,0.58), 0 0 44px rgba(56,189,248,0.56) !important; }
 @keyframes swordSlash {
   0%   { stroke-dashoffset: 90; opacity: 0.2; }
   35%  { stroke-dashoffset: 0; opacity: 1; }
@@ -3018,6 +3087,7 @@ html, body {
   .cascade-mult-pill { font-size: 9.5px; padding: 1px 6px; }
 
   .reels-viewport { gap: 4px; padding: 5px; border-radius: 8px; }
+  .reels-viewport.grid-3x3 { padding: 6px 6%; gap: 7px; }
   .reels-viewport.grid-6x4, .reels-viewport.grid-6x5 { gap: 3px; padding: 4px; }
   .reel-col { border-radius: 6px; }
   .sym-cell { padding: 1px; }
@@ -3026,6 +3096,7 @@ html, body {
   .duel-mult-badge, .rune-spot-badge { font-size: 8.5px; padding: 0 3px; top: 2px; }
   .vault-grid-overlay { inset: 4px; gap: 3px; }
   .vault-cell svg { width: 80%; height: 80%; }
+  .vault-grid-overlay.vault-3x3 { padding: 6px 6%; gap: 7px; }
   .vault-grid-overlay.vault-6x5 { inset: 2px; gap: 2px; padding: 2px; }
   .vault-grid-overlay.vault-6x5 .vault-cell { border-radius: 5px; }
   .vault-grid-overlay.vault-6x5 .vault-cell svg { width: 76%; height: 76%; transform: translateY(-4px); }
@@ -3244,6 +3315,7 @@ html, body {
 .bonus-curtain.curtain-industrial { background: radial-gradient(circle at 50% 45%, rgba(92, 48, 16, 0.95), rgba(18, 12, 8, 0.96)); }
 .bonus-curtain.curtain-wwii { background: radial-gradient(circle at 50% 45%, rgba(20, 58, 34, 0.95), rgba(8, 18, 14, 0.96)); }
 .bonus-curtain.curtain-apollo { background: radial-gradient(circle at 50% 45%, rgba(16, 44, 86, 0.95), rgba(5, 10, 22, 0.96)); }
+.bonus-curtain.curtain-modern { background: radial-gradient(circle at 50% 45%, rgba(15, 28, 62, 0.96), rgba(30, 18, 62, 0.96)); }
 .bonus-curtain-bar {
   position: absolute; top: 0; bottom: 0; width: 32%; left: -36%;
   background: linear-gradient(90deg, transparent, rgba(255, 232, 150, 0.32), transparent);
