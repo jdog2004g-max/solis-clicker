@@ -8251,6 +8251,19 @@
       dom.modeBadge.className = 'mode-pill vault-pill';
       dom.modeBadge.textContent = layerNum === 2 ? 'DATA VAULT · LAYER 2 (2×)' : 'DATA VAULT · LAYER 1';
 
+      if (layerNum === 1) {
+        await showCabinetOverlay({
+          kicker: 'SILICON SECURITY BREACHED!',
+          title: 'DATA VAULT DUAL-LAYER HOLD & SPIN',
+          amount: `${Object.keys(locked).length} / 9 DATA ORBS LOCKED`,
+          sub: 'Overclock, AI Clone, Cloud Sync, Backup Battery & Hardware Wallet · Fill 9/9 for ×1.5 & unlock Layer 2 (2× Orbs)!',
+          btnText: 'ENTER VAULT',
+          autoMs: 2200,
+          tierCls: 'tier-mega',
+        });
+      }
+
+      const cellH = Math.max(46, Math.round(getCellHeight() * 0.96));
       let guard = 0;
       while (lives > 0 && Object.keys(locked).length < totalCells && guard < 45) {
         guard++;
@@ -8272,34 +8285,45 @@
             if (locked[k]) continue;
             const cellEl = dom.vaultOverlay.querySelector(`[data-vcell="${k}"]`);
             if (!cellEl) continue;
-            const didHit = csprngInt(1000) < hitPermille;
-            let trackHtml = '';
-            const count = isSusp ? 7 : 5;
-            for (let i = 0; i < count; i++) {
-              const showOrb = i === 0 ? didHit : csprngInt(100) < 35;
-              trackHtml += `<div class="vault-spin-slot">${showOrb ? orbSvg : '<div class="vault-empty-dot"></div>'}</div>`;
-            }
-            cellEl.innerHTML = `<div class="vault-spin-track">${trackHtml}</div>`;
-            const trackEl = cellEl.querySelector('.vault-spin-track');
-            const startY = -(count - 1) * (cellEl.clientHeight || 68);
-            const durMs = Math.round((isSusp ? 560 : 340) + c * 70 + r * 45) / getActiveBonusSpeed();
 
+            const didHit = csprngInt(1000) < hitPermille;
+            let item = null;
             if (didHit) {
-              newlyLocked.add(k);
               if (csprngInt(1000) < specialPermille) {
                 const sp = E.drawEraHoldSpecial('modern', livesState.maxLives < 5);
                 const res = E.resolveEraHoldSpecial('modern', sp, c, r, 3, 3, locked, stake * layerMult, h, livesState, jp, state.progMults);
-                locked[k] = res.item;
-                if (res.item.tier) hitTiers.add(res.item.tier);
-                if (res.targets && res.targets.length) res.targets.forEach((tk) => boostedSet.add(tk));
-                specialEvents.push({ key: k, specialId: sp.id, beamColor: res.beamColor, targets: res.targets || [], actionTag: res.actionTag });
+                item = res.item;
+                if (item.tier) hitTiers.add(item.tier);
+                if (res.targets && res.targets.length) for (const tk of res.targets) boostedSet.add(tk);
+                specialEvents.push({ srcCol: c, srcRow: r, targets: res.targets || [], beamColor: res.beamColor, actionTag: res.actionTag, soundKind: res.soundKind });
                 specialMsg = res.hudMsg;
               } else {
                 const p = E.drawEraOrbPrize('modern', hasMastery());
                 if (p.tier) hitTiers.add(p.tier);
-                locked[k] = { val: getOrbCreditValue(p, stake) * layerMult, tier: p.tier, specialId: null };
+                item = { val: getOrbCreditValue(p, stake) * layerMult, tier: p.tier, specialId: null };
               }
+              locked[k] = item;
+              newlyLocked.add(k);
             }
+
+            const fillerCnt = (isSusp ? 9 : 5) + c * 2;
+            let trackHtml = '';
+            if (didHit) {
+              const tc = item.tier ? ` tier-${item.tier.toLowerCase()}` : '';
+              const art = item.specialId ? E.getEraHoldSpecialSVG('modern', item.specialId) : orbSvg;
+              trackHtml += `<div class="vault-mini-item">${art}<span class="orb-label-badge${tc}">${item.tier || fmtNum(item.val, 0)}</span></div>`;
+            } else {
+              trackHtml += `<div class="vault-mini-item"><div class="vault-blank-glyph"></div></div>`;
+            }
+            for (let f = 0; f < fillerCnt; f++) {
+              trackHtml += `<div class="vault-mini-item blur-orb">${f % 2 === 0 ? orbSvg : '<div class="vault-blank-glyph"></div>'}</div>`;
+            }
+            cellEl.classList.toggle('vault-suspense', isSusp);
+            cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
+            const trackEl = cellEl.firstElementChild;
+            const startY = -fillerCnt * cellH;
+            trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
+            const durMs = ((isSusp ? 720 : 440) + c * 90 + r * 28) / (getMotorMult() * getBonusSpeed());
             cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
           }
         }
@@ -8332,26 +8356,33 @@
     };
 
     dom.vaultOverlay.classList.add('active');
-    const l1 = await runLayerLive(1, 1, initCoords);
-    let total = l1.sum;
+    if (dom.cabinetOuter) dom.cabinetOuter.classList.add('vault-active');
+    let l1 = { sum: 0, filled: false, cnt: 0 };
+    let total = 0;
     let reachedL2 = false;
     let isGrand = false;
+    try {
+      l1 = await runLayerLive(1, 1, initCoords);
+      total = l1.sum;
 
-    if (l1.filled) {
-      reachedL2 = true;
-      sfx.win(2, 4); spawnCoinShower(28);
-      dom.modeInfo.textContent = '9/9 LAYER 1 COMPLETE (×1.5)! UNLOCKING LAYER 2 — ALL ORBS 2×!';
-      await sleep(scaleBonusMs(920, 320));
-      const l2 = await runLayerLive(2, 2, null);
-      total += l2.sum;
-      if (l2.filled) {
-        isGrand = true;
-        total += (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale('modern') * stake;
-        state.progMults.GRAND = 0;
-        state.stats.grands++;
+      if (l1.filled) {
+        reachedL2 = true;
+        sfx.win(2, 4); spawnCoinShower(28);
+        dom.modeInfo.textContent = '9/9 LAYER 1 COMPLETE (×1.5)! UNLOCKING LAYER 2 — ALL ORBS 2×!';
+        await sleep(scaleBonusMs(920, 320));
+        const l2 = await runLayerLive(2, 2, null);
+        total += l2.sum;
+        if (l2.filled) {
+          isGrand = true;
+          total += (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale('modern') * stake;
+          state.progMults.GRAND = 0;
+          state.stats.grands++;
+        }
       }
+    } finally {
+      dom.vaultOverlay.classList.remove('active', 'vault-layer2-active');
+      if (dom.cabinetOuter) dom.cabinetOuter.classList.remove('vault-active');
     }
-    dom.vaultOverlay.classList.remove('active', 'vault-layer2-active');
     for (const t of hitTiers) state.progMults[t] = 0;
 
     state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
