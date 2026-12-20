@@ -412,25 +412,7 @@ html, body {
 .cabinet-outer.grid-5row.has-jp.has-vessels { --cell-h: 60px; }
 
 /* Dramatic Suspense Banner hovering at top of Viewport */
-.suspense-banner {
-  display: none;
-  position: absolute;
-  top: 10px; left: 50%; transform: translateX(-50%);
-  z-index: 10;
-  padding: 4px 14px;
-  border-radius: 999px;
-  font-family: var(--font-display);
-  font-size: 12px; font-weight: 800; letter-spacing: 0.1em;
-  pointer-events: none;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.85);
-  animation: suspBannerPulse 0.36s ease-in-out infinite alternate;
-}
-.suspense-banner.active { display: inline-flex; align-items: center; gap: 6px; }
-.suspense-banner.kind-scatter { background: linear-gradient(90deg, #0a254d, #16488a, #0a254d); border: 1.5px solid #9ad0ff; color: #e6f4ff; }
-.suspense-banner.kind-orb, .suspense-banner.kind-dual, .suspense-banner.kind-sun {
-  background: linear-gradient(90deg, #4f1c05, #9c4a0a, #4f1c05); border: 1.5px solid #ffe07d; color: #fff6cf;
-}
-@keyframes suspBannerPulse { from { transform: translateX(-50%) scale(0.98); } to { transform: translateX(-50%) scale(1.04); } }
+.suspense-banner { display: none; }
 
 .reel-col {
   position: relative; height: calc(var(--cell-h) * var(--grid-rows, 3)); border-radius: 8px; overflow: hidden;
@@ -470,16 +452,7 @@ html, body {
 }
 @keyframes beamRace { 0% { top: -60%; } 100% { top: 110%; } }
 
-.suspense-badge {
-  display: none; position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%);
-  z-index: 7; padding: 2px 7px; border-radius: 5px;
-  font-family: var(--font-display); font-size: 11px; font-weight: 800; white-space: nowrap; pointer-events: none;
-}
-.reel-col.suspense-active .suspense-badge { display: block; }
-.reel-col.suspense-scatter .suspense-badge { background: rgba(10, 32, 66, 0.95); border: 1px solid #96d0ff; color: #dff0ff; }
-.reel-col.suspense-orb .suspense-badge, .reel-col.suspense-dual .suspense-badge, .reel-col.suspense-sun .suspense-badge {
-  background: rgba(68, 24, 4, 0.95); border: 1px solid #ffe07d; color: #fff4c4;
-}
+.suspense-badge { display: none; }
 
 .reel-strip-track {
   position: absolute; left: 0; right: 0; top: 0;

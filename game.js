@@ -2290,18 +2290,7 @@
       if (c > 0 && (orbNeed || scNeed || topTease)) {
         suspStage++;
         const kind = (orbNeed && scNeed) ? 'dual' : orbNeed ? 'orb' : scNeed ? 'scatter' : 'sun';
-        const needOrbs = 6 - orbSoFar;
-        const orbWord = eraId() === 'greece' ? 'PEARL' : eraId() === 'rome' ? 'COIN' : eraId() === 'norse' ? 'BIFROST' : 'SUN';
-        const bonusWord = eraId() === 'greece' ? 'POSEIDON' : eraId() === 'rome' ? 'CAESAR' : eraId() === 'norse' ? 'VALHALLA' : 'VAULT';
-        const badge = kind === 'dual' ? 'DOUBLE BONUS!'
-          : kind === 'orb' ? (needOrbs === 1 ? `1 ${orbWord} TO BONUS!` : `${needOrbs} TO ${bonusWord}!`)
-          : kind === 'scatter' ? '1 MORE TO BONUS!'
-          : `${c + 1}× ${topSym} TEASE!`;
-        const banner = kind === 'dual' ? 'DOUBLE BONUS CLOSE CALL!'
-          : kind === 'orb' ? (needOrbs === 1 ? `ONLY 1 MORE ${orbWord} TO TRIGGER ${bonusWord}!` : `${needOrbs} MORE ${orbWord}S FOR ${bonusWord}!`)
-          : kind === 'scatter' ? 'ONE MORE SCATTER GUARANTEES BONUS!'
-          : `${(cfg.symMeta[topSym] || topSym).toUpperCase()} BIG HIT INCOMING!`;
-        suspInfo[c] = { stage: suspStage, kind, badge, banner };
+        suspInfo[c] = { stage: suspStage, kind };
       }
 
       let hasTopOrW = false;
@@ -2374,9 +2363,6 @@
             m.suspLit = true;
             const colEl = dom.reelCols[m.c];
             colEl.classList.add('suspense-active', `suspense-${m.susp.kind}`);
-            dom.suspBadges[m.c].textContent = m.susp.badge;
-            dom.suspenseBanner.className = `suspense-banner active kind-${m.susp.kind}`;
-            dom.suspenseBanner.textContent = m.susp.banner;
             dom.cabinetOuter.classList.remove('tension-scatter', 'tension-orb', 'tension-dual', 'tension-sun');
             dom.cabinetOuter.classList.add(`tension-${m.susp.kind}`);
 
