@@ -9,12 +9,12 @@
   <meta name="apple-mobile-web-app-title" content="Solis Clicker" />
   <meta name="theme-color" content="#120e0a" />
   <title>Solis Clicker — Sanctum of Solis Slot Incremental</title>
-  <link rel="manifest" href="manifest.json?v=6" />
+  <link rel="manifest" href="manifest.json?v=7" />
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png" />
   <link rel="icon" type="image/png" sizes="180x180" href="icon-180.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a1208'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23f6d378'/%3E%3Cpolygon points='16,6 19,16 16,26 13,16' fill='%23b82328'/%3E%3C/svg%3E" />
   <meta name="description" content="Authentic slot-first incremental game built on the Sanctum of Solis 243-Ways Web Crypto CSPRNG engine with true slow-burn Prestige pacing, Relic Crafting, Temple Bounties, Pick-a-Relic Free Spins, and flying-orb Sun Vault Hold & Respin." />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <div id="app" class="clicker-app" data-mobile-view="play">
@@ -90,6 +90,25 @@
       </button>
 
       <div class="top-actions" id="topActionsDrawer">
+        <button id="btnDesktopSpeed" class="pill-btn desktop-only-speed" type="button" aria-expanded="false" title="Adjust Regular Spin Speed &amp; Bonus / Pop-up Speed">Speed: 1×</button>
+        <div id="speedDialsPanel" class="speed-dials-panel" aria-label="Spin and Bonus Speed Settings">
+          <div class="speed-dial-row">
+            <div class="speed-dial-head">
+              <span>Regular Spin Speed</span>
+              <strong id="spinSpeedVal">1.0×</strong>
+            </div>
+            <input id="rngSpinSpeed" class="speed-range" type="range" min="0" max="4" step="1" value="2" aria-label="Regular Spin Speed" />
+            <div class="speed-ticks"><span>0.5×</span><span>0.75×</span><span>1×</span><span>1.5×</span><span>2.25×</span></div>
+          </div>
+          <div class="speed-dial-row">
+            <div class="speed-dial-head">
+              <span>Bonus &amp; Pop-up Speed</span>
+              <strong id="bonusSpeedVal">1.0×</strong>
+            </div>
+            <input id="rngBonusSpeed" class="speed-range" type="range" min="0" max="4" step="1" value="2" aria-label="Bonus and Pop-up Speed" />
+            <div class="speed-ticks"><span>0.5×</span><span>0.75×</span><span>1×</span><span>1.5×</span><span>2.25×</span></div>
+          </div>
+        </div>
         <button id="btnFastBonus" class="pill-btn" type="button" style="display:none;" title="Toggle interactive or instant auto-resolved bonus rounds">Bonus: Interactive</button>
         <button id="btnFxMode" class="pill-btn active" type="button" title="Toggle Full or Low visual effects for maximum FPS">FX: Full</button>
         <button id="btnNotation" class="pill-btn" type="button" title="Switch K/M/B/T and Scientific notation">Format: K/M/B</button>
@@ -593,8 +612,8 @@
     <div id="toastStack" class="toast-stack" aria-live="polite"></div>
   </div>
 
-  <script src="math.js?v=6"></script>
-  <script src="eras.js?v=6"></script>
-  <script src="game.js?v=6"></script>
+  <script src="math.js?v=7"></script>
+  <script src="eras.js?v=7"></script>
+  <script src="game.js?v=7"></script>
 </body>
 </html>

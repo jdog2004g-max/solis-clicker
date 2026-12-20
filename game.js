@@ -113,6 +113,8 @@
       soundOn: true,
       lowFx: false,
       wakeLockOn: true,
+      spinSpeedIdx: 2,
+      bonusSpeedIdx: 2,
       buyMode: '1',
       eras: {
         egypt: defaultEraState('egypt'),
@@ -193,6 +195,8 @@
       soundOn: p.soundOn !== false,
       lowFx: Boolean(p.lowFx),
       wakeLockOn: p.wakeLockOn !== false,
+      spinSpeedIdx: (typeof p.spinSpeedIdx === 'number' && p.spinSpeedIdx >= 0 && p.spinSpeedIdx <= 4) ? Math.round(p.spinSpeedIdx) : 2,
+      bonusSpeedIdx: (typeof p.bonusSpeedIdx === 'number' && p.bonusSpeedIdx >= 0 && p.bonusSpeedIdx <= 4) ? Math.round(p.bonusSpeedIdx) : 2,
       buyMode: (p.buyMode === '5' || p.buyMode === 'all') ? p.buyMode : '1',
       eras,
       lastSavedAt: p.lastSavedAt || Date.now(),
@@ -299,6 +303,43 @@
     return Math.min(5, base);
   }
   function getEffMotorLevel(erSt = state) { return Math.min(4, (erSt.upg.reelMotor || 0) + (erSt.astral.aSpark || 0)); }
+  const SPEED_STEPS = [0.5, 0.75, 1.0, 1.5, 2.25];
+  function getRegularSpinSpeed() { return SPEED_STEPS[rootState.spinSpeedIdx ?? 2] || 1.0; }
+  function getBonusSpeed() { return SPEED_STEPS[rootState.bonusSpeedIdx ?? 2] || 1.0; }
+  function getActiveSpinSpeed() { return runtime.phase === 'BONUS' ? getBonusSpeed() : getRegularSpinSpeed(); }
+  function scaleBonusMs(ms, minMs = 90) { return Math.max(minMs, Math.round(ms / getBonusSpeed())); }
+
+  function updateSpeedDialsUI() {
+    const rSpd = getRegularSpinSpeed();
+    const bSpd = getBonusSpeed();
+    const fmtSpd = (v) => `${v === 1 ? '1.0' : v}×`;
+    if (dom.rngSpinSpeed) dom.rngSpinSpeed.value = String(rootState.spinSpeedIdx ?? 2);
+    if (dom.rngBonusSpeed) dom.rngBonusSpeed.value = String(rootState.bonusSpeedIdx ?? 2);
+    setText(dom.spinSpeedVal, fmtSpd(rSpd));
+    setText(dom.bonusSpeedVal, fmtSpd(bSpd));
+    if (dom.btnDesktopSpeed) {
+      const label = rSpd === bSpd ? `Speed: ${rSpd}×` : `Speed: ${rSpd}× / ${bSpd}×`;
+      setText(dom.btnDesktopSpeed, label);
+      dom.btnDesktopSpeed.classList.toggle('active', rSpd !== 1 || bSpd !== 1);
+    }
+  }
+
+  function buildWheelLabelsSVG(segments) {
+    const cx = 110, cy = 110;
+    const spokes = [0, 60, 120, 180, 240, 300].map((deg) => {
+      const rad = (deg * Math.PI) / 180;
+      const x2 = (cx + 108 * Math.sin(rad)).toFixed(1);
+      const y2 = (cy - 108 * Math.cos(rad)).toFixed(1);
+      return `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="rgba(255,228,140,0.65)" stroke-width="1.8"/>`;
+    }).join('');
+    const labels = segments.map((s) => `
+      <g transform="rotate(${s.angle} ${cx} ${cy})">
+        <text x="${cx}" y="35" text-anchor="middle" fill="#fff8d6" stroke="rgba(0,0,0,0.85)" stroke-width="3" paint-order="stroke" font-family="Georgia,serif" font-weight="800" font-size="13">${s.shortTop}</text>
+        <text x="${cx}" y="49" text-anchor="middle" fill="#ffe082" stroke="rgba(0,0,0,0.85)" stroke-width="2.4" paint-order="stroke" font-family="monospace" font-weight="800" font-size="9">${s.shortSub}</text>
+      </g>`).join('');
+    return `<svg class="wheel-labels-svg" viewBox="0 0 220 220" aria-hidden="true">${spokes}${labels}</svg>`;
+  }
+
   function getAutoIntervalMs(erSt = state) { return AUTO_INTERVALS_MS[getEffAutoLevel(erSt)]; }
   function getMotorMult(erSt = state) {
     const speedBoost = (erSt === state ? (getActivePatron().passive?.speedMult || 1) : 1);
@@ -683,6 +724,9 @@
     offDetail: $('offDetail'), btnClaimOffline: $('btnClaimOffline'), toastStack: $('toastStack'),
 
     btnMobileSettings: $('btnMobileSettings'), topActionsDrawer: $('topActionsDrawer'),
+    btnDesktopSpeed: $('btnDesktopSpeed'), speedDialsPanel: $('speedDialsPanel'),
+    rngSpinSpeed: $('rngSpinSpeed'), rngBonusSpeed: $('rngBonusSpeed'),
+    spinSpeedVal: $('spinSpeedVal'), bonusSpeedVal: $('bonusSpeedVal'),
     btnWakeLock: $('btnWakeLock'), btnReloadApp: $('btnReloadApp'),
     playBountyPill: $('playBountyPill'), playBountyText: $('playBountyText'), playBountyReward: $('playBountyReward'),
     mobileBottomBar: $('mobileBottomBar'), mobileNavBar: $('mobileNavBar'),
@@ -918,13 +962,14 @@
       dom.winCalloutBar.classList.remove('has-win');
       return Promise.resolve();
     }
+    const effDur = Math.max(120, Math.round(durationMs / getActiveSpinSpeed()));
     dom.winCalloutBar.classList.add('has-win');
     const start = performance.now();
     let lastTick = 0;
     return new Promise((resolve) => {
       function step(now) {
         if (tok !== runtime.countUpToken) { resolve(); return; }
-        const t = Math.min(1, (now - start) / durationMs);
+        const t = Math.min(1, (now - start) / effDur);
         const eased = 1 - Math.pow(1 - t, 3);
         dom.winTallyNum.textContent = `+${fmtNum(targetAmount * eased)}`;
         if (now - lastTick > 75 && t < 0.96) { lastTick = now; sfx.coinTick(t); }
@@ -1043,7 +1088,35 @@
   let wakeLockSentinel = null;
   async function syncWakeLock() {
     const supported = typeof navigator !== 'undefined' && 'wakeLock' in navigator;
-    if (dom.btnWakeLock) {
+    if (dom.btnDesktopSpeed && dom.speedDialsPanel) {
+    dom.btnDesktopSpeed.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const open = dom.speedDialsPanel.classList.toggle('open');
+      dom.btnDesktopSpeed.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.addEventListener('click', (ev) => {
+      if (dom.speedDialsPanel.classList.contains('open') && !ev.target.closest('#speedDialsPanel') && !ev.target.closest('#btnDesktopSpeed')) {
+        dom.speedDialsPanel.classList.remove('open');
+        dom.btnDesktopSpeed.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+  if (dom.rngSpinSpeed) {
+    dom.rngSpinSpeed.addEventListener('input', () => {
+      rootState.spinSpeedIdx = Math.max(0, Math.min(4, Number(dom.rngSpinSpeed.value)));
+      updateSpeedDialsUI();
+      scheduleSaveState();
+    });
+  }
+  if (dom.rngBonusSpeed) {
+    dom.rngBonusSpeed.addEventListener('input', () => {
+      rootState.bonusSpeedIdx = Math.max(0, Math.min(4, Number(dom.rngBonusSpeed.value)));
+      updateSpeedDialsUI();
+      scheduleSaveState();
+    });
+  }
+
+  if (dom.btnWakeLock) {
       if (!supported) {
         setText(dom.btnWakeLock, 'Wake Lock: N/A');
         dom.btnWakeLock.classList.remove('active');
@@ -1141,7 +1214,7 @@
     dom.cabinetOverlay.classList.add('active');
     return new Promise((resolve) => {
       runtime.overlayResolver = resolve;
-      if (autoMs > 0) runtime.overlayTimer = setTimeout(() => dismissCabinetOverlay(true), autoMs);
+      if (autoMs > 0) runtime.overlayTimer = setTimeout(() => dismissCabinetOverlay(true), scaleBonusMs(autoMs, 350));
     });
   }
 
@@ -1205,7 +1278,7 @@
             b.querySelector('.seal-desc').textContent = bi === idx ? 'WON!' : o.desc;
           });
           dom.ovSub.textContent = `Seal cracked! Granted ${chosen.title} for this entire Free Spins bonus!`;
-          await sleep(1100);
+          await sleep(scaleBonusMs(1100, 320));
           dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
           dom.ovCustomArea.innerHTML = '';
           dom.ovBtn.style.display = 'inline-block';
@@ -1628,7 +1701,7 @@
     const { label = 'ZEUS' } = opts;
     const { cols, rows } = eraMeta();
     const cellH = getCellHeight();
-    const speedFactor = Math.min(1.45, Math.sqrt(getMotorMult()));
+    const speedFactor = Math.min(2.6, Math.sqrt(getMotorMult()) * getActiveSpinSpeed());
 
     setAmbienceIntensity(true);
 
@@ -1764,7 +1837,7 @@
     const { label = 'RUNES' } = opts;
     const { cols, rows } = eraMeta();
     const cellH = getCellHeight();
-    const speedFactor = Math.min(1.45, Math.sqrt(getMotorMult()));
+    const speedFactor = Math.min(2.6, Math.sqrt(getMotorMult()) * getActiveSpinSpeed());
 
     setAmbienceIntensity(true);
 
@@ -1926,9 +1999,10 @@
       dom.fxOverlaySvg.innerHTML = svgHtml;
     }
 
+    const duelSpeed = Math.min(2.4, Math.sqrt(getMotorMult()) * getActiveSpinSpeed());
     sfx.duelClash();
     if (maxMult >= 5) triggerCabinetShake();
-    await sleep(Math.round(210 / Math.min(1.35, Math.sqrt(getMotorMult()))));
+    await sleep(Math.round(210 / duelSpeed));
 
     renderStaticGrid(grid, orbPrizes, wildMult, stake, {
       winCellMask, anyWin, duelMults, stickyMap,
@@ -1936,7 +2010,7 @@
     });
 
     spawnGridWinPopup(pts, popupLabel || `GLADIATOR DUEL ${maxMult}×!`, 'rome-duel-pop');
-    await sleep(Math.round(270 / Math.min(1.35, Math.sqrt(getMotorMult()))));
+    await sleep(Math.round(270 / duelSpeed));
     clearFxOverlay();
   }
 
@@ -2089,7 +2163,7 @@
     const cfg = eraCfg();
     const { cols, rows } = eraMeta();
     const cellH = getCellHeight();
-    const motorSpeed = getMotorMult();
+    const motorSpeed = getMotorMult() * getActiveSpinSpeed();
     const orbSym = cfg.orbSym, topSym = cfg.topSym;
     const isSc = cfg.isScatter, isW = cfg.isWild;
 
@@ -2495,7 +2569,7 @@
           const startY = -fillerCnt * cellH;
           trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
 
-          const durMs = ((isVaultSuspense ? 780 : 480) + c * 110 + r * 35) / getMotorMult();
+          const durMs = ((isVaultSuspense ? 780 : 480) + c * 110 + r * 35) / (getMotorMult() * getBonusSpeed());
           cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
         }
       }
@@ -2516,7 +2590,7 @@
       }
       renderVaultStatic(newlyLocked, boostedSet);
       dom.modeRight.textContent = `${Object.keys(locked).length} / 15 ORBS`;
-      await sleep(Math.round(380 / getMotorMult()));
+      await sleep(Math.round(380 / (getMotorMult() * getBonusSpeed())));
     }
 
     let total = Object.values(locked).reduce((a, x) => a + x.val, 0);
@@ -2738,7 +2812,7 @@
 
       dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
       updateHud();
-      await sleep(Math.round(380 / getMotorMult()));
+      await sleep(Math.round(380 / (getMotorMult() * getBonusSpeed())));
     }
 
     recordFreeSpinMilestoneFeats(mask);
@@ -2903,7 +2977,7 @@
           const trackEl = cellEl.firstElementChild;
           const startY = -fillerCnt * cellH;
           trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
-          const durMs = ((isSusp ? 740 : 450) + c * 85 + r * 28) / getMotorMult();
+          const durMs = ((isSusp ? 740 : 450) + c * 85 + r * 28) / (getMotorMult() * getBonusSpeed());
           cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
         }
       }
@@ -2923,7 +2997,7 @@
       }
       renderBoard(newlyLocked, boostedSet);
       dom.modeRight.textContent = `${Object.keys(locked).length} / 24 PEARLS`;
-      await sleep(Math.round(350 / getMotorMult()));
+      await sleep(Math.round(350 / (getMotorMult() * getBonusSpeed())));
     }
 
     let total = Object.values(locked).reduce((a, x) => a + x.val, 0);
@@ -3026,7 +3100,7 @@
       }
       dom.modeRight.textContent = `${spinsLeft} LEFT · ${globalMult.toFixed(1)}×`;
       updateHud();
-      await sleep(Math.round(320 / getMotorMult()));
+      await sleep(Math.round(320 / (getMotorMult() * getBonusSpeed())));
     }
     hideCascadeMultPill();
 
@@ -3053,12 +3127,12 @@
     const h = eraHelpers();
     const jp = E.GREECE_JACKPOTS;
     const segments = [
-      { label: '18× DRACHMAS',  angle: 30,  kind: 'cash', mult: 18 },
-      { label: 'MINI JACKPOT',  angle: 90,  kind: 'jp',   tier: 'MINI' },
-      { label: '35× DRACHMAS',  angle: 150, kind: 'cash', mult: 35 },
-      { label: 'MINOR JACKPOT', angle: 210, kind: 'jp',   tier: 'MINOR' },
-      { label: 'SUPER OLYMPUS FS', angle: 270, kind: 'fs' },
-      { label: 'MAJOR JACKPOT', angle: 330, kind: 'jp',   tier: 'MAJOR' },
+      { label: '18× DRACHMAS',     shortTop: '18×',   shortSub: 'DRACHMAS', angle: 30,  kind: 'cash', mult: 18 },
+      { label: 'MINI JACKPOT',     shortTop: 'MINI',  shortSub: 'JACKPOT',  angle: 90,  kind: 'jp',   tier: 'MINI' },
+      { label: '35× DRACHMAS',     shortTop: '35×',   shortSub: 'DRACHMAS', angle: 150, kind: 'cash', mult: 35 },
+      { label: 'MINOR JACKPOT',    shortTop: 'MINOR', shortSub: 'JACKPOT',  angle: 210, kind: 'jp',   tier: 'MINOR' },
+      { label: 'SUPER OLYMPUS FS', shortTop: 'SUPER', shortSub: '3× FS',    angle: 270, kind: 'fs' },
+      { label: 'MAJOR JACKPOT',    shortTop: 'MAJOR', shortSub: 'JACKPOT',  angle: 330, kind: 'jp',   tier: 'MAJOR' },
     ];
     const weights = [28, 22, 18, 13, 13, 6];
     const roll = csprngInt(100);
@@ -3091,7 +3165,7 @@
     dom.ovCustomArea.innerHTML = `
       <div class="wheel-wrap">
         <div class="wheel-pointer"></div>
-        <div id="oracleWheelDisc" class="wheel-disc"><div class="wheel-hub">DELPHI<br>FATE</div></div>
+        <div id="oracleWheelDisc" class="wheel-disc">${buildWheelLabelsSVG(segments)}<div class="wheel-hub">DELPHI<br>FATE</div></div>
       </div>
       <div style="font-size:11px;color:#b8d4f0;margin-bottom:10px;">Prizes: 18× · 35× · MINI · MINOR · MAJOR · SUPER 3× OLYMPUS FS</div>
       <button id="btnSpinOracleWheel" class="overlay-cta" type="button">SPIN WHEEL OF FATE</button>`;
@@ -3103,12 +3177,14 @@
         ev.stopPropagation();
         btn.disabled = true;
         sfx.vesselPop();
+        const bSpd = getBonusSpeed();
+        disc.style.transitionDuration = `${(2.4 / bSpd).toFixed(2)}s`;
         const targetRot = 1440 + (360 - chosen.angle);
         disc.style.transform = `rotate(${targetRot}deg)`;
-        await sleep(2550);
+        await sleep(scaleBonusMs(2550, 620));
         sfx.win(2, 4); triggerCabinetShake(); spawnCoinShower(34);
         dom.ovSub.textContent = `THE ORACLE DECREES: ${chosen.label}!`;
-        await sleep(1100);
+        await sleep(scaleBonusMs(1100, 320));
         dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
         dom.ovCustomArea.innerHTML = '';
         dom.ovBtn.style.display = 'inline-block';
@@ -3193,7 +3269,7 @@
               btn.querySelector('.seal-title').textContent = 'MINOTAUR!';
               btn.querySelector('.seal-desc').textContent = 'Salvage 25%';
               dom.ovSub.textContent = 'The Minotaur roared! You escaped with 25% Golden Fleece salvage!';
-              await sleep(1100);
+              await sleep(scaleBonusMs(1100, 320));
               const salvage = Math.max(4, bankMult * 0.25) * h.bonusPayMult * stake;
               resolve(salvage);
             } else {
@@ -3202,7 +3278,7 @@
               btn.classList.add('chosen');
               btn.querySelector('.seal-title').textContent = `+${prizeMult}× FLEECE!`;
               btn.querySelector('.seal-desc').textContent = 'SAFE!';
-              await sleep(750);
+              await sleep(scaleBonusMs(750, 240));
               floor++;
               if (floor >= 5) {
                 sfx.win(2, 5); spawnCoinShower(48);
@@ -3384,7 +3460,7 @@
           const trackEl = cellEl.firstElementChild;
           const startY = -fillerCnt * cellH;
           trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
-          const durMs = ((isSusp ? 740 : 450) + c * 95 + r * 30) / getMotorMult();
+          const durMs = ((isSusp ? 740 : 450) + c * 95 + r * 30) / (getMotorMult() * getBonusSpeed());
           cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
         }
       }
@@ -3404,7 +3480,7 @@
       }
       renderBoard(newlyLocked, boostedSet);
       dom.modeRight.textContent = `${Object.keys(locked).length} / 20 COINS`;
-      await sleep(Math.round(350 / getMotorMult()));
+      await sleep(Math.round(350 / (getMotorMult() * getBonusSpeed())));
     }
 
     let total = Object.values(locked).reduce((a, x) => a + x.val, 0);
@@ -3527,7 +3603,7 @@
       }
       dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
       updateHud();
-      await sleep(Math.round(320 / getMotorMult()));
+      await sleep(Math.round(320 / (getMotorMult() * getBonusSpeed())));
     }
 
     state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
@@ -3591,7 +3667,7 @@
 
     let winner = 0, laps = 0;
     while (laps < 40) {
-      await sleep(340);
+      await sleep(scaleBonusMs(340, 110));
       laps++;
       const roll = csprngInt(100);
       let acc = 0, pick = 0;
@@ -3614,7 +3690,7 @@
     dom.ovAmount.style.display = 'block';
     dom.ovAmount.textContent = `+${fmtNum(total)} Dn`;
     dom.ovSub.textContent = `${winRacer.name} WINS THE CIRCUS MAXIMUS!`;
-    await sleep(1600);
+    await sleep(scaleBonusMs(1600, 420));
 
     dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
     dom.ovCustomArea.innerHTML = '';
@@ -3762,7 +3838,7 @@
           const trackEl = cellEl.firstElementChild;
           const startY = -fillerCnt * cellH;
           trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
-          const durMs = ((isSusp ? 720 : 440) + c * 80 + r * 24) / getMotorMult();
+          const durMs = ((isSusp ? 720 : 440) + c * 80 + r * 24) / (getMotorMult() * getBonusSpeed());
           cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
         }
       }
@@ -3781,7 +3857,7 @@
       }
       renderBoard(newlyLocked, boostedSet);
       dom.modeRight.textContent = `${Object.keys(locked).length} / 30 ORBS`;
-      await sleep(Math.round(330 / getMotorMult()));
+      await sleep(Math.round(330 / (getMotorMult() * getBonusSpeed())));
     }
 
     let total = Object.values(locked).reduce((a, x) => a + x.val, 0);
@@ -3891,7 +3967,7 @@
       }
       dom.modeRight.textContent = `${spinsLeft} LEFT · +${fmtNum(bonusTotal)}`;
       updateHud();
-      await sleep(Math.round(310 / getMotorMult()));
+      await sleep(Math.round(310 / (getMotorMult() * getBonusSpeed())));
     }
     hideCascadeMultPill();
 
@@ -3919,12 +3995,12 @@
     const h = eraHelpers();
     const jp = E.NORSE_JACKPOTS;
     const segments = [
-      { label: '24× RUNIC GOLD',    angle: 30,  kind: 'cash', mult: 24 },
-      { label: 'MINI JACKPOT',      angle: 90,  kind: 'jp',   tier: 'MINI' },
-      { label: '48× RUNIC GOLD',    angle: 150, kind: 'cash', mult: 48 },
-      { label: 'MINOR JACKPOT',     angle: 210, kind: 'jp',   tier: 'MINOR' },
-      { label: 'SUPER RAGNAROK FS', angle: 270, kind: 'fs' },
-      { label: 'MAJOR JACKPOT',     angle: 330, kind: 'jp',   tier: 'MAJOR' },
+      { label: '24× RUNIC GOLD',    shortTop: '24×',   shortSub: 'RUNES',    angle: 30,  kind: 'cash', mult: 24 },
+      { label: 'MINI JACKPOT',      shortTop: 'MINI',  shortSub: 'JACKPOT',  angle: 90,  kind: 'jp',   tier: 'MINI' },
+      { label: '48× RUNIC GOLD',    shortTop: '48×',   shortSub: 'RUNES',    angle: 150, kind: 'cash', mult: 48 },
+      { label: 'MINOR JACKPOT',     shortTop: 'MINOR', shortSub: 'JACKPOT',  angle: 210, kind: 'jp',   tier: 'MINOR' },
+      { label: 'SUPER RAGNAROK FS', shortTop: 'SUPER', shortSub: 'RAGNAROK', angle: 270, kind: 'fs' },
+      { label: 'MAJOR JACKPOT',     shortTop: 'MAJOR', shortSub: 'JACKPOT',  angle: 330, kind: 'jp',   tier: 'MAJOR' },
     ];
     const weights = [24, 24, 16, 14, 14, 8];
     const roll = csprngInt(100);
@@ -3961,7 +4037,7 @@
     dom.ovCustomArea.innerHTML = `
       <div class="wheel-wrap">
         <div class="wheel-pointer"></div>
-        <div id="norseWheelDisc" class="wheel-disc"><div class="wheel-hub">NINE<br>REALMS</div></div>
+        <div id="norseWheelDisc" class="wheel-disc">${buildWheelLabelsSVG(segments)}<div class="wheel-hub">NINE<br>REALMS</div></div>
       </div>
       <div style="font-size:11px;color:#b8f0ff;margin-bottom:10px;">Prizes: 24× · 48× · MINI · MINOR · MAJOR · SUPER RAGNAROK FS</div>
       <button id="btnSpinNorseWheel" class="overlay-cta" type="button">SPIN NINE REALMS WHEEL</button>`;
@@ -3973,12 +4049,14 @@
         ev.stopPropagation();
         btn.disabled = true;
         sfx.vesselPop();
+        const bSpd = getBonusSpeed();
+        disc.style.transitionDuration = `${(2.4 / bSpd).toFixed(2)}s`;
         const targetRot = 1440 + (360 - chosen.angle);
         disc.style.transform = `rotate(${targetRot}deg)`;
-        await sleep(2550);
+        await sleep(scaleBonusMs(2550, 620));
         sfx.win(2, 4); triggerCabinetShake(); spawnCoinShower(36);
         dom.ovSub.textContent = `THE WORLD TREE GRANTS: ${chosen.label}!`;
-        await sleep(1100);
+        await sleep(scaleBonusMs(1100, 320));
         dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
         dom.ovCustomArea.innerHTML = '';
         dom.ovBtn.style.display = 'inline-block';
@@ -4504,7 +4582,7 @@
 
     const interval = getAutoIntervalMs();
     if (interval && state.autoPlayOn && runtime.phase === 'IDLE') {
-      const breather = Math.max(260, interval - (1560 / getMotorMult()));
+      const breather = Math.max(140, (interval - (1560 / getMotorMult())) / getRegularSpinSpeed());
       if (now - runtime.lastSpinEndAt >= breather) executeSpin(true);
     }
 
@@ -5998,6 +6076,34 @@
     });
   }
 
+  if (dom.btnDesktopSpeed && dom.speedDialsPanel) {
+    dom.btnDesktopSpeed.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const open = dom.speedDialsPanel.classList.toggle('open');
+      dom.btnDesktopSpeed.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.addEventListener('click', (ev) => {
+      if (dom.speedDialsPanel.classList.contains('open') && !ev.target.closest('#speedDialsPanel') && !ev.target.closest('#btnDesktopSpeed')) {
+        dom.speedDialsPanel.classList.remove('open');
+        dom.btnDesktopSpeed.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+  if (dom.rngSpinSpeed) {
+    dom.rngSpinSpeed.addEventListener('input', () => {
+      rootState.spinSpeedIdx = Math.max(0, Math.min(4, Number(dom.rngSpinSpeed.value)));
+      updateSpeedDialsUI();
+      scheduleSaveState();
+    });
+  }
+  if (dom.rngBonusSpeed) {
+    dom.rngBonusSpeed.addEventListener('input', () => {
+      rootState.bonusSpeedIdx = Math.max(0, Math.min(4, Number(dom.rngBonusSpeed.value)));
+      updateSpeedDialsUI();
+      scheduleSaveState();
+    });
+  }
+
   if (dom.btnWakeLock) {
     dom.btnWakeLock.addEventListener('click', () => {
       rootState.wakeLockOn = !rootState.wakeLockOn;
@@ -6275,6 +6381,7 @@
       rebuildLiveStripsAndMath();
       applyEraLayoutAndTheme();
       applyProgressiveRevealUI();
+      updateSpeedDialsUI();
       if (activeVolatility() !== 'medium') {
         runtime.currentGrid = buildGrid(LIVE_BASE_STRIPS, sampleStops(LIVE_BASE_STRIPS));
       }
@@ -6310,7 +6417,7 @@
     runtime.wasPrestigeReady = false; runtime.sessionPoints = [0]; runtime.activeRuneSpots = null;
     runtime.currentGrid = makeInitialGridForEra('egypt');
     dom.btnHardReset.textContent = 'Hard Reset All Progress';
-    rebuildLiveStripsAndMath(); applyEraLayoutAndTheme(); applyProgressiveRevealUI();
+    rebuildLiveStripsAndMath(); applyEraLayoutAndTheme(); applyProgressiveRevealUI(); updateSpeedDialsUI();
     renderStaticGrid(runtime.currentGrid, {}, eraHelpers().wildMult, getEffectiveStake());
     renderUpgrades(); renderCraftTab(); renderPrestigeTab(); renderPantheonTab(); renderLiveMathTab(); renderTrophies(); renderStats();
     updateVesselsUI(); updateSpinDeckUI(); updateHud(); updateTabNotificationDots(); resetBaseModeHeader();
@@ -6409,6 +6516,7 @@
 
   // Boot Sequence
   applyFxModeUI();
+  updateSpeedDialsUI();
   rebuildLiveStripsAndMath({ immediate: true });
   applyEraLayoutAndTheme();
   applyProgressiveRevealUI();
