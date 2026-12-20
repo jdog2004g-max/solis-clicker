@@ -5908,11 +5908,11 @@
       btn.classList.toggle('locked', !unlocked);
       const titleEl = btn.querySelector('.era-tab-title');
       if (titleEl) {
-        const shortName = id === 'egypt' ? 'I. Egypt' : id === 'greece' ? 'II. Greece' : id === 'rome' ? 'III. Rome' : 'IV. Norse';
+        const shortName = id === 'egypt' ? 'I. Egypt' : id === 'greece' ? 'II. Greece' : id === 'rome' ? 'III. Rome' : id === 'norse' ? 'IV. Norse' : 'V. England';
         titleEl.textContent = unlocked ? shortName : `${shortName} 🔒`;
       }
       if (!unlocked) {
-        sub.textContent = id === 'greece' ? 'Egypt P4' : id === 'rome' ? 'Greece P4' : 'Rome P4';
+        sub.textContent = id === 'greece' ? 'Egypt P4' : id === 'rome' ? 'Greece P4' : id === 'norse' ? 'Rome P4' : 'Norse P4';
       } else if (active) {
         sub.textContent = `${meta.cols}×${meta.rows} Active`;
       } else {
