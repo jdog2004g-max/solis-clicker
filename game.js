@@ -681,6 +681,7 @@
     offDetail: $('offDetail'), btnClaimOffline: $('btnClaimOffline'), toastStack: $('toastStack'),
 
     btnMobileSettings: $('btnMobileSettings'), topActionsDrawer: $('topActionsDrawer'),
+    btnReloadApp: $('btnReloadApp'),
     mobileBottomBar: $('mobileBottomBar'), mobileNavBar: $('mobileNavBar'),
     mobBtnAuto: $('mobBtnAuto'), mobAutoSub: $('mobAutoSub'),
     mobBtnPatron: $('mobBtnPatron'), mobPatronTitle: $('mobPatronTitle'), mobPatronTimer: $('mobPatronTimer'),
@@ -5906,6 +5907,14 @@
       if (dom.topActionsDrawer.classList.contains('mobile-settings-open') && !ev.target.closest('#topActionsDrawer') && !ev.target.closest('#btnMobileSettings')) {
         closeMobileSettings();
       }
+    });
+  }
+
+  if (dom.btnReloadApp) {
+    dom.btnReloadApp.addEventListener('click', () => {
+      saveState();
+      const baseUrl = window.location.origin + window.location.pathname;
+      window.location.replace(`${baseUrl}?r=${Date.now()}`);
     });
   }
 
