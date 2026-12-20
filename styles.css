@@ -3835,19 +3835,44 @@ html, body {
 
 @media (max-width: 820px) {
   .clicker-app.mode-blackjack .bj-workspace {
-    display: block; padding: 8px 10px 84px;
+    display: block; padding: 6px 8px 80px; max-width: 100%; overflow-x: clip;
   }
+  .clicker-app.mode-blackjack .golden-scarab-event,
+  .clicker-app.mode-blackjack .mobile-bonus-banner { display: none !important; }
   .clicker-app.mode-blackjack #mobileThumbDock,
   .clicker-app.mode-blackjack #mobileNavBar { display: none !important; }
   .clicker-app.mode-blackjack #bjMobileNav { display: grid !important; }
-  .clicker-app.mode-blackjack[data-bj-mob="table"] .bj-right-pane { display: none; }
-  .clicker-app.mode-blackjack:not([data-bj-mob="table"]) .bj-left-pane { display: none; }
-  .bj-hud { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .bj-cabinet { padding: 10px 10px 12px; }
-  .bj-card-slot { width: 58px; height: 82px; }
-  .bj-card-slot + .bj-card-slot { margin-left: -20px; }
-  .bj-chip-btn { width: 48px; height: 48px; font-size: 10px; }
-  .bj-action-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .bj-bet-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .bj-bet-actions .bj-deal-btn { grid-column: 1 / -1; }
+  .clicker-app.mode-blackjack[data-bj-mob="table"] .bj-right-pane { display: none !important; }
+  .clicker-app.mode-blackjack:not([data-bj-mob="table"]) .bj-left-pane { display: none !important; }
+  .clicker-app.mode-blackjack:not([data-bj-mob="table"]) .bj-right-pane {
+    display: flex !important; flex-direction: column;
+    width: 100%; max-height: none; overflow: visible;
+  }
+  .clicker-app.mode-blackjack .bj-right-pane .bj-shop-tabs { display: none; }
+  .bj-hud { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .bj-hud .res-box { padding: 5px 8px; }
+  .bj-hud .res-val { font-size: 16px; }
+  .bj-cabinet { padding: 8px 8px 10px; gap: 7px; border-width: 2px; border-radius: 14px; }
+  .bj-table-top-row { padding-bottom: 4px; }
+  .bj-table-tag { font-size: 9.5px; }
+  .bj-zone { min-height: 78px; gap: 4px; }
+  .bj-cards-row { min-height: 72px; padding: 0 4px; }
+  .bj-card-slot { width: 50px; height: 70px; }
+  .bj-card-slot + .bj-card-slot { margin-left: -16px; }
+  .bj-center-arc { padding: 5px 7px; border-radius: 9px; }
+  .bj-felt-rules { font-size: 8px; letter-spacing: 0.08em; }
+  .bj-banner-msg { font-size: 13px; }
+  .bj-player-hands { min-height: 86px; gap: 8px; }
+  .bj-hand-box { padding: 6px 8px; gap: 4px; }
+  .bj-bet-controls, .bj-action-controls, .bj-result-controls { padding: 7px; border-radius: 10px; }
+  .bj-wager-tabs { gap: 4px; margin-bottom: 7px; }
+  .bj-spot-btn { font-size: 8.5px; padding: 4px 3px; }
+  .bj-spot-btn strong { font-size: 11px; }
+  .bj-chip-rack { gap: 6px; margin-bottom: 7px; }
+  .bj-chip-btn { width: 42px; height: 42px; font-size: 9.5px; border-width: 3px; }
+  .bj-action-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .bj-act-btn { padding: 8px 4px; font-size: 10.5px; }
+  .bj-bet-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .bj-bet-actions .bj-deal-btn { grid-column: 1 / -1; padding: 9px 12px; }
+  .bj-mob-btn { padding: 11px 2px; font-size: 10px; }
 }

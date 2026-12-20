@@ -1612,8 +1612,15 @@
       dom.app.classList.remove('no-page-scroll');
       return;
     }
-    const view = dom.app.getAttribute('data-mobile-view') || 'play';
-    const activePane = view === 'play' ? dom.leftPane : dom.rightPane;
+    let activePane;
+    if (rootState.inBlackjack) {
+      activePane = (bjRuntime.activeMobView || 'table') === 'table'
+        ? (dom.bjWorkspace && dom.bjWorkspace.querySelector('.bj-left-pane'))
+        : (dom.bjWorkspace && dom.bjWorkspace.querySelector('.bj-right-pane'));
+    } else {
+      const view = dom.app.getAttribute('data-mobile-view') || 'play';
+      activePane = view === 'play' ? dom.leftPane : dom.rightPane;
+    }
     if (!activePane) return;
     const dockRect = dom.mobileBottomBar ? dom.mobileBottomBar.getBoundingClientRect() : null;
     const dockTop = (dockRect && dockRect.height > 0) ? dockRect.top : (window.innerHeight - 118);
@@ -1648,6 +1655,10 @@
 
   function syncMobileBonusBanner() {
     if (!dom.mobileBonusBanner || !dom.app) return;
+    if (rootState.inBlackjack) {
+      dom.mobileBonusBanner.classList.remove('visible', 'interactive-waiting');
+      return;
+    }
     const onShop = window.innerWidth <= 820 && dom.app.getAttribute('data-mobile-view') !== 'play';
     const isInteractive = Boolean(dom.cabinetOverlay && dom.cabinetOverlay.classList.contains('active') && dom.cabinetOverlay.classList.contains('no-backdrop-dismiss'));
     const active = onShop && (runtime.phase === 'BONUS' || isInteractive || Boolean(runtime.mobileBonusBannerMode));
@@ -9785,6 +9796,7 @@
   }
 
   function spawnGoldenScarab() {
+    if (rootState.inBlackjack) return;
     if (runtime.activeScarabEl) return;
     if (window.innerWidth <= 820 && dom.app && dom.app.getAttribute('data-mobile-view') !== 'play') {
       runtime.nextScarabAt = performance.now() + 4500;
@@ -9884,7 +9896,7 @@
 
     // Accrue Passive Era Tribute for all unlocked INACTIVE Eras!
     for (const id of ERA_ORDER) {
-      if (id !== eraId() && rootState.unlockedEras[id]) {
+      if ((rootState.inBlackjack || id !== eraId()) && rootState.unlockedEras[id]) {
         const rate = getPassiveRateForEra(id);
         if (rate > 0) {
           const add = rate * dtSec;
@@ -9894,6 +9906,12 @@
           er.lifetimeCredits += add;
         }
       }
+    }
+
+    if (rootState.inBlackjack) {
+      if (!document.hidden) updateEraSwitcherUI();
+      if (now - runtime.lastSaveAt >= 5000) { runtime.lastSaveAt = now; saveState(); }
+      return;
     }
 
     const cutoff = now - 15000;
@@ -11815,6 +11833,7 @@
       hideSymbolPopover();
       setMobileView('play');
       window.scrollTo({ top: 0, behavior: 'instant' });
+      scheduleMobileScrollLock();
     });
   }
 
@@ -11842,18 +11861,21 @@
       hideSymbolPopover();
       setMobileView(btn.dataset.mobNav);
       window.scrollTo({ top: 0, behavior: 'instant' });
+      scheduleMobileScrollLock();
     });
   }
   if (dom.subMathBtnMobile) {
     dom.subMathBtnMobile.addEventListener('click', () => {
       activateShopPane('paneMath');
       window.scrollTo({ top: 0, behavior: 'instant' });
+      scheduleMobileScrollLock();
     });
   }
   if (dom.btnMobileBackStats) {
     dom.btnMobileBackStats.addEventListener('click', () => {
       activateShopPane('paneStats');
       window.scrollTo({ top: 0, behavior: 'instant' });
+      scheduleMobileScrollLock();
     });
   }
 
@@ -12327,7 +12349,7 @@
 
   if (dom.app) {
     dom.app.addEventListener('touchstart', (ev) => {
-      if (window.innerWidth > 820 || rootState.mobileSwipesOn === false || ev.touches.length !== 1) { swipeBlocked = true; return; }
+      if (rootState.inBlackjack || window.innerWidth > 820 || rootState.mobileSwipesOn === false || ev.touches.length !== 1) { swipeBlocked = true; return; }
       const tgt = ev.target;
       const onPlayView = (dom.app.getAttribute('data-mobile-view') || 'play') === 'play';
       const blockingSheet = onPlayView && dom.cabinetOverlay && dom.cabinetOverlay.classList.contains('active') && dom.cabinetOverlay.classList.contains('no-backdrop-dismiss');
@@ -12538,6 +12560,8 @@
       return;
     }
     if (runtime.phase !== 'IDLE') abortActiveSpinOrBonus();
+    if (runtime.activeScarabEl) { runtime.activeScarabEl.remove(); runtime.activeScarabEl = null; }
+    clearMobileBonusBanner();
     syncBlackjackMasteryChips(!opts.silent);
     if (!bjRuntime.shoe.length) bjRuntime.shoe = BJ.createShoe();
 
@@ -12549,6 +12573,7 @@
     saveState();
     updateEraSwitcherUI();
     renderBlackjackAll();
+    scheduleMobileScrollLock();
   }
 
   function exitBlackjack() {
@@ -12694,6 +12719,7 @@
       dom.bjRebetDealBtn.disabled = bj.chips < needRebet;
     }
     updateEraSwitcherUI();
+    scheduleMobileScrollLock();
   }
 
   function renderBlackjackSidePanels() {
@@ -12805,6 +12831,7 @@
         ? bj.bigHands.map((h) => `<div class="big-hit-row"><span class="big-hit-title">${h.label}</span><strong style="color:#fde047;">+${fmtNum(h.amount, 0)}</strong></div>`).join('')
         : `<div style="font-size:11px;color:#b8a68a;padding:8px 0;">Play hands at the VIP tables to fill your Hall of Fame!</div>`;
     }
+    scheduleMobileScrollLock();
   }
 
   function renderBlackjackAll() {
@@ -13241,6 +13268,7 @@
         renderBlackjackSidePanels();
       }
       window.scrollTo({ top: 0, behavior: 'instant' });
+      scheduleMobileScrollLock();
     });
   }
 
@@ -13253,6 +13281,12 @@
     const mobScrollRo = new ResizeObserver(() => scheduleMobileScrollLock());
     if (dom.leftPane) mobScrollRo.observe(dom.leftPane);
     if (dom.rightPane) mobScrollRo.observe(dom.rightPane);
+    if (dom.bjWorkspace) {
+      const bjL = dom.bjWorkspace.querySelector('.bj-left-pane');
+      const bjR = dom.bjWorkspace.querySelector('.bj-right-pane');
+      if (bjL) mobScrollRo.observe(bjL);
+      if (bjR) mobScrollRo.observe(bjR);
+    }
     if (dom.mobileBottomBar) mobScrollRo.observe(dom.mobileBottomBar);
   }
   window.addEventListener('resize', scheduleMobileScrollLock, { passive: true });
