@@ -394,8 +394,6 @@ html, body {
 
 .reel-col {
   position: relative; height: calc(var(--cell-h) * var(--grid-rows, 3)); border-radius: 8px; overflow: hidden;
-  contain: layout style paint;
-  isolation: isolate;
   background: linear-gradient(180deg, #110d09 0%, #231b13 20%, #282016 50%, #231b13 80%, #110d09 100%);
   border: 1px solid rgba(255, 224, 154, 0.15);
   box-shadow: inset 0 12px 18px -8px rgba(0, 0, 0, 0.86), inset 0 -12px 18px -8px rgba(0, 0, 0, 0.86);
@@ -445,19 +443,14 @@ html, body {
 
 .reel-strip-track {
   position: absolute; left: 0; right: 0; top: 0;
-  will-change: transform;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
 }
 .reel-strip-track.fast-blur .sym-cell svg {
-  filter: none;
-  opacity: 0.9;
-  transform: scaleY(1.08) scaleX(0.96);
+  opacity: 0.92;
 }
 
 .sym-cell { position: relative; width: 100%; height: var(--cell-h); display: flex; align-items: center; justify-content: center; padding: 2px; }
 .sym-cell-inner {
-  position: relative; width: 100%; height: 100%; border-radius: 9px; overflow: hidden;
+  position: relative; width: 100%; height: 100%; border-radius: 9px;
   display: flex; align-items: center; justify-content: center;
   background: radial-gradient(circle at 50% 40%, rgba(255, 236, 188, 0.10), rgba(0, 0, 0, 0.30));
   border: 1px solid rgba(255, 228, 170, 0.14);
@@ -470,13 +463,11 @@ html, body {
   box-shadow: inset 0 0 12px rgba(255, 228, 142, 0.14);
 }
 .sym-cell svg {
-  width: min(calc(var(--cell-h) * 0.84), 90%);
-  height: auto;
-  aspect-ratio: 1 / 1;
-  max-width: 90%;
-  max-height: 90%;
+  width: 84%;
+  height: 84%;
+  max-width: calc(var(--cell-h) * 0.84);
+  max-height: calc(var(--cell-h) * 0.84);
   display: block;
-  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.72));
 }
 .sym-cell.win-dim .sym-cell-inner { opacity: 0.4; }
 .sym-cell.win-hit .sym-cell-inner {
@@ -638,14 +629,13 @@ html, body {
 .vault-mini-track {
   position: absolute; left: 0; right: 0; top: 0;
   display: flex; flex-direction: column; align-items: center;
-  will-change: transform;
 }
 .vault-mini-item {
   width: 100%; height: var(--cell-h);
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
-.vault-mini-item.blur-orb svg { filter: none; opacity: 0.88; transform: scaleY(1.12) scaleX(0.95); }
+.vault-mini-item.blur-orb svg { opacity: 0.88; }
 .vault-blank-glyph {
   width: 34px; height: 34px; border-radius: 50%;
   border: 1px dashed rgba(212, 155, 53, 0.2);
@@ -1492,7 +1482,9 @@ html, body {
   .spin-deck { grid-template-columns: 1fr; }
   .spin-controls { width: 100%; }
   .mega-spin-btn { flex: 1; }
-  .cabinet-outer, .cabinet-outer.has-jp, .cabinet-outer.has-jp.has-vessels { --cell-h: 82px; }
+  .cabinet-outer, .cabinet-outer.has-jp, .cabinet-outer.has-jp.has-vessels { --cell-h: 78px; }
+  .cabinet-outer.grid-4row, .cabinet-outer.grid-4row.has-jp, .cabinet-outer.grid-4row.has-jp.has-vessels { --cell-h: 64px; }
+  .cabinet-outer.grid-5row, .cabinet-outer.grid-5row.has-jp, .cabinet-outer.grid-5row.has-jp.has-vessels { --cell-h: 54px; }
   .trophy-grid, .pick-seal-grid { grid-template-columns: 1fr; }
 }
 

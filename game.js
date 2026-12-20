@@ -1388,7 +1388,7 @@
     for (let c = 0; c < cols; c++) {
       const track = dom.reelTracks[c];
       track.classList.remove('fast-blur');
-      track.style.transform = 'translate3d(0,0,0)';
+      track.style.transform = '';
       let html = '';
       for (let r = 0; r < rows; r++) {
         const sym = grid[c][r], key = `${c},${r}`, clsList = [];
@@ -1625,7 +1625,7 @@
         if (dRows > 0 && track.children[r]) {
           const el = track.children[r];
           const startY = -dRows * cellH;
-          el.style.transform = `translate3d(0, ${startY}px, 0)`;
+          el.style.transform = `translateY(${Math.round(startY)}px)`;
           dropping.push({ el, startY, delayMs: c * 22 });
         }
       }
@@ -1647,7 +1647,7 @@
             const p = Math.min(1, elapsed / dropDur);
             const eased = easeOutGravityBounce(p);
             const curY = item.startY * (1 - eased);
-            item.el.style.transform = p >= 1 ? '' : `translate3d(0, ${curY.toFixed(1)}px, 0)`;
+            item.el.style.transform = p >= 1 ? '' : `translateY(${Math.round(curY)}px)`;
             if (p < 1) allDone = false;
           }
           if (allDone) resolve();
@@ -1762,7 +1762,7 @@
         if (dRows > 0 && track.children[r]) {
           const el = track.children[r];
           const startY = -dRows * cellH;
-          el.style.transform = `translate3d(0, ${startY}px, 0)`;
+          el.style.transform = `translateY(${Math.round(startY)}px)`;
           dropping.push({ el, startY, delayMs: c * 20 });
         }
       }
@@ -1781,7 +1781,7 @@
             const p = Math.min(1, elapsed / dropDur);
             const eased = easeOutGravityBounce(p);
             const curY = item.startY * (1 - eased);
-            item.el.style.transform = p >= 1 ? '' : `translate3d(0, ${curY.toFixed(1)}px, 0)`;
+            item.el.style.transform = p >= 1 ? '' : `translateY(${Math.round(curY)}px)`;
             if (p < 1) allDone = false;
           }
           if (allDone) resolve();
@@ -2030,12 +2030,12 @@
       if (hasTopOrW && topChain === c) topChain++;
     }
 
-    const extraRows = [9, 13, 17, 21, 25, 29];
+    const extraRows = [7, 10, 13, 16, 19, 22];
     const tracksMeta = [];
 
     for (let c = 0; c < cols; c++) {
       const isSusp = Boolean(suspInfo[c]);
-      const fillerCount = extraRows[c] + (isSusp ? 16 : 0);
+      const fillerCount = extraRows[c] + (isSusp ? 10 : 0);
       const st = strips[c], L = st.length;
       let html = '';
 
@@ -2061,7 +2061,7 @@
       const startY = -(fillerCount + rows) * cellH;
       const track = dom.reelTracks[c];
       track.innerHTML = html;
-      track.style.transform = `translate3d(0, ${startY}px, 0)`;
+      track.style.transform = `translateY(${Math.round(startY)}px)`;
       track.classList.add('fast-blur');
 
       const baseDur = (640 + c * 200) / motorSpeed;
@@ -2121,12 +2121,12 @@
 
           const eased = m.isSusp ? easeOutSuspense(m.progress) : easeOutReelBounce(m.progress);
           const curY = m.startY * (1 - eased);
-          m.track.style.transform = `translate3d(0, ${curY.toFixed(1)}px, 0)`;
+          m.track.style.transform = `translateY(${Math.round(curY)}px)`;
           if (m.progress > (m.isSusp ? 0.55 : 0.68)) m.track.classList.remove('fast-blur');
 
           if (m.progress >= 1) {
             m.stopped = true;
-            m.track.style.transform = 'translate3d(0, 0, 0)';
+            m.track.style.transform = '';
             m.track.classList.remove('fast-blur');
             const landedSp = grid[m.c].some((s) => s === orbSym || isSc(s) || s === cfg.gWildSym);
             sfx.reelStop(m.c, landedSp);
@@ -2396,7 +2396,7 @@
           cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
           const trackEl = cellEl.firstElementChild;
           const startY = -fillerCnt * cellH;
-          trackEl.style.transform = `translate3d(0, ${startY}px, 0)`;
+          trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
 
           const durMs = ((isVaultSuspense ? 780 : 480) + c * 110 + r * 35) / getMotorMult();
           cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
@@ -2477,10 +2477,10 @@
           active++;
           t.progress = Math.min(1, t.progress + dt / t.durMs);
           const eased = isVaultSuspense ? easeOutSuspense(t.progress) : easeOutReelBounce(t.progress);
-          t.trackEl.style.transform = `translate3d(0, ${(t.startY * (1 - eased)).toFixed(1)}px, 0)`;
+          t.trackEl.style.transform = `translateY(${Math.round(t.startY * (1 - eased))}px)`;
           if (t.progress >= 1) {
             t.stopped = true;
-            t.trackEl.style.transform = 'translate3d(0, 0, 0)';
+            t.trackEl.style.transform = '';
             t.cellEl.classList.remove('vault-suspense');
             if (t.didHit) {
               t.cellEl.classList.add('locked', 'just-locked');
@@ -2805,7 +2805,7 @@
           cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
           const trackEl = cellEl.firstElementChild;
           const startY = -fillerCnt * cellH;
-          trackEl.style.transform = `translate3d(0, ${startY}px, 0)`;
+          trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
           const durMs = ((isSusp ? 740 : 450) + c * 85 + r * 28) / getMotorMult();
           cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
         }
@@ -3284,7 +3284,7 @@
           cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
           const trackEl = cellEl.firstElementChild;
           const startY = -fillerCnt * cellH;
-          trackEl.style.transform = `translate3d(0, ${startY}px, 0)`;
+          trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
           const durMs = ((isSusp ? 740 : 450) + c * 95 + r * 30) / getMotorMult();
           cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
         }
@@ -3661,7 +3661,7 @@
           cellEl.innerHTML = `<div class="vault-mini-track">${trackHtml}</div>`;
           const trackEl = cellEl.firstElementChild;
           const startY = -fillerCnt * cellH;
-          trackEl.style.transform = `translate3d(0, ${startY}px, 0)`;
+          trackEl.style.transform = `translateY(${Math.round(startY)}px)`;
           const durMs = ((isSusp ? 720 : 440) + c * 80 + r * 24) / getMotorMult();
           cellTasks.push({ cellEl, trackEl, startY, durMs, progress: 0, stopped: false, didHit, col: c });
         }
