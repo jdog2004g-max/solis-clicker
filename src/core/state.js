@@ -1,5 +1,6 @@
 import { SolisEras as E } from '../eras/index.js';
-import { ASTRAL_PERKS, ERA_ORDER, PATRON_GODS, SOLAR_RELIC_DEFS } from '../math/index.js';
+import { ASTRAL_PERKS, ERA_ORDER, MASTERY_CHALLENGES, PATRON_GODS, SOLAR_RELIC_DEFS } from '../math/index.js';
+import { RESORT_WINGS, VIP_PERKS } from '../casino/blackjack-engine.js';
 
 /* =========================================================================
    1. MULTI-ERA STATE PERSISTENCE, V3 MIGRATION & FORMATTING
@@ -28,6 +29,9 @@ function defaultEraState(id) {
     autoPlayOn: false,
     fastBonusOn: false,
     volatility: 'medium',
+    activeChallenge: 'none',
+    nextChallenge: 'none',
+    completedChallenges: {},
     patronGod: (PATRON_GODS[id] && PATRON_GODS[id][0]?.id) || 'ra',
     upg,
     astral: ast,
@@ -62,7 +66,21 @@ function hydrateEraState(id, p) {
   const astral = { ...def.astral, ...(p.astral || {}) };
   if (!astral.aStreak && p.astral?.aFlare) astral.aStreak = Math.min(5, p.astral.aFlare);
   let vol = p.volatility || (p.doctrine === 'jackpot' ? 'high' : 'medium');
-  if (vol === 'extreme' && (p.ascensions || 0) < 1) vol = 'high';
+  const validChallengeIds = new Set(MASTERY_CHALLENGES.map((c) => c.id));
+  const ascVal = p.ascensions || 0;
+  const activeChallenge = (ascVal >= 5 && validChallengeIds.has(p.activeChallenge)) ? p.activeChallenge : 'none';
+  const nextChallenge = validChallengeIds.has(p.nextChallenge) ? p.nextChallenge : 'none';
+  const completedChallenges = {};
+  if (p.completedChallenges && typeof p.completedChallenges === 'object') {
+    for (const [k, v] of Object.entries(p.completedChallenges)) {
+      if (validChallengeIds.has(k) && k !== 'none') {
+        const cnt = Number(v);
+        if (Number.isFinite(cnt) && cnt > 0) completedChallenges[k] = Math.floor(cnt);
+      }
+    }
+  }
+  if (activeChallenge === 'bonusHunter') vol = 'extreme';
+  else if (vol === 'extreme' && ascVal < 1) vol = 'high';
   if (vol !== 'medium' && vol !== 'high' && vol !== 'extreme') vol = 'medium';
   const validBounty = p.bounty && p.bounty.id && cfg.bounties.some((b) => b.id === p.bounty.id);
   const eraGods = PATRON_GODS[id] || [];
@@ -74,6 +92,9 @@ function hydrateEraState(id, p) {
     runCredits: typeof p.runCredits === 'number' ? p.runCredits : (typeof p.credits === 'number' ? p.credits : 0),
     lifetimeCredits: typeof p.lifetimeCredits === 'number' ? p.lifetimeCredits : (typeof p.credits === 'number' ? p.credits : 0),
     volatility: vol,
+    activeChallenge,
+    nextChallenge,
+    completedChallenges,
     patronGod: validPatron,
     upg,
     astral,
@@ -108,6 +129,12 @@ function defaultBlackjackState() {
     streak: 0,
     bestStreak: 0,
     bankBreaks: 0,
+    crownTokens: 0,
+    totalCrownTokensEarned: 0,
+    totalResortChipsEarned: 0,
+    shoeShieldUsed: false,
+    perks: { natural2to1: 0, freeDouble: 0, streakShield: 0, sideBetVip: 0, splitMastery: 0, goldenComp: 0 },
+    resort: { skyLounge: 0, highLimitVault: 0, privateJet: 0, grandTheater: 0, solisPenthouse: 0 },
     lastMainBet: 25,
     lastPpBet: 0,
     last213Bet: 0,
@@ -132,6 +159,26 @@ function hydrateBlackjackState(raw, modernWonderBuilt) {
   const activeTable = unlockedTables[p.activeTable] ? p.activeTable : 'downtown';
   const activeFelt = unlockedFelts[p.activeFelt] ? p.activeFelt : 'emerald';
   const activeCardBack = unlockedCardBacks[p.activeCardBack] ? p.activeCardBack : 'navy';
+  const bankBreaks = Math.max(0, Math.floor(Number(p.bankBreaks) || 0));
+  const hasCrownField = typeof p.crownTokens === 'number' && Number.isFinite(p.crownTokens);
+  const crownTokens = hasCrownField ? Math.max(0, Math.floor(p.crownTokens)) : bankBreaks;
+  const totalCrownTokensEarned = (typeof p.totalCrownTokensEarned === 'number' && Number.isFinite(p.totalCrownTokensEarned))
+    ? Math.max(crownTokens, Math.floor(p.totalCrownTokensEarned))
+    : bankBreaks;
+  const perks = { ...def.perks };
+  if (p.perks && typeof p.perks === 'object') {
+    for (const defP of VIP_PERKS) {
+      const v = Math.floor(Number(p.perks[defP.id]) || 0);
+      perks[defP.id] = Math.max(0, Math.min(defP.max, v));
+    }
+  }
+  const resort = { ...def.resort };
+  if (p.resort && typeof p.resort === 'object') {
+    for (const defW of RESORT_WINGS) {
+      const v = Math.floor(Number(p.resort[defW.id]) || 0);
+      resort[defW.id] = Math.max(0, Math.min(defW.max, v));
+    }
+  }
   return {
     ...def,
     unlocked: Boolean(p.unlocked || modernWonderBuilt),
@@ -147,7 +194,13 @@ function hydrateBlackjackState(raw, modernWonderBuilt) {
     unlockedCardBacks,
     streak: Math.max(0, Math.floor(Number(p.streak) || 0)),
     bestStreak: Math.max(0, Math.floor(Number(p.bestStreak) || 0)),
-    bankBreaks: Math.max(0, Math.floor(Number(p.bankBreaks) || 0)),
+    bankBreaks,
+    crownTokens,
+    totalCrownTokensEarned,
+    totalResortChipsEarned: Math.max(0, Number(p.totalResortChipsEarned) || 0),
+    shoeShieldUsed: Boolean(p.shoeShieldUsed),
+    perks,
+    resort,
     lastMainBet: Math.max(0, Number(p.lastMainBet) || 0),
     lastPpBet: Math.max(0, Number(p.lastPpBet) || 0),
     last213Bet: Math.max(0, Number(p.last213Bet) || 0),

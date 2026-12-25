@@ -41,6 +41,88 @@ const CARD_BACKS = [
   { id: 'diamond', name: 'Diamond Crown',   cost: 1500000 },
 ];
 
+const VIP_PERKS = [
+  { id: 'natural2to1',  name: 'Royal 2:1 Blackjack',    cost: 1, max: 1, desc: 'Natural 2-card Blackjack pays 2:1 instead of 3:2.' },
+  { id: 'freeDouble',   name: 'Free Double 9–11',       cost: 1, max: 1, desc: 'Doubling on an initial total of 9, 10, or 11 costs 0 extra chips while still doubling your payout!' },
+  { id: 'streakShield', name: 'Velvet Streak Shield',   cost: 1, max: 1, desc: 'Absorbs 1 losing round per shoe without resetting your Hot-Shoe Win Streak.' },
+  { id: 'sideBetVip',   name: 'High-Limit Side Bets',   cost: 1, max: 2, desc: 'Raises Perfect Pairs & 21+3 caps (50% / 100% of table max) and boosts side-bet payouts (+25% / +50%).' },
+  { id: 'splitMastery', name: 'Split & DAS Mastery',    cost: 2, max: 1, desc: 'Allows Double After Split (DAS) and splitting up to 3 simultaneous hands.' },
+  { id: 'goldenComp',   name: 'Imperial Slot Synergy',  cost: 2, max: 3, desc: '+30% All-Era Slot Multiplier & -8% Era Mastery credit goal per rank.' },
+];
+
+const RESORT_WINGS = [
+  { id: 'skyLounge',      name: 'Solis Sky Lounge',          baseCost: 10000,     growth: 3.2, max: 5, chipsPerSec: 15,     slotPayPct: 10, desc: '+15 VIP Chips/s (×2 per Bank Break) & +10% All-Era Slot Payout per level.' },
+  { id: 'highLimitVault', name: 'High-Limit Reserve Vault',  baseCost: 150000,    growth: 3.2, max: 5, chipsPerSec: 120,    popPct: 6,      desc: '+120 VIP Chips/s & +6% All-Era Bonus/Vessel Pop odds per level.' },
+  { id: 'privateJet',     name: 'VIP Private Jet Terminal',  baseCost: 2500000,   growth: 3.2, max: 5, chipsPerSec: 1500,   masteryReducePct: 6, desc: '+1.5K VIP Chips/s & -6% Era Mastery credit threshold per level.' },
+  { id: 'grandTheater',   name: 'Colosseum Grand Theater',   baseCost: 40000000,  growth: 3.2, max: 5, chipsPerSec: 18000,  slotPayPct: 15, masteryChipPct: 10, desc: '+18K VIP Chips/s, +15% All-Era Slot Payout & +10% Mastery Chips per level.' },
+  { id: 'solisPenthouse', name: 'Solis Tower Penthouse',     baseCost: 500000000, growth: 3.2, max: 5, chipsPerSec: 220000, slotPayPct: 25, bjProfitPct: 10, desc: '+220K VIP Chips/s, +25% All-Era Slot Payout & +10% Blackjack Win Profit per level.' },
+];
+
+function getResortWingCost(wing, level = 0) {
+  return Math.round(wing.baseCost * Math.pow(wing.growth || 3.2, Math.max(0, level)));
+}
+
+function getResortPassiveChipsPerSec(bj) {
+  if (!bj || !bj.unlocked) return 0;
+  let base = 0;
+  for (const w of RESORT_WINGS) {
+    base += (bj.resort?.[w.id] || 0) * w.chipsPerSec;
+  }
+  return base * Math.pow(2, Math.min(20, bj.bankBreaks || 0));
+}
+
+function getSideBetCapRatio(perks) {
+  const lv = perks?.sideBetVip || 0;
+  return lv >= 2 ? 1.0 : lv >= 1 ? 0.5 : 0.25;
+}
+
+function getSideBetPayoutMult(perks) {
+  return 1 + (perks?.sideBetVip || 0) * 0.25;
+}
+
+function canFreeDoubleHand(cards, perks) {
+  return Boolean((perks?.freeDouble || 0) >= 1 && cards && cards.length === 2 && [9, 10, 11].includes(evaluateHand(cards).total));
+}
+
+function getVipCrossEraBonuses(bj) {
+  if (!bj || !bj.unlocked) {
+    return { slotPayMult: 1, popScale: 1, masteryThreshMult: 1, masteryChipMult: 1, bjProfitMult: 1, totalWings: 0, totalPerks: 0, passiveChipsPerSec: 0 };
+  }
+  const bb = Math.max(0, Number(bj.bankBreaks) || 0);
+  const perks = bj.perks || {};
+  const resort = bj.resort || {};
+
+  let totalSlotPayPct = bb * 20 + (perks.goldenComp || 0) * 30;
+  let totalPopPct = bb * 5;
+  let totalMasteryReducePct = (perks.goldenComp || 0) * 8;
+  let totalMasteryChipPct = 0;
+  let totalBjProfitPct = 0;
+  let totalWings = 0;
+  let totalPerks = 0;
+
+  for (const p of VIP_PERKS) totalPerks += Math.max(0, Number(perks[p.id]) || 0);
+  for (const w of RESORT_WINGS) {
+    const lv = Math.max(0, Number(resort[w.id]) || 0);
+    totalWings += lv;
+    if (w.slotPayPct) totalSlotPayPct += lv * w.slotPayPct;
+    if (w.popPct) totalPopPct += lv * w.popPct;
+    if (w.masteryReducePct) totalMasteryReducePct += lv * w.masteryReducePct;
+    if (w.masteryChipPct) totalMasteryChipPct += lv * w.masteryChipPct;
+    if (w.bjProfitPct) totalBjProfitPct += lv * w.bjProfitPct;
+  }
+
+  return {
+    slotPayMult: 1 + totalSlotPayPct / 100,
+    popScale: 1 + totalPopPct / 100,
+    masteryThreshMult: Math.max(0.40, 1 - totalMasteryReducePct / 100),
+    masteryChipMult: 1 + totalMasteryChipPct / 100,
+    bjProfitMult: 1 + totalBjProfitPct / 100,
+    totalWings,
+    totalPerks,
+    passiveChipsPerSec: getResortPassiveChipsPerSec(bj),
+  };
+}
+
 function defaultRandInt(n) {
   if (typeof csprngInt === 'function') {
     return csprngInt(n);
@@ -164,8 +246,8 @@ function evaluateHand(cards) {
   return { total, soft, isNaturalBj, isBust, label };
 }
 
-function canSplitHand(cards, handCount) {
-  if (!cards || cards.length !== 2 || handCount >= 2) return false;
+function canSplitHand(cards, handCount, maxHands = 2) {
+  if (!cards || cards.length !== 2 || handCount >= maxHands) return false;
   return cardValue(cards[0]) === cardValue(cards[1]);
 }
 
@@ -210,7 +292,9 @@ function getStreakMult(streak) {
  * - Surrender already refunded 50% when invoked (hand.surrendered === true).
  * - Insurance (optional, when dealer shows Ace) pays 2:1 if dealer has natural BJ (3:1 total returned).
  */
-function resolveRoundPayouts(hands, dealerCards, streakBefore = 0, insuranceBet = 0) {
+function resolveRoundPayouts(hands, dealerCards, streakBefore = 0, insuranceBet = 0, opts = {}) {
+  const naturalBjMult = opts.naturalBjMult || 1.5;
+  const bjProfitMult = opts.bjProfitMult || 1.0;
   const dEval = evaluateHand(dealerCards);
   const dBj = dEval.isNaturalBj;
   const streakMult = getStreakMult(streakBefore);
@@ -234,6 +318,7 @@ function resolveRoundPayouts(hands, dealerCards, streakBefore = 0, insuranceBet 
 
   for (const h of hands) {
     const bet = h.bet || 0;
+    const effectiveBet = h.freeDoubled ? bet + (h.freeDoubleBonus || 0) : bet;
     totalWagered += bet;
     if (h.surrendered) {
       const refund = bet * 0.5;
@@ -258,13 +343,14 @@ function resolveRoundPayouts(hands, dealerCards, streakBefore = 0, insuranceBet 
     } else if (isNatural) {
       naturalBjCount++;
       winHands++;
-      const profit = bet * 1.5 * streakMult;
+      const profit = effectiveBet * naturalBjMult * streakMult * bjProfitMult;
       const payout = bet + profit;
       totalReturned += payout;
-      results.push({ outcome: 'BJ', label: streakMult > 1 ? `BLACKJACK! ${streakMult.toFixed(2)}×` : 'BLACKJACK! 3:2', payout, net: profit });
+      const ratioLbl = naturalBjMult >= 2 ? '2:1' : '3:2';
+      results.push({ outcome: 'BJ', label: streakMult > 1 ? `BLACKJACK! ${streakMult.toFixed(2)}×` : `BLACKJACK! ${ratioLbl}`, payout, net: profit });
     } else if (dEval.isBust || pEval.total > dEval.total) {
       winHands++;
-      const profit = bet * streakMult;
+      const profit = effectiveBet * streakMult * bjProfitMult;
       const payout = bet + profit;
       totalReturned += payout;
       results.push({ outcome: 'WIN', label: streakMult > 1 ? `WIN ${streakMult.toFixed(2)}×` : 'WIN', payout, net: profit });
@@ -280,13 +366,22 @@ function resolveRoundPayouts(hands, dealerCards, streakBefore = 0, insuranceBet 
 
   const net = totalReturned - totalWagered;
   let nextStreak = streakBefore;
+  let shieldUsed = false;
   if (winHands > 0 && net > 0) nextStreak = Math.min(STREAK_MULTS.length - 1, streakBefore + 1);
-  else if (lossHands > 0 && net < 0) nextStreak = 0;
+  else if (lossHands > 0 && net < 0) {
+    if (streakBefore > 0 && opts.streakShieldActive) {
+      nextStreak = streakBefore;
+      shieldUsed = true;
+    } else {
+      nextStreak = 0;
+    }
+  }
 
   return {
     dealerEval: dEval,
     streakMultUsed: streakMult,
     nextStreak,
+    shieldUsed,
     totalWagered,
     totalReturned,
     insuranceReturned,
@@ -389,8 +484,9 @@ function renderCardSVG(card, faceDown = false, backId = 'navy') {
 const api = {
   SUITS, RANKS, SUIT_GLYPH, SUIT_COLOR,
   STREAK_MULTS, WELCOME_COMP_CHIPS, EMERGENCY_REBUY_CHIPS, SHOE_DECKS, SHOE_CUT_REMAINING,
-  VIP_TABLES, FELT_THEMES, CARD_BACKS,
+  VIP_TABLES, FELT_THEMES, CARD_BACKS, VIP_PERKS, RESORT_WINGS,
   getTableById, getTableLimits, getBankBreakTarget,
+  getResortWingCost, getResortPassiveChipsPerSec, getSideBetCapRatio, getSideBetPayoutMult, canFreeDoubleHand, getVipCrossEraBonuses,
   getMasteryLevelReward, getMasteryChipsCumulative, getChipDenomsForTable,
   cardValue, cardRankIndex, isRedSuit,
   createShoe, needsReshuffle, drawCard,
@@ -406,6 +502,8 @@ export {
   VIP_TABLES,
   FELT_THEMES,
   CARD_BACKS,
+  VIP_PERKS,
+  RESORT_WINGS,
   STREAK_MULTS,
   WELCOME_COMP_CHIPS,
   EMERGENCY_REBUY_CHIPS,
@@ -414,6 +512,12 @@ export {
   getTableById,
   getTableLimits,
   getBankBreakTarget,
+  getResortWingCost,
+  getResortPassiveChipsPerSec,
+  getSideBetCapRatio,
+  getSideBetPayoutMult,
+  canFreeDoubleHand,
+  getVipCrossEraBonuses,
   getMasteryLevelReward,
   getMasteryChipsCumulative,
   getChipDenomsForTable,

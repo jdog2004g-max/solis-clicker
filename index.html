@@ -162,7 +162,7 @@
         <button id="btnWakeLock" class="pill-btn mobile-only-reload" type="button" title="Keep screen awake while Auto-Play is running">Wake Lock: On</button>
         <button id="btnMobileSwipes" class="pill-btn mobile-only-reload active" type="button" title="Top swipe switches Era; bottom swipe switches page tab">Swipes: On</button>
         <button id="btnReloadApp" class="pill-btn mobile-only-reload" type="button" title="Save progress and reload latest version">↻ Refresh App</button>
-        <div id="appVersionBadge" class="app-version-tag" title="Solis Clicker Build Version">Version v45</div>
+        <div id="appVersionBadge" class="app-version-tag" title="Solis Clicker Build Version">Version v46</div>
       </div>
     </header>
 
@@ -411,6 +411,8 @@
                 <span class="buff-chip" id="chipStreak">Hot Streak: 0</span>
                 <span class="buff-chip" id="chipTrophy">Trophies: +0%</span>
                 <span class="buff-chip" id="chipTribute" style="display:none;">Tribute: +0%</span>
+                <span class="buff-chip" id="chipVipEmpire" style="display:none;">VIP Empire: +0%</span>
+                <span class="buff-chip" id="chipChallenge" style="display:none;">Trial Active</span>
                 <span class="buff-chip" id="chipPatronActive" style="display:none;">Patron Blessing!</span>
                 <span class="buff-chip" id="chipBountyBuff" style="display:none;">1.5× Blessing!</span>
                 <span class="buff-chip" id="chipGoldenBuff" style="display:none;">Golden Blessing!</span>
@@ -538,6 +540,7 @@
                 Resets Credits, basic upgrades &amp; Sanctum unlock (re-unlockable at 40% Prestige discount). Keeps unlocked Bonuses, Trophies, Relics &amp; Shards — and boosts Base Stake by 1.85×!
               </p>
               <button id="btnAscend" class="buy-btn" type="button" style="width:100%;" disabled>Complete Credits &amp; Milestone Gate</button>
+              <div id="masteryChallengeBox" class="mastery-challenge-box" style="display:none;"></div>
             </div>
 
             <div class="section-h">Bonus Unlock &amp; Mastery Ladder</div>
@@ -668,7 +671,7 @@
               <div id="cabinetSkinsGrid" class="skins-grid"></div>
               <div class="section-h">Temple Trophies</div>
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;">
-                <span>Unlocked: <strong id="trophyCount" style="color:#ffe484;">0 / 26</strong></span>
+                <span>Unlocked: <strong id="trophyCount" style="color:#ffe484;">0 / 30</strong></span>
                 <span>Permanent Bonus: <strong id="trophyBonusVal" style="color:#52e3a4;">+0%</strong></span>
               </div>
               <div id="trophyGrid" class="trophy-grid"></div>
@@ -721,7 +724,7 @@
 
           <!-- Felt Center Arc & Live Callouts -->
           <div class="bj-center-arc">
-            <div class="bj-felt-rules">BLACKJACK PAYS 3 TO 2 · DEALER STANDS ON ALL 17</div>
+            <div id="bjFeltRules" class="bj-felt-rules">BLACKJACK PAYS 3 TO 2 · DEALER STANDS ON ALL 17</div>
             <div id="bjBannerMsg" class="bj-banner-msg">Place your wager and press DEAL</div>
             <div id="bjSideBetMsg" class="bj-sidebet-msg"></div>
           </div>
@@ -785,6 +788,7 @@
       <aside class="right-pane bj-right-pane" aria-label="VIP Tables, Salon Cosmetics, Mastery Chips and Casino Stats">
         <nav class="shop-tabs bj-shop-tabs" role="tablist">
           <button class="bj-tab-btn active" data-bj-pane="bjPaneTables" type="button">Tables</button>
+          <button class="bj-tab-btn" data-bj-pane="bjPaneEmpire" type="button">Empire</button>
           <button class="bj-tab-btn" data-bj-pane="bjPaneCosmetics" type="button">Salon</button>
           <button class="bj-tab-btn" data-bj-pane="bjPaneMastery" type="button">Mastery</button>
           <button class="bj-tab-btn" data-bj-pane="bjPaneStats" type="button">Stats</button>
@@ -806,6 +810,20 @@
             </div>
             <div class="section-h">5 Escalating VIP Tables</div>
             <div id="bjTablesList" class="bj-tables-list"></div>
+          </div>
+
+          <div id="bjPaneEmpire" class="bj-pane">
+            <div id="bjEmpireSynergyCard" class="bj-empire-synergy">
+              <div class="bj-bank-top">
+                <span class="bj-bank-kicker">TWO-WAY VIP EMPIRE SYNERGY</span>
+                <span id="bjCrownTokensBadge" class="bj-bank-badge">👑 0</span>
+              </div>
+              <div id="bjEmpireSynergyStats" class="bj-synergy-grid"></div>
+            </div>
+            <div class="section-h">VIP Crown Perk Tree (Bank Break Tokens)</div>
+            <div id="bjPerksList" class="bj-tables-list"></div>
+            <div class="section-h">VIP Penthouse &amp; Resort Builder</div>
+            <div id="bjResortList" class="bj-tables-list"></div>
           </div>
 
           <div id="bjPaneCosmetics" class="bj-pane">
@@ -916,6 +934,10 @@
         <button class="bj-mob-btn" data-bj-mob="bjPaneTables" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
           <span>Tables</span>
+        </button>
+        <button class="bj-mob-btn" data-bj-mob="bjPaneEmpire" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18l2-10 5 4 3-6 3 6 5-4 2 10z"/><line x1="2" y1="21" x2="22" y2="21"/></svg>
+          <span>Empire</span>
         </button>
         <button class="bj-mob-btn" data-bj-mob="bjPaneCosmetics" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>

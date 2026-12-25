@@ -1,7 +1,8 @@
+import { getVipCrossEraBonuses } from '../casino/blackjack-engine.js';
 import { runtime } from './dom.js';
 import { rootState, state } from './state.js';
 import { SolisEras as E } from '../eras/index.js';
-import { AUTO_INTERVALS_MS, BASE_STAKE, ERA_META, ERA_ORDER, ERA_WONDERS, MOTOR_STEPS, PATRON_GODS, buildLiveStrips, computeLiveExactMath, getEffectiveVolatility, getEraVolatilityModes, getHelpers, getPantheonBonuses, getPrestigeMilestone, getPrestigeThreshold } from '../math/index.js';
+import { AUTO_INTERVALS_MS, BASE_STAKE, ERA_META, ERA_ORDER, ERA_WONDERS, MOTOR_STEPS, PATRON_GODS, buildLiveStrips, computeLiveExactMath, getEffectiveVolatility, getEraVolatilityModes, getHelpers, getMasteryChallenge, getPantheonBonuses, getPrestigeMilestone, getPrestigeThreshold } from '../math/index.js';
 
 let onAsyncMathReady = null;
 function setOnAsyncMathReady(fn) { onAsyncMathReady = fn; }
@@ -15,6 +16,8 @@ const eraCfg = () => E.getEraConfig(rootState.activeEra);
 const eraVolModes = () => getEraVolatilityModes(eraId());
 const getMeta = () => ({ pantheonNodes: rootState.pantheon.nodes, wonders: rootState.wonders });
 const getPB = () => getPantheonBonuses(rootState.pantheon.nodes, rootState.wonders);
+const getVipBonuses = () => getVipCrossEraBonuses(rootState.blackjack);
+const getActiveChallenge = (erSt = state) => getMasteryChallenge((erSt?.ascensions || 0) >= 5 ? erSt?.activeChallenge : 'none');
 function getActivePatron(id = eraId(), erSt = state) {
   const list = PATRON_GODS[id] || PATRON_GODS.egypt;
   return list.find((g) => g.id === erSt?.patronGod) || list[0];
@@ -28,7 +31,9 @@ function getEffectivePopPermille(h) {
   const passivePop = patron.passive?.popScale || 1;
   const activePop = isPatronActiveKind('popBoost') ? 2.5 : 1;
   const surgeMult = (typeof runtime !== 'undefined' && runtime.resonanceBuffUntil > now) ? 3.0 : 1.0;
-  return Math.min(600, Math.round(h.basePopPermille * passivePop * activePop * surgeMult));
+  const vipPop = getVipBonuses().popScale;
+  const chPop = getActiveChallenge().popMult;
+  return Math.min(600, Math.round(h.basePopPermille * passivePop * activePop * surgeMult * vipPop * chPop));
 }
 function getEffectiveHoldHitPermille(h) {
   return Math.min(280, h.holdHitPermille + (isPatronActiveKind('holdBoost') ? 20 : 0));
@@ -40,6 +45,12 @@ const eraHelpers = () => {
   if (p.duelAdd && typeof h.duelBonusAdd === 'number') h.duelBonusAdd += p.duelAdd;
   if (p.streakScale && typeof h.cascadeStep === 'number') h.cascadeStep *= p.streakScale;
   if (p.streakScale && typeof h.runeSpotScale === 'number') h.runeSpotScale *= p.streakScale;
+  const ch = getActiveChallenge(state);
+  if (ch.basePayMult !== 1) h.payMult *= ch.basePayMult;
+  if (ch.bonusPayMult !== 1) {
+    if (typeof h.bonusPayMult === 'number') h.bonusPayMult *= ch.bonusPayMult;
+    if (typeof h.orbCrownMult === 'number') h.orbCrownMult *= ch.bonusPayMult;
+  }
   return h;
 };
 
@@ -128,7 +139,7 @@ function isCabinetSkinUnlocked(sk) {
 function getAutoIntervalMs(erSt = state) { return AUTO_INTERVALS_MS[getEffAutoLevel(erSt)]; }
 function getMotorMult(erSt = state) {
   const speedBoost = (erSt === state ? (getActivePatron().passive?.speedMult || 1) : 1);
-  return MOTOR_STEPS[getEffMotorLevel(erSt)] * speedBoost * getEraMasterySpeedMult();
+  return MOTOR_STEPS[getEffMotorLevel(erSt)] * speedBoost * getEraMasterySpeedMult() * getActiveChallenge(erSt).speedMult;
 }
 function isFastBonusUnlocked() { return (hasP2() && (state.upg.fastBonus || 0) >= 1) || getPB().eternalQol; }
 function isAutoClaimUnlocked() { return hasP1() && (state.upg.autoClaim || 0) >= 1; }
@@ -137,7 +148,7 @@ function isAutoBuyUnlocked()   { return hasP1() && (state.upg.autoBuy || 0) >= 1
 function getHotStreakMult(streak) {
   const lv = state.upg.hotStreak || 0;
   const patronStreak = getActivePatron().passive?.streakScale || 1;
-  const streakPerk = (1 + (state.astral.aStreak || 0) * 0.15) * getPB().streakCascadeScale * patronStreak;
+  const streakPerk = (1 + (state.astral.aStreak || 0) * 0.15) * getPB().streakCascadeScale * patronStreak * getActiveChallenge().streakMult;
   const volScale = activeVolatility() === 'medium' ? (eraId() === 'egypt' ? 1.25 : 1.15) : 1.0;
   if (streak <= 1) return 1;
   if (streak === 2) return 1 + (0.12 + lv * 0.03) * volScale * streakPerk;
@@ -179,7 +190,7 @@ function getStakeBase(erSt = state) {
 function getGlobalPermMult(id = eraId(), erSt = state) {
   const momentumMult = 1 + (erSt.astral?.aStreak || 0) * 0.15;
   const masterySigilMult = Math.pow(1.35, erSt.astral?.aMastery || 0);
-  return getSanctumMult(id, erSt) * getShardMult(erSt) * getTrophyMult() * momentumMult * masterySigilMult * getTributeMult() * getEraMasteryBonusMult();
+  return getSanctumMult(id, erSt) * getShardMult(erSt) * getTrophyMult() * momentumMult * masterySigilMult * getTributeMult() * getEraMasteryBonusMult() * getVipBonuses().slotPayMult;
 }
 function getLiveActiveMult() {
   const now = performance.now();
@@ -192,10 +203,20 @@ function getLiveActiveMult() {
 function getEffectiveStake() { return getStakeBase() * getLiveActiveMult(); }
 
 function getEraThreshold(id = eraId(), asc = state.ascensions) {
-  return id === 'egypt' ? getPrestigeThreshold(asc) : E.getEraPrestigeThreshold(id, asc);
+  const base = id === 'egypt' ? getPrestigeThreshold(asc) : E.getEraPrestigeThreshold(id, asc);
+  if (asc >= 5) {
+    const ch = getActiveChallenge(rootState.eras[id]);
+    return Math.round(base * getVipBonuses().masteryThreshMult * ch.threshMult);
+  }
+  return base;
 }
 function getEraMilestone(id = eraId(), asc = state.ascensions, feats = state.runFeats) {
-  return id === 'egypt' ? getPrestigeMilestone(asc, feats) : E.getEraPrestigeMilestone(id, asc, feats);
+  const gate = id === 'egypt' ? getPrestigeMilestone(asc, feats) : E.getEraPrestigeMilestone(id, asc, feats);
+  if (asc >= 5) {
+    const extra = getActiveChallenge(rootState.eras[id]).extraFeatReq || 0;
+    if (extra > 0) return { ...gate, req: gate.req + extra };
+  }
+  return gate;
 }
 function getPrestigeWinPct(amount) {
   return (amount / Math.max(1, getEraThreshold())) * 100;
@@ -328,6 +349,7 @@ export {
   eraMathJobSeq,
   eraMeta,
   eraVolModes,
+  getActiveChallenge,
   getActivePatron,
   getActiveSpinSpeed,
   getAstralCost,
@@ -364,6 +386,7 @@ export {
   getTrophyCount,
   getTrophyMult,
   getUnspentCraftTokens,
+  getVipBonuses,
   hasEmerald,
   hasMastery,
   hasP1,

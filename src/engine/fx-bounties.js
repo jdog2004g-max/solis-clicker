@@ -310,7 +310,7 @@ function awardCredits(amount, opts = {}) {
 function checkTrophies() {
   let unlockedAny = false;
   for (const t of TROPHY_DEFS) {
-    if (!rootState.trophies[t.id] && t.check(state)) {
+    if (!rootState.trophies[t.id] && t.check(state, rootState)) {
       rootState.trophies[t.id] = true;
       unlockedAny = true;
       showToast(`Trophy Unlocked: ${t.name}`, `${t.desc} (+4% All-Era Permanent Bonus!)`);

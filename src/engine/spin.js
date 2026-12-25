@@ -9,7 +9,7 @@ import { runCaesarTriumphBonus, runChariotRaceBonus, runColosseumFreeSpins } fro
 import { runAirborneFreeSpins, runBattleshipStrikeBonus, runConvoyEscortBonus, runEnigmaCipherBonus } from '../bonuses/wwii.js';
 import { sfx, triggerHaptic } from '../core/audio.js';
 import { dom, runtime } from '../core/dom.js';
-import { LIVE_MATH, activeVolatility, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActiveSpinSpeed, getAutoIntervalMs, getEffectivePopPermille, getEffectiveStake, getGlobalPermMult, getHotStreakMult, getMeta, getMotorMult, getPassiveRateForEra, getPrestigeWinPct, getRegularSpinSpeed, hasMastery, hasP1, hasP2, hasP3, hasP4, hasSapphire, hasSunVault, isAutoBuyUnlocked, isAutoClaimUnlocked, isPrestigeReady, rebuildLiveStripsAndMath } from '../core/economy.js';
+import { LIVE_MATH, activeVolatility, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActiveSpinSpeed, getAutoIntervalMs, getEffectivePopPermille, getEffectiveStake, getGlobalPermMult, getHotStreakMult, getMeta, getMotorMult, getPassiveRateForEra, getPrestigeWinPct, getRegularSpinSpeed, getVipBonuses, hasMastery, hasP1, hasP2, hasP3, hasP4, hasSapphire, hasSunVault, isAutoBuyUnlocked, isAutoClaimUnlocked, isPrestigeReady, rebuildLiveStripsAndMath } from '../core/economy.js';
 import { fmtNum, rootState, saveState, state } from '../core/state.js';
 import { advanceBounty, animateWinCountUp, awardCredits, checkTrophies, claimBounty, cleanupTransientFx, getActiveBountyDef, getCellHeight, showToast, sleep, spawnCoinShower, spawnFloatPopup, syncFastBonusFlag } from './fx-bounties.js';
 import { animateRelicOrbsToVessels, checkAutoSmartStop, clearMobileBonusBanner, dismissCabinetOverlay, maybeCelebrateTieredWin, sampleSessionPoint } from './overlays.js';
@@ -1084,8 +1084,27 @@ function gameTick() {
     }
   }
 
+  // Accrue Passive VIP Resort Comps (both while playing Slots and Blackjack)
+  if (rootState.blackjack?.unlocked) {
+    const passiveChips = getVipBonuses().passiveChipsPerSec;
+    if (passiveChips > 0) {
+      const addChips = passiveChips * dtSec;
+      rootState.blackjack.chips += addChips;
+      rootState.blackjack.totalResortChipsEarned = (rootState.blackjack.totalResortChipsEarned || 0) + addChips;
+    }
+  }
+
   if (rootState.inBlackjack) {
-    if (!document.hidden) updateEraSwitcherUI();
+    if (!document.hidden) {
+      updateEraSwitcherUI();
+      if (dom.bjChipsVal) dom.bjChipsVal.textContent = fmtNum(rootState.blackjack.chips, 0);
+      if (dom.bjChipsSub) {
+        const pChips = getVipBonuses().passiveChipsPerSec;
+        dom.bjChipsSub.textContent = pChips > 0
+          ? `Mastery: +${fmtNum(rootState.blackjack.totalMasteryChipsEarned, 0)} · +${fmtNum(pChips, 0)}/s`
+          : `Mastery: +${fmtNum(rootState.blackjack.totalMasteryChipsEarned, 0)}`;
+      }
+    }
     if (now - runtime.lastSaveAt >= 5000) { runtime.lastSaveAt = now; saveState(); }
     return;
   }

@@ -405,6 +405,17 @@ function bindAllEvents() {
     if (btn) buildWonder(btn.dataset.buildWonder);
   });
 
+  if (dom.masteryChallengeBox) {
+    dom.masteryChallengeBox.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-select-challenge]');
+      if (!btn) return;
+      state.nextChallenge = btn.dataset.selectChallenge;
+      sfx.unlock(); sfx.safeDialClick();
+      renderPrestigeTab();
+      saveState();
+    });
+  }
+
   dom.wondersList.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-build-wonder]');
     if (btn && !btn.disabled) buildWonder(btn.dataset.buildWonder);

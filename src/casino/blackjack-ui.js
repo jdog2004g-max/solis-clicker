@@ -3,7 +3,7 @@ import { sfx, triggerHaptic } from '../core/audio.js';
 import { dom, runtime } from '../core/dom.js';
 import { fmtNum, rootState, saveState } from '../core/state.js';
 import { playCelebration } from '../engine/celebrations.js';
-import { abortActiveSpinOrBonus, setText, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
+import { abortActiveSpinOrBonus, checkTrophies, setText, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { clearMobileBonusBanner, scheduleMobileScrollLock } from '../engine/overlays.js';
 import { hideSymbolPopover } from '../engine/reels.js';
 import { ERA_META, ERA_ORDER } from '../math/index.js';
@@ -54,7 +54,8 @@ function syncBlackjackMasteryChips(showToasts = false) {
     const curM = Math.max(0, asc - 4);
     const claimed = bj.claimedMasteryByEra[id] || 0;
     if (curM > claimed) {
-      const delta = BJ.getMasteryChipsCumulative(curM) - BJ.getMasteryChipsCumulative(claimed);
+      const mult = BJ.getVipCrossEraBonuses(bj).masteryChipMult;
+      const delta = Math.round((BJ.getMasteryChipsCumulative(curM) - BJ.getMasteryChipsCumulative(claimed)) * mult);
       bj.claimedMasteryByEra[id] = curM;
       bj.chips += delta;
       bj.totalMasteryChipsEarned += delta;
@@ -88,6 +89,7 @@ function bjEnsureShoe() {
   if (!BJ) return;
   if (BJ.needsReshuffle(bjRuntime.shoe)) {
     bjRuntime.shoe = BJ.createShoe();
+    if (rootState.blackjack) rootState.blackjack.shoeShieldUsed = false;
     if (rootState.inBlackjack) {
       showToast('Fresh 6-Deck Shoe Shuffled', '312 Web Crypto CSPRNG cards ready!');
     }
@@ -149,18 +151,29 @@ function renderBlackjackHudAndTable(animateDealerFrom = 99, flippedDealerIdx = -
   const bj = rootState.blackjack;
   const { min, max, table } = bjLimits();
   const sMult = BJ.getStreakMult(bj.streak);
+  const perks = bj.perks || {};
+  const vip = BJ.getVipCrossEraBonuses(bj);
+  const has2to1 = (perks.natural2to1 || 0) >= 1;
+  const hasShield = (perks.streakShield || 0) >= 1;
 
   dom.bjCabinet.setAttribute('data-felt', bj.activeFelt || 'emerald');
   setText(dom.sanctumHeaderSub, `Grand VIP Salon · ${table.name} · 6-Deck Vegas Blackjack`);
   setText(dom.bjChipsVal, fmtNum(bj.chips, 0));
-  setText(dom.bjChipsSub, `Mastery: +${fmtNum(bj.totalMasteryChipsEarned, 0)}`);
+  setText(dom.bjChipsSub, vip.passiveChipsPerSec > 0
+    ? `Mastery: +${fmtNum(bj.totalMasteryChipsEarned, 0)} · +${fmtNum(vip.passiveChipsPerSec, 0)}/s`
+    : `Mastery: +${fmtNum(bj.totalMasteryChipsEarned, 0)}`);
   setText(dom.bjTableNameVal, table.short);
   setText(dom.bjTableLimitsLbl, `Min ${fmtNum(min, 0)} · Max ${fmtNum(max, 0)}`);
   setText(dom.bjStreakVal, String(bj.streak));
-  setText(dom.bjStreakMultLbl, `${sMult.toFixed(2)}× Win Mult`);
+  setText(dom.bjStreakMultLbl, hasShield
+    ? `${sMult.toFixed(2)}× · ${bj.shoeShieldUsed ? 'Shield Used' : 'Shield Ready'}`
+    : `${sMult.toFixed(2)}× Win Mult`);
   setText(dom.bjShoeVal, `${bjRuntime.shoe.length} / 312`);
-  setText(dom.bjCrownVal, `Bank Breaks: ${bj.bankBreaks}`);
-  setText(dom.bjTableTag, `${table.roman}. ${table.name.toUpperCase()} · 6-DECK S17 · 3:2 BJ`);
+  setText(dom.bjCrownVal, `Breaks: ${bj.bankBreaks} · 👑 ${bj.crownTokens || 0}`);
+  setText(dom.bjTableTag, `${table.roman}. ${table.name.toUpperCase()} · 6-DECK S17 · ${has2to1 ? '2:1' : '3:2'} BJ`);
+  if (dom.bjFeltRules) {
+    setText(dom.bjFeltRules, `BLACKJACK PAYS ${has2to1 ? '2 TO 1 (VIP)' : '3 TO 2'} · DEALER STANDS ON ALL 17`);
+  }
   setText(dom.bjShoePill, `CUT: ${BJ.SHOE_CUT_REMAINING}`);
 
   // Dealer display
@@ -248,12 +261,16 @@ function renderBlackjackHudAndTable(animateDealerFrom = 99, flippedDealerIdx = -
   }
   if (isPlay) {
     const h = bjRuntime.hands[bjRuntime.activeHandIdx];
-    const canDbl = Boolean(h && h.cards.length === 2 && !h.fromSplit && bj.chips >= h.bet);
-    const canSpl = Boolean(h && BJ.canSplitHand(h.cards, bjRuntime.hands.length) && bj.chips >= h.bet);
+    const allowDas = (perks.splitMastery || 0) >= 1;
+    const maxSplitHands = allowDas ? 3 : 2;
+    const canFreeDbl = Boolean(h && h.cards.length === 2 && (!h.fromSplit || allowDas) && BJ.canFreeDoubleHand(h.cards, perks));
+    const canDbl = Boolean(h && h.cards.length === 2 && (!h.fromSplit || allowDas) && (canFreeDbl || bj.chips >= h.bet));
+    const canSpl = Boolean(h && BJ.canSplitHand(h.cards, bjRuntime.hands.length, maxSplitHands) && bj.chips >= h.bet);
     const canSur = Boolean(h && h.cards.length === 2 && !h.fromSplit && bjRuntime.hands.length === 1);
     dom.bjHitBtn.disabled = false;
     dom.bjStandBtn.disabled = false;
     dom.bjDoubleBtn.disabled = !canDbl;
+    dom.bjDoubleBtn.innerHTML = canFreeDbl ? 'FREE DBL <small>D</small>' : 'DOUBLE <small>D</small>';
     dom.bjSplitBtn.disabled = !canSpl;
     dom.bjSurrenderBtn.disabled = !canSur;
   }
@@ -374,6 +391,56 @@ function renderBlackjackSidePanels() {
       ? bj.bigHands.map((h) => `<div class="big-hit-row"><span class="big-hit-title">${h.label}</span><strong style="color:#fde047;">+${fmtNum(h.amount, 0)}</strong></div>`).join('')
       : `<div style="font-size:11px;color:#b8a68a;padding:8px 0;">Play hands at the VIP tables to fill your Hall of Fame!</div>`;
   }
+
+  // Empire tab: Two-Way Synergy Card, VIP Crown Perk Tree & Resort Builder
+  const vip = BJ.getVipCrossEraBonuses(bj);
+  const crowns = bj.crownTokens || 0;
+  if (dom.bjCrownTokensBadge) setText(dom.bjCrownTokensBadge, `👑 ${crowns}`);
+  if (dom.bjEmpireSynergyStats) {
+    dom.bjEmpireSynergyStats.innerHTML = [
+      ['All-Era Slot Mult', `${vip.slotPayMult.toFixed(2)}×`],
+      ['Bonus Pop Odds', `+${Math.round((vip.popScale - 1) * 100)}%`],
+      ['Mastery Goal', `-${Math.round((1 - vip.masteryThreshMult) * 100)}%`],
+      ['Passive Comps', `+${fmtNum(vip.passiveChipsPerSec, 0)}/s`],
+      ['Mastery Chips', `${vip.masteryChipMult.toFixed(2)}×`],
+      ['BJ Win Profit', `${vip.bjProfitMult.toFixed(2)}×`],
+    ].map(([lbl, val]) => `<div class="bj-syn-pill"><span>${lbl}</span><strong>${val}</strong></div>`).join('');
+  }
+  if (dom.bjPerksList) {
+    dom.bjPerksList.innerHTML = BJ.VIP_PERKS.map((p) => {
+      const lv = bj.perks?.[p.id] || 0;
+      const maxed = lv >= p.max;
+      const canBuy = !maxed && crowns >= p.cost;
+      const btn = maxed
+        ? `<button class="buy-btn" type="button" disabled>OWNED ✓</button>`
+        : `<button class="buy-btn${canBuy ? ' can-buy' : ''}" data-bj-buy-perk="${p.id}" type="button" ${canBuy ? '' : 'disabled'}>👑 ${p.cost}</button>`;
+      return `<div class="bj-table-card bj-perk-card${maxed ? ' active' : ''}">
+        <div class="bj-table-info">
+          <div class="bj-table-name">${p.name} <span class="bj-lvl-tag">${lv}/${p.max}</span></div>
+          <div class="bj-table-sub">${p.desc}</div>
+        </div>
+        ${btn}
+      </div>`;
+    }).join('');
+  }
+  if (dom.bjResortList) {
+    dom.bjResortList.innerHTML = BJ.RESORT_WINGS.map((w) => {
+      const lv = bj.resort?.[w.id] || 0;
+      const maxed = lv >= w.max;
+      const cost = BJ.getResortWingCost(w, lv);
+      const canBuy = !maxed && bj.chips >= cost;
+      const btn = maxed
+        ? `<button class="buy-btn" type="button" disabled>MAXED ✓</button>`
+        : `<button class="buy-btn${canBuy ? ' can-buy' : ''}" data-bj-buy-resort="${w.id}" type="button" ${canBuy ? '' : 'disabled'}>${fmtNum(cost, 0)}</button>`;
+      return `<div class="bj-table-card bj-resort-card${maxed ? ' active' : ''}">
+        <div class="bj-table-info">
+          <div class="bj-table-name">${w.name} <span class="bj-lvl-tag">Lv ${lv}/${w.max}</span></div>
+          <div class="bj-table-sub">${w.desc}</div>
+        </div>
+        ${btn}
+      </div>`;
+    }).join('');
+  }
   scheduleMobileScrollLock();
 }
 
@@ -388,7 +455,8 @@ function bjAddChip(val) {
   const { max } = bjLimits();
   const field = bjRuntime.activeSpot === 'pp' ? 'ppBet' : bjRuntime.activeSpot === 't213' ? 't213Bet' : 'mainBet';
   const cur = bjRuntime[field];
-  const cap = bjRuntime.activeSpot === 'main' ? max : Math.max(5, Math.floor(max * 0.25));
+  const sideRatio = BJ.getSideBetCapRatio(bj.perks);
+  const cap = bjRuntime.activeSpot === 'main' ? max : Math.max(5, Math.floor(max * sideRatio));
   const room = Math.max(0, cap - cur);
   const add = Math.min(val, bj.chips, room);
   if (add <= 0) return;
@@ -410,9 +478,10 @@ function bjRebet() {
   const bj = rootState.blackjack;
   bjRefundPendingBets();
   const { min, max } = bjLimits();
+  const sideRatio = BJ.getSideBetCapRatio(bj.perks);
   const m = Math.min(max, Math.max(min, bj.lastMainBet || min));
-  const p = Math.min(Math.floor(max * 0.25), bj.lastPpBet || 0);
-  const t = Math.min(Math.floor(max * 0.25), bj.last213Bet || 0);
+  const p = Math.min(Math.floor(max * sideRatio), bj.lastPpBet || 0);
+  const t = Math.min(Math.floor(max * sideRatio), bj.last213Bet || 0);
   if (bj.chips < m + p + t) {
     if (bj.chips >= m) { bj.chips -= m; bjRuntime.mainBet = m; }
     else return;
@@ -455,13 +524,14 @@ async function bjDealHand() {
   bjRuntime.dealerCards.push(BJ.drawCard(bjRuntime.shoe)); sfx.cardSlide(); renderBlackjackHudAndTable(1, -1, -1, 99); await sleep(180);
 
   // Evaluate Side Bets immediately on initial deal!
+  const sbMult = BJ.getSideBetPayoutMult(bj.perks);
   const sbParts = [];
   if (bjRuntime.ppBet > 0) {
     const pp = BJ.evaluatePerfectPairs(p.cards[0], p.cards[1]);
     if (pp.mult > 0) {
-      const win = bjRuntime.ppBet * (pp.mult + 1);
+      const win = Math.round(bjRuntime.ppBet * (pp.mult * sbMult + 1));
       bj.chips += win; bj.stats.sideWins++; bj.stats.netProfit += (win - bjRuntime.ppBet);
-      sbParts.push(`PP: ${pp.name} +${fmtNum(win, 0)} (${pp.mult}:1)!`);
+      sbParts.push(`PP: ${pp.name} +${fmtNum(win, 0)} (${(pp.mult * sbMult).toFixed(sbMult > 1 ? 1 : 0)}:1)!`);
     } else {
       bj.stats.netProfit -= bjRuntime.ppBet;
     }
@@ -469,9 +539,9 @@ async function bjDealHand() {
   if (bjRuntime.t213Bet > 0) {
     const t2 = BJ.evaluate21Plus3(p.cards[0], p.cards[1], bjRuntime.dealerCards[0]);
     if (t2.mult > 0) {
-      const win = bjRuntime.t213Bet * (t2.mult + 1);
+      const win = Math.round(bjRuntime.t213Bet * (t2.mult * sbMult + 1));
       bj.chips += win; bj.stats.sideWins++; bj.stats.netProfit += (win - bjRuntime.t213Bet);
-      sbParts.push(`21+3: ${t2.name} +${fmtNum(win, 0)} (${t2.mult}:1)!`);
+      sbParts.push(`21+3: ${t2.name} +${fmtNum(win, 0)} (${(t2.mult * sbMult).toFixed(sbMult > 1 ? 1 : 0)}:1)!`);
     } else {
       bj.stats.netProfit -= bjRuntime.t213Bet;
     }
@@ -563,10 +633,20 @@ async function bjStand() {
 async function bjDouble() {
   if (bjRuntime.phase !== 'PLAYING') return;
   const bj = rootState.blackjack;
+  const perks = bj.perks || {};
+  const allowDas = (perks.splitMastery || 0) >= 1;
   const h = bjRuntime.hands[bjRuntime.activeHandIdx];
-  if (!h || h.cards.length !== 2 || h.fromSplit || bj.chips < h.bet) return;
-  bj.chips -= h.bet;
-  h.bet *= 2;
+  if (!h || h.cards.length !== 2 || (h.fromSplit && !allowDas)) return;
+  const isFree = BJ.canFreeDoubleHand(h.cards, perks);
+  if (!isFree && bj.chips < h.bet) return;
+  if (isFree) {
+    h.freeDoubled = true;
+    h.freeDoubleBonus = h.bet;
+    showToast('FREE DOUBLE!', '9–11 doubled at 0 extra chip cost!');
+  } else {
+    bj.chips -= h.bet;
+    h.bet *= 2;
+  }
   h.doubled = true;
   bjEnsureShoe();
   h.cards.push(BJ.drawCard(bjRuntime.shoe));
@@ -580,8 +660,9 @@ async function bjDouble() {
 async function bjSplit() {
   if (bjRuntime.phase !== 'PLAYING') return;
   const bj = rootState.blackjack;
+  const maxSplitHands = (bj.perks?.splitMastery || 0) >= 1 ? 3 : 2;
   const h = bjRuntime.hands[bjRuntime.activeHandIdx];
-  if (!h || !BJ.canSplitHand(h.cards, bjRuntime.hands.length) || bj.chips < h.bet) return;
+  if (!h || !BJ.canSplitHand(h.cards, bjRuntime.hands.length, maxSplitHands) || bj.chips < h.bet) return;
   bj.chips -= h.bet;
   const c2 = h.cards.pop();
   h.fromSplit = true;
@@ -625,9 +706,18 @@ async function bjFinishRound() {
     }
   }
 
-  const res = BJ.resolveRoundPayouts(bjRuntime.hands, bjRuntime.dealerCards, bj.streak, bjRuntime.insuranceBet);
+  const vip = BJ.getVipCrossEraBonuses(bj);
+  const res = BJ.resolveRoundPayouts(bjRuntime.hands, bjRuntime.dealerCards, bj.streak, bjRuntime.insuranceBet, {
+    naturalBjMult: (bj.perks?.natural2to1 || 0) >= 1 ? 2.0 : 1.5,
+    bjProfitMult: vip.bjProfitMult,
+    streakShieldActive: (bj.perks?.streakShield || 0) >= 1 && !bj.shoeShieldUsed,
+  });
   bj.chips += res.totalReturned;
   bj.streak = res.nextStreak;
+  if (res.shieldUsed) {
+    bj.shoeShieldUsed = true;
+    showToast('Velvet Streak Shield!', `Saved your ${bj.streak}-win Hot-Shoe Streak!`);
+  }
   if (bj.streak > bj.bestStreak) bj.bestStreak = bj.streak;
   bj.stats.hands += bjRuntime.hands.length;
   bj.stats.wins += res.winHands;
@@ -647,7 +737,8 @@ async function bjFinishRound() {
 
   if (res.net > bj.stats.biggestHand) bj.stats.biggestHand = res.net;
   if (res.net > 0) {
-    const label = res.naturalBjCount > 0 ? 'Natural Blackjack 3:2!' : (bjRuntime.hands.length > 1 ? 'Split Hand Win' : 'Winning Hand');
+    const bjRatio = (bj.perks?.natural2to1 || 0) >= 1 ? '2:1' : '3:2';
+    const label = res.naturalBjCount > 0 ? `Natural Blackjack ${bjRatio}!` : (bjRuntime.hands.length > 1 ? 'Split Hand Win' : 'Winning Hand');
     bj.bigHands.unshift({ label: `${label} (${res.streakMultUsed.toFixed(2)}×)`, amount: res.net });
     bj.bigHands = bj.bigHands.slice(0, 20);
     bjRuntime.bannerMsg = res.naturalBjCount > 0 ? `BLACKJACK! +${fmtNum(res.net, 0)} Chips` : `YOU WIN! +${fmtNum(res.net, 0)} Chips`;
@@ -674,6 +765,7 @@ async function bjFinishRound() {
   bjRuntime.t213Bet = 0;
   bjRuntime.insuranceBet = 0;
   bjRuntime.phase = 'RESULT';
+  checkTrophies();
   saveState();
   renderBlackjackAll();
 }
@@ -692,13 +784,17 @@ function bjBreakBank() {
   const target = BJ.getBankBreakTarget(bj.bankBreaks);
   if (bj.chips < target) return;
   bj.bankBreaks++;
+  bj.crownTokens = (bj.crownTokens || 0) + 1;
+  bj.totalCrownTokensEarned = (bj.totalCrownTokensEarned || 0) + 1;
   bj.chips = BJ.WELCOME_COMP_CHIPS * Math.pow(5, bj.bankBreaks);
   bj.streak = 0;
   sfx.ascend(); triggerHaptic('jackpot'); playCelebration('jackpot', { era: 'blackjack' }); triggerCabinetShake('heavy');
-  showToast(`BANK BROKEN ×${bj.bankBreaks}!`, `All VIP Table limits expanded! New stake: ${fmtNum(bj.chips, 0)} Chips!`);
+  showToast(`BANK BROKEN ×${bj.bankBreaks}!`, `+1 VIP Crown Token & +20% All-Era Slot Mult! New stake: ${fmtNum(bj.chips, 0)} Chips!`);
   bjRuntime.phase = 'BETTING';
   bjRuntime.hands = [];
   bjRuntime.dealerCards = [];
+  checkTrophies();
+  updateHud();
   saveState();
   renderBlackjackAll();
 }
@@ -764,6 +860,33 @@ function bindBlackjackEvents() {
       }
       const useBack = ev.target.closest('[data-bj-back]');
       if (useBack) { bj.activeCardBack = useBack.dataset.bjBack; sfx.safeDialClick(); saveState(); renderBlackjackAll(); return; }
+      const buyPerk = ev.target.closest('[data-bj-buy-perk]');
+      if (buyPerk && !buyPerk.disabled) {
+        const p = BJ.VIP_PERKS.find((x) => x.id === buyPerk.dataset.bjBuyPerk);
+        const lv = bj.perks?.[p?.id] || 0;
+        if (p && lv < p.max && (bj.crownTokens || 0) >= p.cost) {
+          bj.crownTokens -= p.cost;
+          bj.perks[p.id] = lv + 1;
+          sfx.ascend(); triggerHaptic('bigWin');
+          showToast(`VIP Perk: ${p.name}`, p.desc);
+          checkTrophies(); updateHud(); saveState(); renderBlackjackAll();
+        }
+        return;
+      }
+      const buyResort = ev.target.closest('[data-bj-buy-resort]');
+      if (buyResort && !buyResort.disabled) {
+        const w = BJ.RESORT_WINGS.find((x) => x.id === buyResort.dataset.bjBuyResort);
+        const lv = bj.resort?.[w?.id] || 0;
+        const cost = w ? BJ.getResortWingCost(w, lv) : Infinity;
+        if (w && lv < w.max && bj.chips >= cost) {
+          bj.chips -= cost;
+          bj.resort[w.id] = lv + 1;
+          sfx.upgrade(); triggerHaptic('chip');
+          showToast(`${w.name} Lv ${lv + 1}!`, w.desc);
+          checkTrophies(); updateHud(); saveState(); renderBlackjackAll();
+        }
+        return;
+      }
       const jump = ev.target.closest('[data-bj-jump-era]');
       if (jump) { switchEra(jump.dataset.bjJumpEra); return; }
     });

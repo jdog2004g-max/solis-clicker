@@ -3,7 +3,7 @@ import { SolisBlackjack as BJ } from '../casino/blackjack-engine.js';
 import { enterBlackjack, exitBlackjack, syncBlackjackMasteryChips } from '../casino/blackjack-ui.js';
 import { sfx, syncWakeLock, triggerHaptic } from '../core/audio.js';
 import { dom, makeInitialGridForEra, runtime } from '../core/dom.js';
-import { CABINET_SKINS, LIVE_BASE_STRIPS, LIVE_FS_STRIPS, LIVE_MATH, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActivePatron, getAstralCost, getAutoIntervalMs, getBonusSpeed, getEffAutoLevel, getEffectivePopPermille, getEffectiveStake, getEraMasteryBonusMult, getEraMilestone, getEraThreshold, getGlobalPermMult, getHotStreakMult, getLiveActiveMult, getMasteredEraCount, getMeta, getPB, getPassiveRateForEra, getPendingPantheonPts, getPendingShards, getRegularSpinSpeed, getStakeBase, getTotalMasteryRanks, getTributeBonusPct, getTrophyCount, getUnspentCraftTokens, hasMastery, hasP1, hasP2, hasP3, isAutoBuyUnlocked, isAutoClaimUnlocked, isCabinetSkinUnlocked, isPrestigeReady, rebuildLiveStripsAndMath, unlockedVesselKeys } from '../core/economy.js';
+import { CABINET_SKINS, LIVE_BASE_STRIPS, LIVE_FS_STRIPS, LIVE_MATH, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActiveChallenge, getActivePatron, getAstralCost, getAutoIntervalMs, getBonusSpeed, getEffAutoLevel, getEffectivePopPermille, getEffectiveStake, getEraMasteryBonusMult, getEraMilestone, getEraThreshold, getGlobalPermMult, getHotStreakMult, getLiveActiveMult, getMasteredEraCount, getMeta, getPB, getPassiveRateForEra, getPendingPantheonPts, getPendingShards, getRegularSpinSpeed, getStakeBase, getTotalMasteryRanks, getTributeBonusPct, getTrophyCount, getUnspentCraftTokens, getVipBonuses, hasMastery, hasP1, hasP2, hasP3, isAutoBuyUnlocked, isAutoClaimUnlocked, isCabinetSkinUnlocked, isPrestigeReady, rebuildLiveStripsAndMath, unlockedVesselKeys } from '../core/economy.js';
 import { fmtNum, rootState, saveState, scheduleSaveState, setActiveEraState, state } from '../core/state.js';
 import { playCelebration } from '../engine/celebrations.js';
 import { abortActiveSpinOrBonus, applyFxModeUI, checkTrophies, getActiveBountyDef, getBonusMode, getBountyCreditReward, getViewportCenter, renderBountyCard, requestRollingCreditsUpdate, setText, showToast, spawnCoinShower, spawnParticleBurst, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
@@ -11,7 +11,7 @@ import { showCabinetOverlay, syncMobileBonusBanner, updateSmartStopsUI } from '.
 import { buildGrid, clearFxOverlay, drawActiveOrbPrize, hideCascadeMultPill, hideSymbolPopover, rebuildEraAmbience, renderStaticGrid, sampleStops, setAmbienceIntensity } from '../engine/reels.js';
 import { resetBaseModeHeader } from '../engine/spin.js';
 import { SolisEras as E } from '../eras/index.js';
-import { ASTRAL_PERKS, BIT_B, BIT_G, BIT_R, ERA_META, ERA_ORDER, ERA_WONDERS, FEATURE_INFO, JACKPOTS, MID_POP_EXTRA_SPINS, PANTHEON_NODES, PATRON_GODS, POP_INIT_FS, SCATTER_FS_INIT, SCATTER_FS_RETRIG, SOLAR_RELIC_DEFS, TROPHY_DEFS, VOLATILITY_MODES, computeBulkBuy, csprngInt, drawOrbPrize, evaluateWaysGrid, getHelpers, getSanctumCost } from '../math/index.js';
+import { ASTRAL_PERKS, BIT_B, BIT_G, BIT_R, ERA_META, ERA_ORDER, ERA_WONDERS, FEATURE_INFO, JACKPOTS, MASTERY_CHALLENGES, MID_POP_EXTRA_SPINS, PANTHEON_NODES, PATRON_GODS, POP_INIT_FS, SCATTER_FS_INIT, SCATTER_FS_RETRIG, SOLAR_RELIC_DEFS, TROPHY_DEFS, VOLATILITY_MODES, computeBulkBuy, csprngInt, drawOrbPrize, evaluateWaysGrid, getHelpers, getMasteryChallenge, getSanctumCost } from '../math/index.js';
 
 function updateSpeedDialsUI() {
   const rSpd = getRegularSpinSpeed();
@@ -461,6 +461,25 @@ function updateSpinDeckUI() {
   if (tribPct > 0) {
     dom.chipTribute.className = 'buff-chip streak';
     dom.chipTribute.textContent = `Era Tribute: +${tribPct}%`;
+  }
+
+  const vip = getVipBonuses();
+  if (dom.chipVipEmpire) {
+    const showVip = vip.slotPayMult > 1.001;
+    dom.chipVipEmpire.style.display = showVip ? 'inline-block' : 'none';
+    if (showVip) {
+      dom.chipVipEmpire.className = 'buff-chip streak';
+      dom.chipVipEmpire.textContent = `👑 VIP: ${vip.slotPayMult.toFixed(2)}×`;
+    }
+  }
+  if (dom.chipChallenge) {
+    const actCh = getActiveChallenge(state);
+    const showCh = state.ascensions >= 5 && actCh.id !== 'none';
+    dom.chipChallenge.style.display = showCh ? 'inline-block' : 'none';
+    if (showCh) {
+      dom.chipChallenge.className = 'buff-chip hot';
+      dom.chipChallenge.textContent = `⚔ ${actCh.name}`;
+    }
   }
 
   dom.chipBountyBuff.style.display = inBounty ? 'inline-block' : 'none';
@@ -1081,6 +1100,10 @@ function applyVolatilityNow(mode, { previewReels = true, queued = false } = {}) 
 }
 
 function setVolatility(mode) {
+  if (state.ascensions >= 5 && state.activeChallenge === 'bonusHunter' && mode !== 'extreme') {
+    showToast('Bonus-Only Trial Active', 'Extreme Volatility is locked for this Mastery Trial! Complete or change trial next Ascension.');
+    return;
+  }
   if (mode === 'extreme' && !hasP1()) {
     showToast('Extreme Volatility Locked', 'Ascend to Prestige I in this Era to unlock Extreme (Bonus Symbols Only) mode!');
     return;
@@ -1237,6 +1260,29 @@ function renderPrestigeTab() {
     dom.btnAscend.textContent = ready
       ? `ASCEND (+${fmtNum(pending, 0)} Shards · +${panPts} Pantheon Pts)`
       : (!crMet && !featMet ? 'Complete Credits & Milestone Gate' : !crMet ? `Earn ${fmtNum(thresh)} Run ${meta.currencyShort}` : `Complete: ${gate.label}`);
+  }
+
+  if (dom.masteryChallengeBox) {
+    if (state.ascensions >= 4) {
+      const actCh = getActiveChallenge(state);
+      const nextId = state.nextChallenge || 'none';
+      const activeBadge = (state.ascensions >= 5 && actCh.id !== 'none')
+        ? `<div class="challenge-active-pill">ACTIVE TRIAL: <strong>${actCh.name}</strong> · ${actCh.short}</div>`
+        : '';
+      const cards = MASTERY_CHALLENGES.map((ch) => {
+        const picked = nextId === ch.id;
+        const clears = state.completedChallenges?.[ch.id] || 0;
+        const badge = ch.id !== 'none' && clears > 0 ? ` <span class="ch-clear-badge">✓×${clears}</span>` : '';
+        return `<button class="challenge-btn${picked ? ' active' : ''}" data-select-challenge="${ch.id}" type="button">
+          <div class="ch-head"><strong>${ch.name}${badge}</strong><span>${ch.short}</span></div>
+          <div class="ch-desc">${ch.desc}</div>
+        </button>`;
+      }).join('');
+      dom.masteryChallengeBox.style.display = 'block';
+      dom.masteryChallengeBox.innerHTML = `${activeBadge}<div class="challenge-kicker">NEXT MASTERY ASCENSION TRIAL (OPTIONAL)</div><div class="challenge-grid">${cards}</div>`;
+    } else {
+      dom.masteryChallengeBox.style.display = 'none';
+    }
   }
 
   dom.prestigeLadder.innerHTML = cfg.ladder.map((item) => {
@@ -1437,14 +1483,35 @@ async function performAscension() {
 
   const cfg = eraCfg();
   const meta = eraMeta();
+  const prevAsc = state.ascensions;
+  const completedCh = (prevAsc >= 5 && state.activeChallenge && state.activeChallenge !== 'none')
+    ? getMasteryChallenge(state.activeChallenge)
+    : null;
   const unlockedFeature = cfg.ladder[state.ascensions] || null;
   sfx.unlock(); sfx.ascend(); triggerCabinetShake('heavy'); playCelebration('ascend', { era: eraId() });
+
+  let challengeToast = null;
+  if (completedCh) {
+    if (!state.completedChallenges) state.completedChallenges = {};
+    state.completedChallenges[completedCh.id] = (state.completedChallenges[completedCh.id] || 0) + 1;
+    if (rootState.blackjack) {
+      const bonusChips = Math.round(BJ.getMasteryLevelReward(Math.max(1, prevAsc - 3)) * (completedCh.chipMult - 1) * getVipBonuses().masteryChipMult);
+      const bonusCrowns = completedCh.crownBonus || 0;
+      rootState.blackjack.chips += bonusChips;
+      rootState.blackjack.totalMasteryChipsEarned += bonusChips;
+      rootState.blackjack.crownTokens = (rootState.blackjack.crownTokens || 0) + bonusCrowns;
+      rootState.blackjack.totalCrownTokensEarned = (rootState.blackjack.totalCrownTokensEarned || 0) + bonusCrowns;
+      challengeToast = `+${fmtNum(bonusChips, 0)} VIP Chips${bonusCrowns > 0 ? ` & +${bonusCrowns} 👑 Crown!` : '!'}`;
+    }
+  }
 
   state.shards += pending;
   state.totalShardsEarned += pending;
   rootState.pantheon.points += panPts;
   rootState.pantheon.totalPoints += panPts;
   state.ascensions++;
+  state.activeChallenge = state.ascensions >= 5 ? (state.nextChallenge || 'none') : 'none';
+  if (state.activeChallenge === 'bonusHunter') state.volatility = 'extreme';
   state.credits = 0;
   state.runCredits = 0;
   runtime.displayCredits = 0;
@@ -1487,6 +1554,9 @@ async function performAscension() {
   centerActiveEraTab(true);
   if (state.ascensions >= 5 && rootState.blackjack?.unlocked) {
     syncBlackjackMasteryChips(true);
+  }
+  if (challengeToast && completedCh) {
+    showToast(`TRIAL CLEARED: ${completedCh.name}!`, challengeToast);
   }
   saveState();
 
@@ -1874,19 +1944,43 @@ function renderDesktopTelemetryRail() {
 }
 
 function checkOfflineProgress() {
-  const interval = getAutoIntervalMs();
-  if (!interval || !state.autoPlayOn) return;
   const awaySec = Math.floor((Date.now() - (rootState.lastSavedAt || Date.now())) / 1000);
   if (awaySec < 45) return;
   const cappedSec = Math.min(awaySec, 8 * 3600);
+  let offlineVipChips = 0;
+  if (rootState.blackjack?.unlocked) {
+    const pChips = getVipBonuses().passiveChipsPerSec;
+    if (pChips > 0) {
+      offlineVipChips = Math.floor(cappedSec * pChips);
+      if (offlineVipChips > 0) {
+        rootState.blackjack.chips += offlineVipChips;
+        rootState.blackjack.totalResortChipsEarned = (rootState.blackjack.totalResortChipsEarned || 0) + offlineVipChips;
+      }
+    }
+  }
+  const interval = getAutoIntervalMs();
+  if (!interval || !state.autoPlayOn) {
+    if (offlineVipChips > 0) {
+      showToast('VIP Resort Comps Collected!', `+${fmtNum(offlineVipChips, 0)} Blackjack Chips earned while away!`);
+      saveState();
+    }
+    return;
+  }
   const spins = Math.floor((cappedSec * 1000) / Math.max(1000, interval));
   const earned = spins * getStakeBase() * getGlobalPermMult() * LIVE_MATH.rawRtp * 0.65;
-  if (earned < 1) return;
+  if (earned < 1) {
+    if (offlineVipChips > 0) {
+      showToast('VIP Resort Comps Collected!', `+${fmtNum(offlineVipChips, 0)} Blackjack Chips earned while away!`);
+      saveState();
+    }
+    return;
+  }
   runtime.pendingOfflineCredits = earned;
   const mins = Math.floor(cappedSec / 60), hrs = Math.floor(mins / 60);
   dom.offTime.textContent = hrs > 0 ? `Away for ${hrs}h ${mins % 60}m` : `Away for ${mins}m ${cappedSec % 60}s`;
   dom.offEarned.textContent = `+${fmtNum(earned)} ${eraMeta().currencyShort}`;
-  dom.offDetail.textContent = `${fmtNum(spins, 0)} natural-pace Auto-Play spins resolved at ${(LIVE_MATH.rawRtp * 100).toFixed(1)}% Live Strip RTP.`;
+  const vipTail = offlineVipChips > 0 ? ` Plus +${fmtNum(offlineVipChips, 0)} VIP Resort Chips!` : '';
+  dom.offDetail.textContent = `${fmtNum(spins, 0)} natural-pace Auto-Play spins resolved at ${(LIVE_MATH.rawRtp * 100).toFixed(1)}% Live Strip RTP.${vipTail}`;
   dom.offlineModal.classList.add('open');
 }
 

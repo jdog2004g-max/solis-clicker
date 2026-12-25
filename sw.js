@@ -3,7 +3,7 @@
    Relative ./ paths ensure full compatibility with GitHub Pages subpaths
    (/solis-clicker/) as well as root localhost hosting.
    ========================================================================= */
-const CACHE_NAME = 'solis-clicker-v45';
+const CACHE_NAME = 'solis-clicker-v46';
 
 const PRECACHE_ASSETS = [
   './',

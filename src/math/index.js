@@ -882,7 +882,22 @@ const TROPHY_DEFS = [
   { id: 'tSanc2',      name: 'Catacomb Key',     desc: 'Unlock II. Lapis Catacombs.',                     check: (s) => (s.highestSanctumEver || s.sanctumUnlocked || 0) >= 1 },
   { id: 'tCred1m',     name: 'Temple Treasury',  desc: 'Earn 1M lifetime credits.',                       check: (s) => s.lifetimeCredits >= 1e6 },
   { id: 'tCred1b',     name: 'Sun Sovereign',    desc: 'Earn 1B lifetime credits.',                       check: (s) => s.lifetimeCredits >= 1e9 },
+  { id: 'tVipBreak1',  name: 'Bank Breaker',     desc: 'Break the Bank in Grand VIP Blackjack.',          check: (s, rs) => (rs?.blackjack?.bankBreaks || 0) >= 1 },
+  { id: 'tVipPerk1',   name: 'High-Roller Privilege', desc: 'Unlock any VIP Crown Perk in Blackjack.',    check: (s, rs) => Object.values(rs?.blackjack?.perks || {}).some((v) => v > 0) },
+  { id: 'tVipResort1', name: 'Solis Resort Mogul', desc: 'Build 5 total VIP Resort Wing levels.',         check: (s, rs) => Object.values(rs?.blackjack?.resort || {}).reduce((a, b) => a + b, 0) >= 5 },
+  { id: 'tMasteryTrial1', name: 'Mastery Challenger', desc: 'Complete any Era Mastery Challenge (Prestige V+).', check: (s, rs) => Object.values(s?.completedChallenges || {}).some((v) => v > 0) || Object.values(rs?.eras || {}).some((e) => Object.values(e?.completedChallenges || {}).some((v) => v > 0)) },
 ];
+
+const MASTERY_CHALLENGES = [
+  { id: 'none', name: 'Standard Mastery', short: '1.0× Mastery Chips', desc: 'Standard Mastery pacing with no extra handicaps.', threshMult: 1.0, extraFeatReq: 0, popMult: 1.0, speedMult: 1.0, streakMult: 1.0, basePayMult: 1.0, bonusPayMult: 1.0, forceExtreme: false, chipMult: 1.0, crownBonus: 0 },
+  { id: 'bonusHunter', name: 'Bonus-Only Trial', short: '2.5× VIP Chips + 1 Crown', desc: 'Locks Extreme Volatility (bonus symbols only) & 1.5× Credit Goal; grants +50% Bonus Pop odds.', threshMult: 1.5, extraFeatReq: 0, popMult: 1.5, speedMult: 1.0, streakMult: 1.0, basePayMult: 1.0, bonusPayMult: 1.0, forceExtreme: true, chipMult: 2.5, crownBonus: 1 },
+  { id: 'cursedStrips', name: 'Cursed Strips Gauntlet', short: '3.0× VIP Chips + 1 Crown', desc: '0.55× Base Ways Pays & +2 Milestone Goal; boosts Hold & Free Spins payouts 1.45×.', threshMult: 1.25, extraFeatReq: 2, popMult: 1.0, speedMult: 1.0, streakMult: 1.0, basePayMult: 0.55, bonusPayMult: 1.45, forceExtreme: false, chipMult: 3.0, crownBonus: 1 },
+  { id: 'turboQuota', name: 'Turbo Overdrive Trial', short: '2.25× VIP Chips + 1 Crown', desc: '2.2× Credit Goal with 1.5× Reel Pace & +25% Hot Streak power.', threshMult: 2.2, extraFeatReq: 0, popMult: 1.0, speedMult: 1.5, streakMult: 1.25, basePayMult: 1.0, bonusPayMult: 1.0, forceExtreme: false, chipMult: 2.25, crownBonus: 1 },
+];
+
+function getMasteryChallenge(id) {
+  return MASTERY_CHALLENGES.find((c) => c.id === id) || MASTERY_CHALLENGES[0];
+}
 
 const BOUNTY_POOL = [
   { id: 'bSpins12',   minP: 0, type: 'spins',       goal: 12, text: 'Complete 12 spins on the Sanctum reels',  multEv: 5 },
@@ -1522,7 +1537,7 @@ const api = {
   BASE_COST, BASE_STAKE, WILD_STEPS, MOTOR_STEPS, AUTO_INTERVALS_MS,
   PAYTABLE, SCATTER_PAY_BET, SCATTER_FS_INIT, SCATTER_FS_RETRIG, POP_INIT_FS, MID_POP_EXTRA_SPINS,
   JACKPOTS, ORB_TABLE, ORB_LUT, ORIG_BASE_STRIPS, ORIG_FS_STRIPS,
-  SANCTUMS, PRESTIGE_LADDER, SOLAR_RELIC_DEFS, UPGRADE_DEFS, ASTRAL_PERKS, TROPHY_DEFS, BOUNTY_POOL,
+  SANCTUMS, PRESTIGE_LADDER, SOLAR_RELIC_DEFS, UPGRADE_DEFS, ASTRAL_PERKS, TROPHY_DEFS, BOUNTY_POOL, MASTERY_CHALLENGES, getMasteryChallenge,
   getPrestigeThreshold, getPrestigeMilestone, getUpgCostAt, computeBulkBuy, getSanctumCost, getEffectiveVolatility,
   csprngInt, drawOrbPrize, drawModifierOrb, drawMysteryJackpotTier, getHelpers, buildLiveStrips, computeLiveExactMath, evaluateWaysGrid,
 };
@@ -1535,7 +1550,7 @@ export {
   BASE_COST, BASE_STAKE, WILD_STEPS, MOTOR_STEPS, AUTO_INTERVALS_MS,
   PAYTABLE, SCATTER_PAY_BET, SCATTER_FS_INIT, SCATTER_FS_RETRIG, POP_INIT_FS, MID_POP_EXTRA_SPINS,
   JACKPOTS, ORB_TABLE, ORB_LUT, ORIG_BASE_STRIPS, ORIG_FS_STRIPS,
-  SANCTUMS, PRESTIGE_LADDER, SOLAR_RELIC_DEFS, UPGRADE_DEFS, ASTRAL_PERKS, TROPHY_DEFS, BOUNTY_POOL,
+  SANCTUMS, PRESTIGE_LADDER, SOLAR_RELIC_DEFS, UPGRADE_DEFS, ASTRAL_PERKS, TROPHY_DEFS, BOUNTY_POOL, MASTERY_CHALLENGES, getMasteryChallenge,
   getPrestigeThreshold, getPrestigeMilestone, getUpgCostAt, computeBulkBuy, getSanctumCost, getEffectiveVolatility,
   csprngInt, drawOrbPrize, drawModifierOrb, drawMysteryJackpotTier, getHelpers, buildLiveStrips, computeLiveExactMath, evaluateWaysGrid,
 };
