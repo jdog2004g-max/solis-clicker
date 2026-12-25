@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { APP_VERSION } from '../src/core/pwa.js';
 
 const ROOT = process.cwd();
 
@@ -60,4 +61,12 @@ test('index.html loads src/main.js as ES module with PWA banner and zero legacy 
   assert.doesNotMatch(html, /<script src="math\.js"/);
   assert.doesNotMatch(html, /<script src="eras\.js"/);
   assert.doesNotMatch(html, /<script src="blackjack\.js"/);
+});
+
+test('APP_VERSION matches sw.js CACHE_NAME and index.html #appVersionBadge', () => {
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.match(sw, new RegExp(`const CACHE_NAME = 'solis-clicker-${APP_VERSION}';`));
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(html, /id="appVersionBadge"/);
+  assert.ok(html.includes(`Version ${APP_VERSION}`), `index.html missing Version ${APP_VERSION}`);
 });

@@ -1,3 +1,5 @@
+export const APP_VERSION = 'v43';
+
 let deferredReg = null;
 let waitingWorker = null;
 let reloading = false;
@@ -19,6 +21,10 @@ function wireWaitingWorker(worker) {
 }
 
 export function initPWA({ onBeforeReload } = {}) {
+  if (typeof document !== 'undefined') {
+    const verEl = document.getElementById('appVersionBadge');
+    if (verEl) verEl.textContent = `Version ${APP_VERSION}`;
+  }
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
 
   const btnNow = document.getElementById('btnPwaUpdateNow');

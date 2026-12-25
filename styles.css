@@ -3942,3 +3942,31 @@ html, body {
     font-size: 12px;
   }
 }
+
+/* Settings / Header Build Version Tag */
+.app-version-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(235, 214, 166, 0.72);
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(246, 211, 120, 0.18);
+  background: rgba(14, 11, 7, 0.55);
+  white-space: nowrap;
+  user-select: all;
+}
+@media (max-width: 900px) {
+  .top-actions .app-version-tag {
+    text-align: center;
+    padding: 7px 8px 2px;
+    margin-top: 2px;
+    border: 0;
+    border-top: 1px solid rgba(246, 211, 120, 0.22);
+    border-radius: 0;
+    background: transparent;
+    font-size: 11.5px;
+    color: rgba(246, 227, 178, 0.78);
+  }
+}
