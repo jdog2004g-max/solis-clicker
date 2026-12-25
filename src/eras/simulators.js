@@ -22,10 +22,12 @@ function simEraHoldFast(eraId, cols, rows, jp, initCount, h, stake = 1, progMult
   const locked = {};
   const hitTiers = new Set();
   const hsScale = getHoldOrbScale(eraId);
+  const orbMult = h.patronOrbMult || 1;
+  const hitPermille = h.effectiveHoldHitPermille || h.holdHitPermille;
   const superSeedBoost = (h.rel && h.rel.rSuperKey) ? 1.5 : 1.0;
-  const valOf = (p) => p.tier
+  const valOf = (p) => (p.tier
     ? (jp[p.tier].seed * (p.tier === 'GRAND' || p.tier === 'SUPER' ? superSeedBoost : 1.0) + (progMults ? (progMults[p.tier] || 0) : 0)) * h.jackpotMult * hsScale * stake
-    : p.mult * h.orbCrownMult * hsScale * stake;
+    : p.mult * h.orbCrownMult * hsScale * stake) * orbMult;
 
   const coords = [];
   for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) coords.push([c, r]);
@@ -48,11 +50,11 @@ function simEraHoldFast(eraId, cols, rows, jp, initCount, h, stake = 1, progMult
       for (let r = 0; r < rows; r++) {
         const k = `${c},${r}`;
         if (locked[k]) continue;
-        if (csprngInt(1000) < h.holdHitPermille) {
+        if (csprngInt(1000) < hitPermille) {
           got++;
           if (csprngInt(1000) < specialPermille) {
             const sp = drawEraHoldSpecial(eraId, livesState.maxLives < 5);
-            const res = resolveEraHoldSpecial(eraId, sp, c, r, cols, rows, locked, stake, h, livesState, jp, progMults);
+            const res = resolveEraHoldSpecial(eraId, sp, c, r, cols, rows, locked, stake * orbMult, h, livesState, jp, progMults);
             if (res.mysteryTier) hitTiers.add(res.mysteryTier);
             locked[k] = res.item;
           } else {
@@ -499,9 +501,15 @@ function simDataVaultFast(initCount, h, stake = 1, progMults = null) {
   const jp = MODERN_JACKPOTS;
   const cols = 3, rows = 3, totalCells = 9;
   const orbScale = getHoldOrbScale('modern');
+  const orbMult = h.patronOrbMult || 1;
+  const superSeedBoost = (h.rel && h.rel.rSuperKey) ? 1.5 : 1.0;
+  const hitTiers = new Set();
   const orbVal = (p, multBoost = 1) => {
-    if (p.tier) return (p.mult + (progMults ? (progMults[p.tier] || 0) : 0)) * h.jackpotMult * orbScale * stake * multBoost;
-    return p.mult * (h.orbCrownMult || 1) * orbScale * stake * multBoost;
+    if (p.tier) {
+      const seed = p.mult * (p.tier === 'GRAND' || p.tier === 'SUPER' ? superSeedBoost : 1.0);
+      return (seed + (progMults ? (progMults[p.tier] || 0) : 0)) * h.jackpotMult * orbScale * stake * multBoost * orbMult;
+    }
+    return p.mult * (h.orbCrownMult || 1) * orbScale * stake * multBoost * orbMult;
   };
   const seedCells = (count, multBoost = 1) => {
     const locked = {};
@@ -511,6 +519,7 @@ function simDataVaultFast(initCount, h, stake = 1, progMults = null) {
     const n = Math.min(count, totalCells);
     for (let i = 0; i < n; i++) {
       const p = drawEraOrbPrize('modern', !!h.hasMastery);
+      if (p.tier) hitTiers.add(p.tier);
       locked[pool[i]] = { val: orbVal(p, multBoost), tier: p.tier, specialId: null };
     }
     return locked;
@@ -521,8 +530,8 @@ function simDataVaultFast(initCount, h, stake = 1, progMults = null) {
     let respins = livesState.maxLives;
     let filled = false;
     let guard = 0;
-    const hitPermille = Math.min(285, Math.round((h.holdHitPermille || 110) * 1.15) + 40);
-    const specialPermille = Math.min(320, 150 + ((h.upg && h.upg.vaultMastery) || 0) * 28 + ((h.pb && h.pb.modOrbBonusPct) || 0) * 10);
+    const hitPermille = Math.min(285, Math.round((h.effectiveHoldHitPermille || h.holdHitPermille || 110) * 1.15) + 40);
+    const specialPermille = Math.min(340, 150 + ((h.upg && h.upg.vaultMastery) || 0) * 28 + ((h.pb && h.pb.modOrbBonusPct) || 0) * 10);
     while (respins > 0 && guard < 45) {
       guard++;
       const empty = [];
@@ -535,10 +544,13 @@ function simDataVaultFast(initCount, h, stake = 1, progMults = null) {
           const [cc, rr] = k.split(',').map(Number);
           if (csprngInt(1000) < specialPermille) {
             const sp = drawEraHoldSpecial('modern', livesState.maxLives < 5);
-            const res = resolveEraHoldSpecial('modern', sp, cc, rr, cols, rows, locked, stake * layerMult, h, livesState, jp, progMults);
+            const res = resolveEraHoldSpecial('modern', sp, cc, rr, cols, rows, locked, stake * layerMult * orbMult, h, livesState, jp, progMults);
+            if (res.item && res.item.tier) hitTiers.add(res.item.tier);
+            if (res.mysteryTier) hitTiers.add(res.mysteryTier);
             locked[k] = res.item;
           } else {
             const p = drawEraOrbPrize('modern', !!h.hasMastery);
+            if (p.tier) hitTiers.add(p.tier);
             locked[k] = { val: orbVal(p, layerMult), tier: p.tier, specialId: null };
           }
           if (Object.keys(locked).length >= totalCells) { filled = true; break; }
@@ -564,10 +576,11 @@ function simDataVaultFast(initCount, h, stake = 1, progMults = null) {
     total += l2.sum;
     if (l2.filled) {
       isGrand = true;
-      total += (jp.GRAND.seed + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * orbScale * stake;
+      hitTiers.add('GRAND');
+      total += (jp.GRAND.seed * superSeedBoost + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * orbScale * stake;
     }
   }
-  return { total, reachedL2, isGrand, lockedCount: l1.count };
+  return { total, reachedL2, isGrand, lockedCount: l1.count, hitTiers };
 }
 
 function simSiliconFsFast(stripsFs, h, stake = 1, progMults = null, bonusSpins = 0, startCenterMult = 2) {
@@ -628,7 +641,7 @@ function simGlobalIpoFast(h, stake = 1, progMults = null) {
   return { total: bidMult * h.bonusPayMult * ps * stake + chestWin, chestTier, bidMult };
 }
 
-function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount = 2400) {
+function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount = 2400, helpersOverride = null) {
   const isEgypt = eraId === 'egypt';
   const isGreece = eraId === 'greece';
   const isNorse = eraId === 'norse';
@@ -637,7 +650,8 @@ function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount =
   const isWwii = eraId === 'wwii';
   const isApollo = eraId === 'apollo';
   const isModern = eraId === 'modern';
-  const h = isEgypt ? M.getHelpers(eraState, meta) : getEraHelpers(eraId, eraState, meta);
+  const h = helpersOverride || (isEgypt ? M.getHelpers(eraState, meta) : getEraHelpers(eraId, eraState, meta));
+  const pPop = h.effectivePopPermille || h.basePopPermille;
   const jp = isEgypt ? M.JACKPOTS : isGreece ? GREECE_JACKPOTS : isNorse ? NORSE_JACKPOTS : isCamelot ? CAMELOT_JACKPOTS : isIndustrial ? IND_JACKPOTS : isWwii ? WWII_JACKPOTS : isApollo ? APOLLO_JACKPOTS : isModern ? MODERN_JACKPOTS : ROME_JACKPOTS;
   const hasHold = isEgypt ? h.hasSunVault : h.hasP1;
   const progPerSpin = hasHold
@@ -659,16 +673,16 @@ function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount =
         return [st[s], st[(s + 1) % L], st[(s + 2) % L]];
       });
       const ev = M.evaluateWaysGrid(grid, h.wildMult, h.baseEraMult, 1, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, h.extremeBonusMult);
-      baseWaysSum += ev.totalWin;
+      baseWaysSum += ev.waysTotal;
       ret += ev.totalWin;
       if (h.hasSunVault && ev.orbCount >= 6) {
         hrHits++;
         ret += simEraHoldFast('egypt', 5, 3, M.JACKPOTS, ev.orbCount, h, 1, null).total;
       }
-      if (h.hasSapphire && ev.scatterCount > 0) {
-        if (ev.scatterCount >= 3 || csprngInt(1000) < h.basePopPermille * ev.scatterCount) {
+      if (h.hasSapphire && ev.scCount > 0) {
+        if (ev.scCount >= 3 || csprngInt(1000) < pPop * ev.scCount) {
           fsHits++;
-          let spinsLeft = 8 + (h.hasEmerald ? h.greenSpins : 0) + (h.extremeExtraFs || 0);
+          let spinsLeft = 8 + (h.hasEmerald ? h.greenSpins : 0) + (h.pb?.extraFsSpins || 0) + (h.extremeExtraFs || 0);
           let fsSum = 0, fsGuard = 0;
           while (spinsLeft > 0 && fsGuard < 60) {
             spinsLeft--; fsGuard++;
@@ -692,19 +706,19 @@ function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount =
         ret += simPoseidonCollectorFast(res.pearlCoords.length, h, 1, null).total;
       }
       if (h.hasP2 && res.boltCoords.length > 0) {
-        if (res.boltCoords.length >= 3 || csprngInt(1000) < h.basePopPermille * res.boltCoords.length) {
+        if (res.boltCoords.length >= 3 || csprngInt(1000) < pPop * res.boltCoords.length) {
           fsHits++;
           ret += simOlympusFsFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP3 && res.oracleCoords.length > 0) {
-        if (res.oracleCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.85) * res.oracleCoords.length) {
+        if (res.oracleCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * res.oracleCoords.length) {
           spHits++;
           ret += simOracleWheelFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP4 && res.labCoords.length > 0) {
-        if (res.labCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.75) * res.labCoords.length) {
+        if (res.labCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * res.labCoords.length) {
           spHits++;
           ret += simLabyrinthFast(h, 1).total;
         }
@@ -718,13 +732,13 @@ function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount =
         ret += simValhallaHoardFast(res.orbCoords.length, h, 1, null).total;
       }
       if (h.hasP2 && res.fsCoords.length > 0) {
-        if (res.fsCoords.length >= 3 || csprngInt(1000) < h.basePopPermille * res.fsCoords.length) {
+        if (res.fsCoords.length >= 3 || csprngInt(1000) < pPop * res.fsCoords.length) {
           fsHits++;
           ret += simRagnarokFsFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP3 && res.wheelCoords.length > 0) {
-        if (res.wheelCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.85) * res.wheelCoords.length) {
+        if (res.wheelCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * res.wheelCoords.length) {
           spHits++;
           ret += simNineRealmsWheelFast(stripsFs, h, 1, null).total;
         }
@@ -742,19 +756,19 @@ function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount =
         ret += simDragonHoardFast(ev.sovereignCoords.length, h, 1, null).total;
       }
       if (h.hasP2 && ev.siegeCoords.length > 0) {
-        if (ev.siegeCoords.length >= 3 || csprngInt(1000) < h.basePopPermille * ev.siegeCoords.length) {
+        if (ev.siegeCoords.length >= 3 || csprngInt(1000) < pPop * ev.siegeCoords.length) {
           fsHits++;
           ret += simCamelotSiegeFsFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP3 && ev.joustCoords.length > 0) {
-        if (ev.joustCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.85) * ev.joustCoords.length) {
+        if (ev.joustCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * ev.joustCoords.length) {
           spHits++;
           ret += simJoustTournamentFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP4 && ev.lairCoords.length > 0) {
-        if (ev.lairCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.75) * ev.lairCoords.length) {
+        if (ev.lairCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * ev.lairCoords.length) {
           spHits++;
           ret += simDragonLairFast(h, 1, null).total;
         }
@@ -768,19 +782,19 @@ function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount =
         ret += simIronFoundryFast(res.bullionCoords.length, h, 1, null).total;
       }
       if (h.hasP2 && res.boilerCoords.length > 0) {
-        if (res.boilerCoords.length >= 3 || csprngInt(1000) < h.basePopPermille * res.boilerCoords.length) {
+        if (res.boilerCoords.length >= 3 || csprngInt(1000) < pPop * res.boilerCoords.length) {
           fsHits++;
           ret += simSteamworksFsFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP3 && res.railCoords.length > 0) {
-        if (res.railCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.85) * res.railCoords.length) {
+        if (res.railCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * res.railCoords.length) {
           spHits++;
           ret += simRailRaceFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP4 && res.safeCoords.length > 0) {
-        if (res.safeCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.75) * res.safeCoords.length) {
+        if (res.safeCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * res.safeCoords.length) {
           spHits++;
           ret += simVaultHeistFast(h, 1, null).total;
         }
@@ -798,19 +812,19 @@ function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount =
         ret += simBattleshipStrikeFast(ev.bondCoords.length, h, 1, null).total;
       }
       if (h.hasP2 && ev.blitzCoords.length > 0) {
-        if (ev.blitzCoords.length >= 3 || csprngInt(1000) < h.basePopPermille * ev.blitzCoords.length) {
+        if (ev.blitzCoords.length >= 3 || csprngInt(1000) < pPop * ev.blitzCoords.length) {
           fsHits++;
           ret += simAirborneFsFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP3 && ev.convoyCoords.length > 0) {
-        if (ev.convoyCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.85) * ev.convoyCoords.length) {
+        if (ev.convoyCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * ev.convoyCoords.length) {
           spHits++;
           ret += simConvoyEscortFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP4 && ev.cipherCoords.length > 0) {
-        if (ev.cipherCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.75) * ev.cipherCoords.length) {
+        if (ev.cipherCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * ev.cipherCoords.length) {
           spHits++;
           ret += simEnigmaCipherFast(h, 1, null).total;
         }
@@ -828,19 +842,19 @@ function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount =
         ret += simLunarLandingFast(ev.podCoords.length, h, 1, null).total;
       }
       if (h.hasP2 && ev.orbitCoords.length > 0) {
-        if (ev.orbitCoords.length >= 3 || csprngInt(1000) < h.basePopPermille * ev.orbitCoords.length) {
+        if (ev.orbitCoords.length >= 3 || csprngInt(1000) < pPop * ev.orbitCoords.length) {
           fsHits++;
           ret += simApolloOrbitalFsFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP3 && ev.ascentCoords.length > 0) {
-        if (ev.ascentCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.85) * ev.ascentCoords.length) {
+        if (ev.ascentCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * ev.ascentCoords.length) {
           spHits++;
           ret += simRocketAscentFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP4 && ev.descentCoords.length > 0) {
-        if (ev.descentCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.75) * ev.descentCoords.length) {
+        if (ev.descentCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * ev.descentCoords.length) {
           spHits++;
           ret += simEagleDescentFast(h, 1, null).total;
         }
@@ -859,19 +873,19 @@ function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount =
         ret += simDataVaultFast(ev.orbCoords.length, h, 1, null).total;
       }
       if (h.hasP2 && ev.neonCoords.length > 0) {
-        if (ev.neonCoords.length >= 3 || csprngInt(1000) < h.basePopPermille * ev.neonCoords.length) {
+        if (ev.neonCoords.length >= 3 || csprngInt(1000) < pPop * ev.neonCoords.length) {
           fsHits++;
           ret += simSiliconFsFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP3 && ev.elevCoords.length > 0) {
-        if (ev.elevCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.85) * ev.elevCoords.length) {
+        if (ev.elevCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * ev.elevCoords.length) {
           spHits++;
           ret += simPenthouseElevatorFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP4 && ev.ipoCoords.length > 0) {
-        if (ev.ipoCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.75) * ev.ipoCoords.length) {
+        if (ev.ipoCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * ev.ipoCoords.length) {
           spHits++;
           ret += simGlobalIpoFast(h, 1, null).total;
         }
@@ -889,13 +903,13 @@ function runEraSample(eraId, eraState, stripsBase, stripsFs, meta, sampleCount =
         ret += simCaesarTriumphFast(ev.denariusCoords.length, h, 1, null).total;
       }
       if (h.hasP2 && ev.arenaCoords.length > 0) {
-        if (ev.arenaCoords.length >= 3 || csprngInt(1000) < h.basePopPermille * ev.arenaCoords.length) {
+        if (ev.arenaCoords.length >= 3 || csprngInt(1000) < pPop * ev.arenaCoords.length) {
           fsHits++;
           ret += simColosseumFsFast(stripsFs, h, 1, null).total;
         }
       }
       if (h.hasP3 && ev.raceCoords.length > 0) {
-        if (ev.raceCoords.length >= 3 || csprngInt(1000) < Math.round(h.basePopPermille * 0.85) * ev.raceCoords.length) {
+        if (ev.raceCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * ev.raceCoords.length) {
           spHits++;
           ret += simChariotRaceFast(h, 1, null).total;
         }

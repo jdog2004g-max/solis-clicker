@@ -2,13 +2,13 @@ import { applyAstralTripleChain, applyFeatureTransformsToGrid, maskToTitle } fro
 import { getEgyptSymbolSVG } from '../core/artwork-egypt.js';
 import { sfx } from '../core/audio.js';
 import { dom, runtime } from '../core/dom.js';
-import { LIVE_FS_STRIPS, eraHelpers, getBonusSpeed, getEffectiveHoldHitPermille, getMeta, getMotorMult, getPrestigeWinPct, hasEmerald, hasMastery, hasRuby, hasSapphire, hasSunVault } from '../core/economy.js';
+import { LIVE_FS_STRIPS, eraHelpers, getBonusSpeed, getEffectiveHoldHitPermille, getMotorMult, getPrestigeWinPct, hasEmerald, hasMastery, hasRuby, hasSapphire, hasSunVault } from '../core/economy.js';
 import { fmtNum, state } from '../core/state.js';
 import { abortablePromise, advanceBounty, animateWinCountUp, awardCredits, getCellHeight, getViewportCenter, showToast, sleep, spawnCoinShower, spawnParticleBurst, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { animateHoldPostFx, animateRelicOrbsToVessels, checkAutoSmartStop, recordBigHit, recordPrestigeTierWin, runPickARelicMiniGame, showBonusTallyCard, resetBaseModeHeader, showCabinetOverlay } from '../engine/overlays.js';
 import { animateReelsToTarget, buildGrid, easeOutReelBounce, easeOutSuspense, formatWaysCallout, getOrbCreditValue, playEgyptSandstormTrigger, playEgyptSolarEclipseTrigger, renderStaticGrid, sampleStops } from '../engine/reels.js';
 import { SolisEras as E } from '../eras/index.js';
-import { BIT_B, BIT_G, BIT_R, JACKPOTS, MID_POP_EXTRA_SPINS, SCATTER_FS_RETRIG, csprngInt, drawOrbPrize, evaluateWaysGrid, getHelpers } from '../math/index.js';
+import { BIT_B, BIT_G, BIT_R, JACKPOTS, MID_POP_EXTRA_SPINS, SCATTER_FS_RETRIG, csprngInt, drawOrbPrize, evaluateWaysGrid } from '../math/index.js';
 import { uiHooks } from '../core/hooks.js';
 
 /* =========================================================================
@@ -187,7 +187,7 @@ async function runSunVaultBonus(grid, orbPrizes, stake) {
   let boardBonusTag = '';
   if (lockedTotalCnt >= 15) {
     hitGrand = true;
-    total = total * 1.5 + (JACKPOTS.GRAND.seed * superSeedBoost + (state.progMults.GRAND || 0)) * h.jackpotMult * stake;
+    total = total * 1.5 + (JACKPOTS.GRAND.seed * superSeedBoost + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale('egypt') * stake;
     hitTiers.add('GRAND');
     boardBonusTag = ' · 1.5× FULL BOARD';
     dom.jpCards.GRAND.classList.add('jp-won');
@@ -276,7 +276,7 @@ function recordFreeSpinMilestoneFeats(mask) {
 }
 
 function simulateFreeSpinsFast(initSpins, initMask, stake, seal) {
-  const h = getHelpers(state, getMeta());
+  const h = eraHelpers();
   let mask = initMask;
   let spinsLeft = initSpins + ((mask & BIT_G) ? h.greenSpins : 0) + (seal?.addSpins || 0) + (h.pb?.extraFsSpins || 0) + (h.extremeExtraFs || 0);
   let total = 0, guard = 0;
@@ -289,7 +289,7 @@ function simulateFreeSpinsFast(initSpins, initMask, stake, seal) {
     spinsLeft--; guard++;
     const stops = sampleStops(LIVE_FS_STRIPS);
     const grid = buildGrid(LIVE_FS_STRIPS, stops);
-    applyFeatureTransformsToGrid(grid, mask, seal?.addWilds || 0);
+    applyFeatureTransformsToGrid(grid, mask, seal?.addWilds || 0, h);
     const orbPrizes = {};
     for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) if (grid[c][r] === 'ORB') orbPrizes[`${c},${r}`] = drawOrbPrize(hasMastery());
     const mult = (((mask & BIT_B) ? h.blueMult : 1) + (seal?.addMult || 0)) * h.fsWaysBonusMult;
@@ -311,7 +311,7 @@ function simulateFreeSpinsFast(initSpins, initMask, stake, seal) {
 }
 
 async function runFreeSpinsBonus(initSpins, initMask, title, stake) {
-  const h = getHelpers(state, getMeta());
+  const h = eraHelpers();
   await playEgyptSolarEclipseTrigger();
   const seal = await runPickARelicMiniGame(title);
 

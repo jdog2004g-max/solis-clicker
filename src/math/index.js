@@ -1017,7 +1017,7 @@ function getHelpers(state, meta = null) {
   const masteryLv = Math.max(0, asc - 4);
   const masteryPayMult = asc >= 5 ? Math.pow(1.38, masteryLv) : 1.0;
   const relicBonusMult = (rel.rSunDial ? 1.20 : 1.0) * pb.bonusMult * masteryPayMult;
-  const extremeBonusMult = 1.0;
+  const extremeBonusMult = volatility === 'extreme' ? 2.2 : 1.0;
 
   const baseTier = asc === 0 ? 1.25 : asc === 1 ? 2.15 : asc === 2 ? 3.8 : asc === 3 ? 6.8 : 12.0 * Math.pow(1.38, masteryLv);
   const baseEraMult = volatility === 'extreme' ? 0 : baseTier * (volatility === 'medium' ? 0.34 : 0.26);
@@ -1027,18 +1027,18 @@ function getHelpers(state, meta = null) {
   const orbCrownMult = jackpotMult * vaultOrbMult;
 
   // Egypt Volatility tuning: Medium/High/Extreme stay close in long-run EV (risk/rhythm choice)
-  const volPopScale = volatility === 'extreme' ? 1.55 : volatility === 'high' ? 1.12 : 1.0;
+  const volPopScale = volatility === 'extreme' ? 2.0 : volatility === 'high' ? 1.12 : 1.0;
   const basePopPermille = Math.round(
     (14 + (upg.vesselPop || 0) * 6.5) * volPopScale * (rel.rTrinity ? 1.15 : 1.0) * pb.popScale
   );
   const fsUpgPermille = Math.min(260, Math.round((75 + (upg.vesselPop || 0) * 12) * (volatility === 'extreme' ? 1.12 : 1.0) * pb.popScale));
   const holdHitPermille = Math.round((52 + (upg.vaultMastery || 0) * 6.0 + (rel.rSuperKey ? 12 : 0) + pb.holdLockBonusPermille) * (volatility === 'extreme' ? 1.03 : 1.0));
-  const holdStartLives = ((upg.vaultMastery || 0) >= 4 ? 4 : 3) + pb.extraHoldLives;
+  const holdStartLives = ((upg.vaultMastery || 0) >= 4 ? 4 : 3) + pb.extraHoldLives + (volatility === 'extreme' ? 1 : 0);
   const blueMult = 2.5 + (upg.vesselPower || 0) * 0.75;
   const fsWaysBonusMult = (1 + (upg.vesselPower || 0) * 0.35) * 5.6 * relicBonusMult * extremeBonusMult;
   const greenSpins = 4 + (upg.vesselPower || 0);
   const redStrikes = 1 + Math.floor(((upg.vesselPower || 0) + 1) / 3);
-  const extremeExtraFs = 0;
+  const extremeExtraFs = volatility === 'extreme' ? 1 : 0;
 
   // Volatility pay-tier shaping:
   // Medium: +15% on 2/3/4-of-a-kind consistency
@@ -1313,11 +1313,12 @@ function computeStripSpecialDists(strips) {
   return { scJoint, orbDist };
 }
 
-function computeLiveExactMath(state, stripsBase, stripsFs, meta = null) {
-  const h = getHelpers(state, meta);
+function computeLiveExactMath(state, stripsBase, stripsFs, meta = null, helpersOverride = null) {
+  const h = helpersOverride || getHelpers(state, meta);
+  const EGYPT_HS_SCALE = 0.42;
   const baseWays = h.volatility === 'extreme'
     ? 0
-    : analyzeWaysExact(stripsBase, h.wildMult, 1, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, false, false, 0);
+    : analyzeWaysExact(stripsBase, h.wildMult, h.baseEraMult, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, false, false, 0);
   // Keep a reference non-zero ways EV for Bounty/Scarab scaling even while player is in Extreme mode!
   const refBaseWays = h.volatility === 'extreme'
     ? analyzeWaysExact(stripsFs, h.wildMult, 1, h.payMult, 1, 1, 1, false, false, 0)
@@ -1327,10 +1328,12 @@ function computeLiveExactMath(state, stripsBase, stripsFs, meta = null) {
     return { rawRtp: baseWays, baseWays, refBaseWays, baseHrRtp: 0, fsRtp: 0, progRtp: 0, fsOneIn: Infinity, hrOneIn: Infinity, grandOneIn: Infinity };
   }
 
-  const pHold = h.holdHitPermille / 1000;
+  const pHold = (h.effectiveHoldHitPermille || h.holdHitPermille) / 1000;
+  const orbMult = h.patronOrbMult || 1;
   const superSeedBoost = h.rel.rSuperKey ? 1.5 : 1.0;
   let orbEv = ORB_TABLE.reduce((a, x) => a + x.mult * (x.tier ? h.jackpotMult : h.orbCrownMult) * x.weight, 0) / 1000;
   if (h.hasMastery) orbEv = orbEv * 0.998 + 0.002 * JACKPOTS.SUPER.seed * superSeedBoost * h.jackpotMult;
+  orbEv *= EGYPT_HS_SCALE * orbMult;
   const hrDp = computeHoldDP(pHold, h.holdStartLives);
   const bDists = computeStripSpecialDists(stripsBase);
 
@@ -1340,7 +1343,7 @@ function computeLiveExactMath(state, stripsBase, stripsFs, meta = null) {
       if (k >= 6) {
         pT += prob;
         const [eo, pg] = hrDp[Math.min(k, 15)];
-        ev += prob * (eo * orbEv + pg * JACKPOTS.GRAND.seed * superSeedBoost * h.jackpotMult);
+        ev += prob * (eo * orbEv + pg * JACKPOTS.GRAND.seed * superSeedBoost * h.jackpotMult * EGYPT_HS_SCALE);
         pG += prob * pg;
       }
     }
@@ -1362,7 +1365,7 @@ function computeLiveExactMath(state, stripsBase, stripsFs, meta = null) {
   }
 
   const upgradeJ = (h.upg.vesselPower || 0) >= 3;
-  const pBasePop = h.basePopPermille / 1000;
+  const pBasePop = (h.effectivePopPermille || h.basePopPermille) / 1000;
   const pFsUpg = h.fsUpgPermille / 1000;
   const pChain = (h.ast.aTriple || 0) * 0.14;
   const unlockedBits = [BIT_B];
@@ -1432,9 +1435,10 @@ function computeLiveExactMath(state, stripsBase, stripsFs, meta = null) {
   }
 
   const addTriggerWithChain = (prob, baseSpins, initMask) => {
+    const bonusBase = baseSpins + (h.pb?.extraFsSpins || 0) + (h.extremeExtraFs || 0);
     const missing = unlockedBits.filter((b) => !(initMask & b));
     if (pChain <= 0 || !missing.length) {
-      const sp = Math.min(MAX_REM, baseSpins + ((initMask & BIT_G) ? h.greenSpins : 0));
+      const sp = Math.min(MAX_REM, bonusBase + ((initMask & BIT_G) ? h.greenSpins : 0));
       return [prob * V[initMask][sp], prob * G_PROB[initMask][sp]];
     }
     let evSum = 0, gSum = 0;
@@ -1443,7 +1447,7 @@ function computeLiveExactMath(state, stripsBase, stripsFs, meta = null) {
       for (let i = 0; i < missing.length; i++) {
         if ((sub >> i) & 1) { pSub *= pChain; fm |= missing[i]; } else pSub *= (1 - pChain);
       }
-      const sp = Math.min(MAX_REM, baseSpins + ((fm & BIT_G) ? h.greenSpins : 0));
+      const sp = Math.min(MAX_REM, bonusBase + ((fm & BIT_G) ? h.greenSpins : 0));
       evSum += prob * pSub * V[fm][sp];
       gSum += prob * pSub * G_PROB[fm][sp];
     }

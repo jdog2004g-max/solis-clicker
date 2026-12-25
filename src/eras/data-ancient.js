@@ -137,7 +137,7 @@ const ORIG_GREECE_STRIPS = generateGreeceBaseStrips();
    ========================================================================= */
 const ROME_REG = ['CAESAR', 'GLAD', 'EAGLE', 'LION', 'SHIELD', 'CHARIOT', 'WREATH', 'SWORD', 'COIN_LOW'];
 const ROME_REG_SET = new Set(ROME_REG);
-const ROME_SCATTERS = new Set(['ARENA', 'RACE', 'TRIUMPH']);
+const ROME_SCATTERS = new Set(['ARENA', 'RACE']);
 const isRomeScatter = (s) => ROME_SCATTERS.has(s);
 const isRomeWild = (s) => s === 'W_R' || s === 'GW_R';
 
@@ -252,7 +252,6 @@ function generateRomeBaseStrips() {
     arr.splice(38, 0, 'DENARIUS', 'DENARIUS');
     arr.splice(4, 0, 'ARENA');
     arr.splice(28, 0, 'RACE');
-    arr.splice(52, 0, 'TRIUMPH');
     strips.push(arr);
   }
   return strips;

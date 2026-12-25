@@ -1,7 +1,7 @@
 import { animateVaultTasks } from './egypt.js';
 import { sfx, triggerHaptic } from '../core/audio.js';
 import { $, dom, runtime } from '../core/dom.js';
-import { LIVE_FS_STRIPS, eraHelpers, getActiveSpinSpeed, getBonusSpeed, getEffectivePopPermille, getHotStreakMult, getMotorMult, getPrestigeWinPct, hasMastery, hasP1, hasP2, hasP3, hasP4, isPatronActiveKind, scaleBonusMs } from '../core/economy.js';
+import { LIVE_FS_STRIPS, eraHelpers, getActiveSpinSpeed, getBonusSpeed, getEffectiveHoldHitPermille, getEffectivePopPermille, getHotStreakMult, getMotorMult, getPrestigeWinPct, hasMastery, hasP1, hasP2, hasP3, hasP4, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, state } from '../core/state.js';
 import { advanceBounty, animateWinCountUp, awardCredits, getCellHeight, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { animateHoldPostFx, animateRelicOrbsToVessels, checkAutoSmartStop, ensureMobilePlayForBonus, maybeCelebrateTieredWin, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
@@ -168,7 +168,8 @@ async function runDataVaultBonus(initCoords, stake) {
 
   if (state.fastBonusOn) {
     const res = E.simDataVaultFast(initCoords.length, h, stake, state.progMults);
-    if (res.isGrand) { state.progMults.GRAND = 0; state.stats.grands++; }
+    for (const t of res.hitTiers) state.progMults[t] = 0;
+    if (res.isGrand) state.stats.grands++;
     state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
     advanceBounty('vaults', 1);
     const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
@@ -186,7 +187,7 @@ async function runDataVaultBonus(initCoords, stake) {
   const totalCells = 9;
   const orbSvg = E.getEraSymbolSVG('modern', 'DATA_ORB');
   const hitTiers = new Set();
-  const hitPermille = Math.min(285, Math.round((h.holdHitPermille || 110) * 1.15) + 40 + (isPatronActiveKind('holdBoost') ? 25 : 0));
+  const hitPermille = Math.min(285, Math.round(getEffectiveHoldHitPermille(h) * 1.15) + 40);
   const specialPermille = Math.min(340, 150 + (state.upg.vaultMastery || 0) * 28 + (h.pb?.modOrbBonusPct || 0) * 10);
 
   const runLayerLive = async (layerNum, layerMult, seedCoords) => {
@@ -364,8 +365,9 @@ async function runDataVaultBonus(initCoords, stake) {
       const l2 = await runLayerLive(2, 2, null);
       total += l2.sum;
       if (l2.filled) {
+        const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
         isGrand = true;
-        total += (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale('modern') * stake;
+        total += (jp.GRAND.seed * superSeedBoost + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale('modern') * stake;
         state.progMults.GRAND = 0;
         state.stats.grands++;
       }

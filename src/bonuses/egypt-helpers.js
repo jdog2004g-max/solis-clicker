@@ -2,8 +2,8 @@ import { getMeta, hasEmerald, hasMastery, hasRuby, hasSapphire } from '../core/e
 import { state } from '../core/state.js';
 import { BIT_B, BIT_G, BIT_R, REG_SET, csprngInt, getHelpers } from '../math/index.js';
 
-function applyFeatureTransformsToGrid(grid, mask, extraWildStrikes = 0) {
-  const h = getHelpers(state, getMeta());
+function applyFeatureTransformsToGrid(grid, mask, extraWildStrikes = 0, hOverride = null) {
+  const h = hOverride || getHelpers(state, getMeta());
   const surgeSet = new Set(), rubySet = new Set();
   if (mask & BIT_G) {
     const upgJ = (state.upg.vesselPower || 0) >= 3;

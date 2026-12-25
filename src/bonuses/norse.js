@@ -175,7 +175,8 @@ async function runValhallaHoardBonus(initCoords, stake) {
   const lockedCnt = Object.keys(locked).length;
   const hitGrand = lockedCnt >= totalCells;
   if (hitGrand) {
-    total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale(eraId()) * stake;
+    const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
+    total = total * 1.5 + (jp.GRAND.seed * superSeedBoost + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale(eraId()) * stake;
     hitTiers.add('GRAND');
     showToast('30/30 VALHALLA GRAND JACKPOT!', `1.5× Full Board + GRAND! Won +${fmtNum(total)} Rn!`);
   } else if (lockedCnt >= Math.ceil(totalCells * 0.75)) {

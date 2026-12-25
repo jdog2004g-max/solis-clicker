@@ -210,7 +210,7 @@ function getEraHelpers(eraId, eraState, meta = null) {
   const masteryLv = Math.max(0, asc - 4);
   const masteryPayMult = asc >= 5 ? Math.pow(1.38, masteryLv) : 1.0;
   const relicBonusMult = (rel.rSunDial ? 1.20 : 1.0) * pb.bonusMult * masteryPayMult;
-  const extremeBonusMult = 1.0;
+  const extremeBonusMult = volatility === 'extreme' ? 2.2 : 1.0;
   const parity = ERA_PARITY_SCALES[eraId] || ERA_PARITY_SCALES.egypt;
 
   const baseTier = asc === 0 ? 1.0 : asc === 1 ? 2.8 : asc === 2 ? 9.5 : asc === 3 ? 22.0 : 42.0 * Math.pow(1.38, masteryLv);
@@ -223,7 +223,7 @@ function getEraHelpers(eraId, eraState, meta = null) {
   const p3Scale = parity.p3Scale;
   const p4Scale = parity.p4Scale;
 
-  const volPopScale = volatility === 'extreme' ? 1.02 : volatility === 'high' ? 1.06 : 1.0;
+  const volPopScale = volatility === 'extreme' ? 2.0 : volatility === 'high' ? 1.06 : 1.0;
   const basePopPermille = Math.round((20 + (upg.vesselPop || 0) * 7) * volPopScale * pb.popScale);
   const holdHitPermille = Math.round((40 + (upg.vaultMastery || 0) * 5.0 + pb.holdLockBonusPermille) * (volatility === 'extreme' ? 1.03 : 1.0));
   const holdStartLives = ((upg.vaultMastery || 0) >= 4 ? 4 : 3) + pb.extraHoldLives;
@@ -274,7 +274,7 @@ function buildEraStrips(eraId, eraState, meta = null) {
   const top2 = isGreece ? 'ATHENA' : isNorse ? 'THOR' : isCamelot ? 'DRAGON' : isIndustrial ? 'FACTORY' : isWwii ? 'BATTLESHIP' : isApollo ? 'LANDER' : isModern ? 'SUPERCAR' : 'GLAD';
   const sc1 = isGreece ? 'BOLT' : isNorse ? 'RAGNAROK' : isCamelot ? 'SIEGE' : isIndustrial ? 'BOILER' : isWwii ? 'BLITZ_FS' : isApollo ? 'ORBIT_FS' : isModern ? 'NEON_FS' : 'ARENA';
   const sc2 = isGreece ? 'ORACLE' : isNorse ? 'YGGDRASIL' : isCamelot ? 'JOUST' : isIndustrial ? 'RAIL' : isWwii ? 'CONVOY' : isApollo ? 'ROCKET_STG' : isModern ? 'ELEV_SC' : 'RACE';
-  const sc3 = isGreece ? 'LABYRINTH' : isNorse ? null : isCamelot ? 'LAIR' : isIndustrial ? 'SAFE' : isWwii ? 'CIPHER' : isApollo ? 'EAGLE_PAD' : isModern ? 'IPO_SC' : 'TRIUMPH';
+  const sc3 = isGreece ? 'LABYRINTH' : (isNorse || !isCamelot && !isIndustrial && !isWwii && !isApollo && !isModern) ? null : isCamelot ? 'LAIR' : isIndustrial ? 'SAFE' : isWwii ? 'CIPHER' : isApollo ? 'EAGLE_PAD' : 'IPO_SC';
   const regPool = isGreece ? GREECE_REG : isNorse ? NORSE_REG : isCamelot ? CAMELOT_REG : isIndustrial ? IND_REG : isWwii ? WWII_REG : isApollo ? APOLLO_REG : isModern ? MODERN_REG : ROME_REG;
 
   const filterFn = (strips) => strips.map((st, r) => st.map((sym, idx) => {

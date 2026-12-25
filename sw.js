@@ -1,9 +1,9 @@
 /* =========================================================================
-   Solis Clicker v49 — Offline-First Service Worker
+   Solis Clicker v50 — Offline-First Service Worker
    Relative ./ paths ensure full compatibility with GitHub Pages subpaths
    (/solis-clicker/) as well as root localhost hosting.
    ========================================================================= */
-const CACHE_NAME = 'solis-clicker-v49';
+const CACHE_NAME = 'solis-clicker-v50';
 
 const PRECACHE_ASSETS = [
   './',

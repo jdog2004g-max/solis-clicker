@@ -1,7 +1,7 @@
 import { animateVaultTasks } from './egypt.js';
 import { sfx, triggerHaptic } from '../core/audio.js';
 import { $, dom, runtime } from '../core/dom.js';
-import { LIVE_FS_STRIPS, eraHelpers, getBonusSpeed, getMotorMult, hasMastery, hasP1, isPatronActiveKind, scaleBonusMs } from '../core/economy.js';
+import { LIVE_FS_STRIPS, eraHelpers, getBonusSpeed, getEffectiveHoldHitPermille, getMotorMult, hasMastery, hasP1, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, state } from '../core/state.js';
 import { advanceBounty, animateWinCountUp, awardCredits, getCellHeight, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, maybeCelebrateTieredWin, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
@@ -44,7 +44,8 @@ async function runLunarLandingBonus(initCoords, stake) {
 
   if (state.fastBonusOn) {
     const res = E.simLunarLandingFast(initCoords.length, h, stake, state.progMults);
-    if (res.isGrand) { state.progMults.GRAND = 0; state.stats.grands++; }
+    for (const t of res.hitTiers) state.progMults[t] = 0;
+    if (res.isGrand) state.stats.grands++;
     state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
     advanceBounty('vaults', 1);
     const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
@@ -84,7 +85,7 @@ async function runLunarLandingBonus(initCoords, stake) {
 
   const livesState = { maxLives: h.holdStartLives };
   let lives = livesState.maxLives;
-  const hitPermille = Math.min(190, h.holdHitPermille + 12 + (isPatronActiveKind('holdBoost') ? 25 : 0));
+  const hitPermille = getEffectiveHoldHitPermille(h);
   const specialPermille = Math.min(340, 150 + (state.upg.vaultMastery || 0) * 28 + (h.pb?.modOrbBonusPct || 0) * 10);
 
   const podSvg = E.getEraSymbolSVG('apollo', 'LUNAR_POD');
@@ -210,7 +211,8 @@ async function runLunarLandingBonus(initCoords, stake) {
   const lockedCnt = Object.keys(locked).length;
   const isGrand = lockedCnt >= totalCells;
   if (isGrand) {
-    total = total * 1.5 + (jp.GRAND.seed + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale('apollo') * stake;
+    const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
+    total = total * 1.5 + (jp.GRAND.seed * superSeedBoost + (state.progMults.GRAND || 0)) * h.jackpotMult * E.getHoldOrbScale('apollo') * stake;
     state.progMults.GRAND = 0;
     state.stats.grands++;
   } else if (lockedCnt >= Math.ceil(totalCells * 0.75)) {

@@ -10,7 +10,7 @@ import { abortActiveSpinOrBonus, applyFxModeUI, checkTrophies, getActiveBountyDe
 import { resetBaseModeHeader, showCabinetOverlay, syncMobileBonusBanner, updateSmartStopsUI } from '../engine/overlays.js';
 import { buildGrid, clearFxOverlay, drawActiveOrbPrize, hideCascadeMultPill, hideSymbolPopover, rebuildEraAmbience, renderStaticGrid, sampleStops, setAmbienceIntensity } from '../engine/reels.js';
 import { SolisEras as E } from '../eras/index.js';
-import { ASTRAL_PERKS, BIT_B, BIT_G, BIT_R, ERA_META, ERA_ORDER, ERA_WONDERS, FEATURE_INFO, JACKPOTS, MASTERY_CHALLENGES, MID_POP_EXTRA_SPINS, PANTHEON_NODES, PATRON_GODS, POP_INIT_FS, SCATTER_FS_INIT, SCATTER_FS_RETRIG, SOLAR_RELIC_DEFS, TROPHY_DEFS, VOLATILITY_MODES, computeBulkBuy, csprngInt, drawOrbPrize, evaluateWaysGrid, getHelpers, getMasteryChallenge, getSanctumCost } from '../math/index.js';
+import { ASTRAL_PERKS, BIT_B, BIT_G, BIT_R, ERA_META, ERA_ORDER, ERA_WONDERS, FEATURE_INFO, JACKPOTS, MASTERY_CHALLENGES, MID_POP_EXTRA_SPINS, PANTHEON_NODES, PATRON_GODS, POP_INIT_FS, SCATTER_FS_INIT, SCATTER_FS_RETRIG, SOLAR_RELIC_DEFS, TROPHY_DEFS, VOLATILITY_MODES, computeBulkBuy, csprngInt, evaluateWaysGrid, getMasteryChallenge, getSanctumCost } from '../math/index.js';
 
 function updateSpeedDialsUI() {
   const rSpd = getRegularSpinSpeed();
@@ -1627,11 +1627,12 @@ function runLive25kVerifier() {
   const stripsB = LIVE_BASE_STRIPS, stripsF = LIVE_FS_STRIPS;
 
   if (id !== 'egypt') {
+    const hSnap = eraHelpers();
     let done = 0, sumRet = 0, hrHits = 0, fsHits = 0, spHits = 0;
     let lastChi2 = 0, lastDf = stripsB[0].length - 1;
     function stepEra() {
       const chunkN = Math.min(CHUNK, TOTAL - done);
-      const res = E.runEraSample(id, state, stripsB, stripsF, getMeta(), chunkN);
+      const res = E.runEraSample(id, state, stripsB, stripsF, getMeta(), chunkN, hSnap);
       done += chunkN;
       sumRet += res.rawRtp * chunkN;
       hrHits += res.hrHits; fsHits += res.fsHits; spHits += res.spHits;
@@ -1656,8 +1657,8 @@ function runLive25kVerifier() {
   }
 
   // Egypt exact vs 25k CSPRNG verifier
-  const h = getHelpers(state, getMeta());
-  const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
+  const h = eraHelpers();
+  const pPop = h.effectivePopPermille || h.basePopPermille;
   const progPerSpin = h.hasSunVault
     ? Object.values(JACKPOTS).filter((j) => !j.masteryOnly || h.hasMastery).reduce((a, j) => a + j.contrib, 0) * h.jackpotMult
     : 0;
@@ -1669,25 +1670,14 @@ function runLive25kVerifier() {
   const r1Len = stripsB[0].length, r1Hist = new Int32Array(r1Len);
   let done = 0, totalRet = 0, fsHits = 0, hrHits = 0;
 
-  const simHold = (n0) => {
-    let locked = n0, lives = h.holdStartLives, ret = 0;
-    const prizeVal = (p) => p.tier ? p.mult * (p.tier === 'SUPER' ? superSeedBoost : 1) * h.jackpotMult : p.mult * h.orbCrownMult;
-    for (let i = 0; i < n0; i++) ret += prizeVal(drawOrbPrize(h.hasMastery));
-    while (lives > 0 && locked < 15) {
-      const emp = 15 - locked; let got = 0;
-      for (let i = 0; i < emp; i++) if (csprngInt(1000) < h.holdHitPermille) { got++; ret += prizeVal(drawOrbPrize(h.hasMastery)); }
-      if (got > 0) { locked += got; lives = h.holdStartLives; } else lives--;
-    }
-    if (locked >= 15) ret += JACKPOTS.GRAND.seed * superSeedBoost * h.jackpotMult;
-    return ret;
-  };
+  const simHold = (n0) => E.simEraHoldFast('egypt', 5, 3, JACKPOTS, n0, h, 1, null).total;
 
   const simFs = (sp0, m0) => {
-    let mask = m0, left = sp0 + ((mask & BIT_G) ? h.greenSpins : 0) + (h.pb?.extraFsSpins || 0), ret = 0, guard = 0;
+    let mask = m0, left = sp0 + ((mask & BIT_G) ? h.greenSpins : 0) + (h.pb?.extraFsSpins || 0) + (h.extremeExtraFs || 0), ret = 0, guard = 0;
     while (left > 0 && guard < 250) {
       left--; guard++;
       const g = buildGrid(stripsF, sampleStops(stripsF));
-      applyFeatureTransformsToGrid(g, mask, 0);
+      applyFeatureTransformsToGrid(g, mask, 0, h);
       const ev = evaluateWaysGrid(g, h.wildMult, ((mask & BIT_B) ? h.blueMult : 1) * h.fsWaysBonusMult, 1, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, h.extremeBonusMult);
       ret += ev.totalWin;
       if (h.hasSunVault && ev.orbCount >= 6) ret += simHold(ev.orbCount);
@@ -1705,13 +1695,13 @@ function runLive25kVerifier() {
       const st = sampleStops(stripsB);
       r1Hist[st[0]]++;
       const g = buildGrid(stripsB, st);
-      const ev = evaluateWaysGrid(g, h.wildMult, 1, 1, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, h.extremeBonusMult);
+      const ev = evaluateWaysGrid(g, h.wildMult, h.baseEraMult, 1, h.payMult, h.lowKindBoost, h.fourKindBoost, h.fiveKindBoost, h.extremeBonusMult);
       let ret = ev.totalWin + progPerSpin;
       if (h.hasSunVault && ev.orbCount >= 6) { hrHits++; ret += simHold(ev.orbCount); }
       if (h.hasSapphire) {
         let pop = 0;
         if (ev.scCount >= 3) pop = ev.scMask;
-        else if (ev.scMask) for (const bit of bits) if ((ev.scMask & bit) && csprngInt(1000) < h.basePopPermille) pop |= bit;
+        else if (ev.scMask) for (const bit of bits) if ((ev.scMask & bit) && csprngInt(1000) < pPop) pop |= bit;
         if (pop) {
           pop = applyAstralTripleChain(pop);
           fsHits++;

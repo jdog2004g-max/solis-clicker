@@ -51,6 +51,9 @@ const eraHelpers = () => {
     if (typeof h.bonusPayMult === 'number') h.bonusPayMult *= ch.bonusPayMult;
     if (typeof h.orbCrownMult === 'number') h.orbCrownMult *= ch.bonusPayMult;
   }
+  h.patronOrbMult = (getActivePatron(id, state).passive?.orbMult || 1) * (isPatronActiveKind('holdBoost') ? 1.3 : 1);
+  h.effectiveHoldHitPermille = getEffectiveHoldHitPermille(h);
+  h.effectivePopPermille = getEffectivePopPermille(h);
   return h;
 };
 
@@ -264,13 +267,14 @@ function scheduleAsyncEraMath(targetEraId, immediate = false) {
     const stripsF = LIVE_FS_STRIPS;
     const stSnap = state;
     const metaSnap = getMeta();
+    const hSnap = eraHelpers();
     const TOTAL = 1200, CHUNK = 200;
     let done = 0, sumRet = 0, hrHits = 0, fsHits = 0, spHits = 0;
 
     function runChunk() {
       if (jobId !== eraMathJobSeq || eraId() !== targetEraId) return;
       const n = Math.min(CHUNK, TOTAL - done);
-      const res = E.runEraSample(targetEraId, stSnap, stripsB, stripsF, metaSnap, n);
+      const res = E.runEraSample(targetEraId, stSnap, stripsB, stripsF, metaSnap, n, hSnap);
       done += n;
       sumRet += (res.rawRtp || 0) * n;
       hrHits += res.hrHits || 0;
@@ -307,7 +311,7 @@ function rebuildLiveStripsAndMath(opts = {}) {
     const built = buildLiveStrips(state, meta);
     LIVE_BASE_STRIPS = built.base;
     LIVE_FS_STRIPS = built.fs;
-    LIVE_MATH = computeLiveExactMath(state, LIVE_BASE_STRIPS, LIVE_FS_STRIPS, meta);
+    LIVE_MATH = computeLiveExactMath(state, LIVE_BASE_STRIPS, LIVE_FS_STRIPS, meta, eraHelpers());
     ERA_EV_CACHE[id] = LIVE_MATH.rawRtp || 0.4;
   } else {
     const built = E.buildEraStrips(id, state, meta);
