@@ -1,0 +1,411 @@
+import { SolisEras as E } from '../eras/index.js';
+import { ASTRAL_PERKS, ERA_ORDER, PATRON_GODS, SOLAR_RELIC_DEFS } from '../math/index.js';
+
+/* =========================================================================
+   1. MULTI-ERA STATE PERSISTENCE, V3 MIGRATION & FORMATTING
+   ========================================================================= */
+const STORAGE_KEY = 'solis_clicker_v3_save';
+
+function defaultEraState(id) {
+  const cfg = E.getEraConfig(id);
+  const upg = {};
+  cfg.upgrades.forEach((u) => { upg[u.id] = 0; });
+  const ast = {};
+  ASTRAL_PERKS.forEach((a) => { ast[a.id] = 0; });
+  const relics = {};
+  SOLAR_RELIC_DEFS.forEach((r) => { relics[r.id] = false; });
+
+  return {
+    credits: 0,
+    runCredits: 0,
+    lifetimeCredits: 0,
+    shards: 0,
+    totalShardsEarned: 0,
+    ascensions: 0,
+    sanctumUnlocked: 0,
+    highestSanctumEver: 0,
+    activeSanctum: 0,
+    autoPlayOn: false,
+    fastBonusOn: false,
+    volatility: 'medium',
+    patronGod: (PATRON_GODS[id] && PATRON_GODS[id][0]?.id) || 'ra',
+    upg,
+    astral: ast,
+    solarRelics: relics,
+    craft: { wilds: [], orbs: [], relics: [] },
+    progMults: { MINI: 0, MINOR: 0, MAJOR: 0, GRAND: 0, SUPER: 0 },
+    runFeats: {
+      hotStreaks3: 0, vaults: 0, sapphireFs: 0, doubleSanctums: 0, tripleSanctums: 0,
+      cascades3: 0, freeSpins: 0, wheels: 0, labyrinths: 0, duels5x: 0, races: 0, clusters8: 0,
+      mysteryHits: 0, jousts: 0, lairs: 0,
+      gearWins: 0, railRaces: 0, vaultHeists: 0,
+      radarHits: 0, convoys: 0, enigmas: 0,
+      splitHits: 0, ascents: 0, descents: 0,
+      nudgeWildHits: 0, elevators: 0, ipos: 0,
+    },
+    bounty: { id: cfg.bounties[0].id, prog: 0 },
+    stats: {
+      spins: 0, bestStreak: 0, bigWins: 0, megaWins: 0,
+      highVolSpins: 0, extremeBonuses: 0,
+      vesselPops: 0, triplePops: 0, vaults: 0, grands: 0, scarabs: 0,
+      bounties: 0, biggestWin: 0,
+    },
+  };
+}
+
+function hydrateEraState(id, p) {
+  const def = defaultEraState(id);
+  const cfg = E.getEraConfig(id);
+  if (!p || typeof p !== 'object') return def;
+  const upg = { ...def.upg, ...(p.upg || {}) };
+  if (!upg.hotStreak && p.upg?.solarCharge) upg.hotStreak = Math.min(8, p.upg.solarCharge);
+  const astral = { ...def.astral, ...(p.astral || {}) };
+  if (!astral.aStreak && p.astral?.aFlare) astral.aStreak = Math.min(5, p.astral.aFlare);
+  let vol = p.volatility || (p.doctrine === 'jackpot' ? 'high' : 'medium');
+  if (vol === 'extreme' && (p.ascensions || 0) < 1) vol = 'high';
+  if (vol !== 'medium' && vol !== 'high' && vol !== 'extreme') vol = 'medium';
+  const validBounty = p.bounty && p.bounty.id && cfg.bounties.some((b) => b.id === p.bounty.id);
+  const eraGods = PATRON_GODS[id] || [];
+  const validPatron = eraGods.some((g) => g.id === p.patronGod) ? p.patronGod : def.patronGod;
+  return {
+    ...def,
+    ...p,
+    credits: typeof p.credits === 'number' ? p.credits : 0,
+    runCredits: typeof p.runCredits === 'number' ? p.runCredits : (typeof p.credits === 'number' ? p.credits : 0),
+    lifetimeCredits: typeof p.lifetimeCredits === 'number' ? p.lifetimeCredits : (typeof p.credits === 'number' ? p.credits : 0),
+    volatility: vol,
+    patronGod: validPatron,
+    upg,
+    astral,
+    solarRelics: { ...def.solarRelics, ...(p.solarRelics || {}) },
+    craft: {
+      wilds: Array.isArray(p.craft?.wilds) ? p.craft.wilds.slice() : [],
+      orbs: Array.isArray(p.craft?.orbs) ? p.craft.orbs.slice() : [],
+      relics: Array.isArray(p.craft?.relics) ? p.craft.relics.slice() : [],
+    },
+    progMults: { ...def.progMults, ...(p.progMults || {}) },
+    runFeats: { ...def.runFeats, ...(p.runFeats || {}) },
+    bounty: validBounty ? { ...p.bounty } : { ...def.bounty },
+    stats: { ...def.stats, ...(p.stats || {}) },
+  };
+}
+
+function defaultBlackjackState() {
+  const claimed = {};
+  for (const id of ERA_ORDER) claimed[id] = 0;
+  return {
+    unlocked: false,
+    chips: 0,
+    totalMasteryChipsEarned: 0,
+    welcomeCompClaimed: false,
+    claimedMasteryByEra: claimed,
+    activeTable: 'downtown',
+    unlockedTables: { downtown: true },
+    activeFelt: 'emerald',
+    unlockedFelts: { emerald: true },
+    activeCardBack: 'navy',
+    unlockedCardBacks: { navy: true },
+    streak: 0,
+    bestStreak: 0,
+    bankBreaks: 0,
+    lastMainBet: 25,
+    lastPpBet: 0,
+    last213Bet: 0,
+    stats: { hands: 0, wins: 0, losses: 0, pushes: 0, blackjacks: 0, sideWins: 0, biggestHand: 0, netProfit: 0 },
+    bigHands: [],
+  };
+}
+
+function hydrateBlackjackState(raw, modernWonderBuilt) {
+  const def = defaultBlackjackState();
+  const p = (raw && typeof raw === 'object') ? raw : {};
+  const claimed = { ...def.claimedMasteryByEra };
+  if (p.claimedMasteryByEra && typeof p.claimedMasteryByEra === 'object') {
+    for (const id of ERA_ORDER) {
+      const v = Number(p.claimedMasteryByEra[id]);
+      claimed[id] = Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+    }
+  }
+  const unlockedTables = { downtown: true, ...(p.unlockedTables || {}) };
+  const unlockedFelts = { emerald: true, ...(p.unlockedFelts || {}) };
+  const unlockedCardBacks = { navy: true, ...(p.unlockedCardBacks || {}) };
+  const activeTable = unlockedTables[p.activeTable] ? p.activeTable : 'downtown';
+  const activeFelt = unlockedFelts[p.activeFelt] ? p.activeFelt : 'emerald';
+  const activeCardBack = unlockedCardBacks[p.activeCardBack] ? p.activeCardBack : 'navy';
+  return {
+    ...def,
+    unlocked: Boolean(p.unlocked || modernWonderBuilt),
+    chips: Math.max(0, Number(p.chips) || 0),
+    totalMasteryChipsEarned: Math.max(0, Number(p.totalMasteryChipsEarned) || 0),
+    welcomeCompClaimed: Boolean(p.welcomeCompClaimed),
+    claimedMasteryByEra: claimed,
+    activeTable,
+    unlockedTables,
+    activeFelt,
+    unlockedFelts,
+    activeCardBack,
+    unlockedCardBacks,
+    streak: Math.max(0, Math.floor(Number(p.streak) || 0)),
+    bestStreak: Math.max(0, Math.floor(Number(p.bestStreak) || 0)),
+    bankBreaks: Math.max(0, Math.floor(Number(p.bankBreaks) || 0)),
+    lastMainBet: Math.max(0, Number(p.lastMainBet) || 0),
+    lastPpBet: Math.max(0, Number(p.lastPpBet) || 0),
+    last213Bet: Math.max(0, Number(p.last213Bet) || 0),
+    stats: { ...def.stats, ...(p.stats || {}) },
+    bigHands: Array.isArray(p.bigHands) ? p.bigHands.slice(0, 20) : [],
+  };
+}
+
+function defaultRootState() {
+  return {
+    version: 5,
+    activeEra: 'egypt',
+    inBlackjack: false,
+    unlockedEras: { egypt: true, greece: false, rome: false, norse: false, camelot: false, industrial: false, wwii: false, apollo: false, modern: false },
+    wonders: { egypt: false, greece: false, rome: false, norse: false, camelot: false, industrial: false, wwii: false, apollo: false, modern: false },
+    blackjack: defaultBlackjackState(),
+    pantheon: { points: 0, totalPoints: 0, nodes: {} },
+    trophies: {},
+    autoStops: { onBonus: false, onBigWin: false, onPrestige: false },
+    bigHits: [],
+    scientific: false,
+    soundOn: true,
+    masterVol: 0.75,
+    lowFx: false,
+    wakeLockOn: true,
+    mobileSwipesOn: true,
+    mobileControlsExpanded: false,
+    autoClaimBounties: false,
+    autoBuyUpgrades: false,
+    cabinetSkin: 'default',
+    pantheonFilter: 'all',
+    spinSpeedIdx: 2,
+    bonusSpeedIdx: 2,
+    bonusMode: 'interactive',
+    buyMode: '1',
+    eras: {
+      egypt: defaultEraState('egypt'),
+      greece: defaultEraState('greece'),
+      rome: defaultEraState('rome'),
+      norse: defaultEraState('norse'),
+      camelot: defaultEraState('camelot'),
+      industrial: defaultEraState('industrial'),
+      wwii: defaultEraState('wwii'),
+      apollo: defaultEraState('apollo'),
+      modern: defaultEraState('modern'),
+    },
+    lastSavedAt: Date.now(),
+  };
+}
+
+function hydrateRootState(p) {
+  const def = defaultRootState();
+  if (!p || typeof p !== 'object') return def;
+
+  // Seamless migration from single-era v3 Egypt saves!
+  if (!p.eras && typeof p.credits === 'number') {
+    const egypt = hydrateEraState('egypt', p);
+    const retroPts = Math.max(0, (egypt.ascensions || 0) * 2);
+    const out = {
+      ...def,
+      scientific: Boolean(p.scientific),
+      soundOn: p.soundOn !== false,
+      buyMode: p.buyMode || '1',
+      trophies: { ...(p.trophies || {}) },
+      pantheon: { points: retroPts, totalPoints: retroPts, nodes: {} },
+      eras: {
+        egypt,
+        greece: defaultEraState('greece'),
+        rome: defaultEraState('rome'),
+        norse: defaultEraState('norse'),
+        camelot: defaultEraState('camelot'),
+        industrial: defaultEraState('industrial'),
+        wwii: defaultEraState('wwii'),
+        apollo: defaultEraState('apollo'),
+        modern: defaultEraState('modern'),
+      },
+      lastSavedAt: p.lastSavedAt || Date.now(),
+    };
+    return out;
+  }
+
+  const eras = {
+    egypt: hydrateEraState('egypt', p.eras?.egypt),
+    greece: hydrateEraState('greece', p.eras?.greece),
+    rome: hydrateEraState('rome', p.eras?.rome),
+    norse: hydrateEraState('norse', p.eras?.norse),
+    camelot: hydrateEraState('camelot', p.eras?.camelot),
+    industrial: hydrateEraState('industrial', p.eras?.industrial),
+    wwii: hydrateEraState('wwii', p.eras?.wwii),
+    apollo: hydrateEraState('apollo', p.eras?.apollo),
+    modern: hydrateEraState('modern', p.eras?.modern),
+  };
+  const wonders = {
+    egypt: Boolean(p.wonders?.egypt),
+    greece: Boolean(p.wonders?.greece),
+    rome: Boolean(p.wonders?.rome),
+    norse: Boolean(p.wonders?.norse),
+    camelot: Boolean(p.wonders?.camelot),
+    industrial: Boolean(p.wonders?.industrial),
+    wwii: Boolean(p.wonders?.wwii),
+    apollo: Boolean(p.wonders?.apollo),
+    modern: Boolean(p.wonders?.modern),
+  };
+  const unlockedEras = {
+    egypt: true,
+    greece: Boolean(p.unlockedEras?.greece || wonders.egypt),
+    rome: Boolean(p.unlockedEras?.rome || wonders.greece),
+    norse: Boolean(p.unlockedEras?.norse || wonders.rome),
+    camelot: Boolean(p.unlockedEras?.camelot || wonders.norse),
+    industrial: Boolean(p.unlockedEras?.industrial || wonders.camelot),
+    wwii: Boolean(p.unlockedEras?.wwii || wonders.industrial),
+    apollo: Boolean(p.unlockedEras?.apollo || wonders.wwii),
+    modern: Boolean(p.unlockedEras?.modern || wonders.apollo),
+  };
+  const activeEra = (ERA_ORDER.includes(p.activeEra) && unlockedEras[p.activeEra]) ? p.activeEra : 'egypt';
+  const pan = p.pantheon || {};
+  const stops = p.autoStops || {};
+  return {
+    ...def,
+    version: 5,
+    activeEra,
+    unlockedEras,
+    wonders,
+    pantheon: {
+      points: typeof pan.points === 'number' ? pan.points : 0,
+      totalPoints: typeof pan.totalPoints === 'number' ? pan.totalPoints : (typeof pan.points === 'number' ? pan.points : 0),
+      nodes: { ...(pan.nodes || {}) },
+    },
+    trophies: { ...(p.trophies || {}) },
+    autoStops: {
+      onBonus: Boolean(stops.onBonus),
+      onBigWin: Boolean(stops.onBigWin),
+      onPrestige: Boolean(stops.onPrestige),
+    },
+    bigHits: Array.isArray(p.bigHits) ? p.bigHits.slice(0, 20) : [],
+    scientific: Boolean(p.scientific),
+    soundOn: p.soundOn !== false,
+    masterVol: (typeof p.masterVol === 'number' && p.masterVol >= 0 && p.masterVol <= 1) ? p.masterVol : 0.75,
+    lowFx: Boolean(p.lowFx),
+    wakeLockOn: p.wakeLockOn !== false,
+    mobileSwipesOn: p.mobileSwipesOn !== false,
+    mobileControlsExpanded: Boolean(p.mobileControlsExpanded),
+    autoClaimBounties: Boolean(p.autoClaimBounties),
+    autoBuyUpgrades: Boolean(p.autoBuyUpgrades),
+    cabinetSkin: typeof p.cabinetSkin === 'string' ? p.cabinetSkin : 'default',
+    pantheonFilter: typeof p.pantheonFilter === 'string' ? p.pantheonFilter : 'all',
+    spinSpeedIdx: (typeof p.spinSpeedIdx === 'number' && p.spinSpeedIdx >= 0 && p.spinSpeedIdx <= 4) ? Math.round(p.spinSpeedIdx) : 2,
+    bonusSpeedIdx: (typeof p.bonusSpeedIdx === 'number' && p.bonusSpeedIdx >= 0 && p.bonusSpeedIdx <= 4) ? Math.round(p.bonusSpeedIdx) : 2,
+    bonusMode: (p.bonusMode === 'autoWatch' || p.bonusMode === 'fast' || p.bonusMode === 'interactive')
+      ? p.bonusMode
+      : (eras[activeEra]?.fastBonusOn ? 'fast' : 'interactive'),
+    buyMode: (p.buyMode === '5' || p.buyMode === 'all') ? p.buyMode : '1',
+    blackjack: hydrateBlackjackState(p.blackjack, wonders.modern),
+    inBlackjack: Boolean((p.inBlackjack || p.activeEra === 'blackjack') && (p.blackjack?.unlocked || wonders.modern)),
+    eras,
+    lastSavedAt: p.lastSavedAt || Date.now(),
+  };
+}
+
+function loadRootState() {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) return hydrateRootState(JSON.parse(raw));
+    }
+  } catch {}
+  return defaultRootState();
+}
+
+let rootState = loadRootState();
+let state = rootState.eras[rootState.activeEra];
+
+function setRootState(next) {
+  rootState = next;
+  state = rootState.eras[rootState.activeEra];
+}
+
+function setActiveEraState(nextEraId) {
+  state = rootState.eras[nextEraId];
+}
+
+let saveDebounceTimer = null;
+function saveState() {
+  if (saveDebounceTimer) { clearTimeout(saveDebounceTimer); saveDebounceTimer = null; }
+  rootState.lastSavedAt = Date.now();
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(rootState));
+    }
+  } catch {}
+}
+function scheduleSaveState(delayMs = 420) {
+  if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
+  saveDebounceTimer = setTimeout(saveState, delayMs);
+}
+
+const SUFFIXES = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+function fmtNum(n, decimals = 2) {
+  if (!Number.isFinite(n)) return '0';
+  const neg = n < 0;
+  const v = Math.abs(n);
+  if (v < 1000) {
+    const str = (decimals === 0 || v >= 100) ? Math.round(v).toString() : v >= 10 ? v.toFixed(1) : v.toFixed(decimals);
+    return (neg ? '-' : '') + str;
+  }
+  if (rootState.scientific) return (neg ? '-' : '') + v.toExponential(2).replace('+', '');
+  const tier = Math.min(SUFFIXES.length - 1, Math.floor(Math.log10(v) / 3));
+  const scaled = v / Math.pow(1000, tier);
+  const d = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
+  return (neg ? '-' : '') + scaled.toFixed(d) + SUFFIXES[tier];
+}
+
+
+function encodeSaveCode(obj) {
+  const json = JSON.stringify(obj);
+  const bytes = new TextEncoder().encode(json);
+  if (typeof btoa === 'function') {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return 'SOLIS1:' + btoa(bin);
+  }
+  return 'SOLIS1:' + Buffer.from(bytes).toString('base64');
+}
+
+function decodeSaveCodeOrJson(raw) {
+  const txt = (raw || '').trim();
+  if (txt.startsWith('SOLIS1:')) {
+    const b64 = txt.slice(7);
+    if (typeof atob === 'function') {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder().decode(bytes));
+    }
+    return JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+  }
+  return JSON.parse(txt);
+}
+
+
+export {
+  STORAGE_KEY,
+  SUFFIXES,
+  decodeSaveCodeOrJson,
+  defaultBlackjackState,
+  defaultEraState,
+  defaultRootState,
+  encodeSaveCode,
+  fmtNum,
+  hydrateBlackjackState,
+  hydrateEraState,
+  hydrateRootState,
+  loadRootState,
+  rootState,
+  saveDebounceTimer,
+  saveState,
+  scheduleSaveState,
+  setActiveEraState,
+  setRootState,
+  state,
+};

@@ -1,0 +1,407 @@
+import { sfx } from '../core/audio.js';
+import { dom, runtime } from '../core/dom.js';
+import { LIVE_MATH, eraCfg, eraMeta, getActiveSpinSpeed, getGlobalPermMult, getStakeBase, isFastBonusUnlocked } from '../core/economy.js';
+import { fmtNum, rootState, saveState, state } from '../core/state.js';
+import { clearMobileBonusBanner } from './overlays.js';
+import { clearFxOverlay, clearSuspenseVisuals, hideCascadeMultPill } from './reels.js';
+import { TROPHY_DEFS, csprngInt } from '../math/index.js';
+import { refreshShopAffordability, renderTrophies, updateHud, updateSpinDeckUI, updateTabNotificationDots } from '../ui/panels.js';
+
+/* =========================================================================
+   5. ROLLING BALANCE HUD, VISUAL FX, TROPHIES & TEMPLE BOUNTIES
+   ========================================================================= */
+function makeRunAbortedError() {
+  const err = new Error('Run aborted for Prestige');
+  err.name = 'RunAbortedError';
+  return err;
+}
+
+function abortablePromise(executor) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const onAbort = (err) => {
+      if (settled) return;
+      settled = true;
+      runtime.abortRejectors.delete(onAbort);
+      reject(err);
+    };
+    runtime.abortRejectors.add(onAbort);
+    const safeResolve = (v) => {
+      if (settled) return;
+      settled = true;
+      runtime.abortRejectors.delete(onAbort);
+      resolve(v);
+    };
+    const safeReject = (e) => {
+      if (settled) return;
+      settled = true;
+      runtime.abortRejectors.delete(onAbort);
+      reject(e);
+    };
+    executor(safeResolve, safeReject, () => settled);
+  });
+}
+
+function getBonusMode() {
+  const m = rootState.bonusMode || 'interactive';
+  if (m === 'fast' && !isFastBonusUnlocked()) return 'interactive';
+  return (m === 'autoWatch' || m === 'fast') ? m : 'interactive';
+}
+function syncFastBonusFlag() {
+  state.fastBonusOn = (getBonusMode() === 'fast');
+}
+
+function cleanupTransientFx() {
+  document.querySelectorAll('.flying-orb, .flying-orb-trail, .bonus-curtain, .hold-era-fx, .hold-link-svg, .hold-val-pop, .grid-win-popup').forEach((el) => el.remove());
+  document.querySelectorAll('.bonus-pop-source').forEach((el) => el.classList.remove('bonus-pop-source'));
+  if (dom.vessels) {
+    for (const k of ['B', 'G', 'R']) {
+      if (dom.vessels[k]) dom.vessels[k].classList.remove('vessel-shimmer', 'vessel-burst-pop', 'vessel-feed');
+    }
+  }
+}
+
+function abortActiveSpinOrBonus() {
+  runtime.runToken = (runtime.runToken || 0) + 1;
+  runtime.countUpToken = (runtime.countUpToken || 0) + 1;
+  const toReject = Array.from(runtime.abortRejectors);
+  runtime.abortRejectors.clear();
+  const abortErr = makeRunAbortedError();
+  for (const fn of toReject) { try { fn(abortErr); } catch {} }
+  if (runtime.overlayTimer) { clearTimeout(runtime.overlayTimer); runtime.overlayTimer = null; }
+  runtime.overlayResolver = null;
+  if (dom.cabinetOverlay) dom.cabinetOverlay.classList.remove('active', 'no-backdrop-dismiss');
+  if (dom.ovCustomArea) dom.ovCustomArea.innerHTML = '';
+  if (dom.ovBtn) dom.ovBtn.style.display = 'inline-block';
+  if (dom.vaultOverlay) {
+    dom.vaultOverlay.classList.remove('active');
+    dom.vaultOverlay.innerHTML = '';
+  }
+  if (dom.cabinetOuter) dom.cabinetOuter.classList.remove('vault-active');
+  if (dom.cabinetEventFx) {
+    dom.cabinetEventFx.className = 'cabinet-event-fx';
+    dom.cabinetEventFx.innerHTML = '';
+  }
+  cleanupTransientFx();
+  clearSuspenseVisuals();
+  clearFxOverlay();
+  hideCascadeMultPill();
+  clearMobileBonusBanner();
+  runtime.activeFeatureMask = 0;
+  runtime.activeRuneSpots = null;
+  runtime.pendingVolatility = null;
+  runtime.phase = 'IDLE';
+}
+
+function sleep(ms) {
+  return new Promise((resolve, reject) => {
+    const onAbort = (err) => {
+      clearTimeout(tid);
+      runtime.abortRejectors.delete(onAbort);
+      reject(err);
+    };
+    const tid = setTimeout(() => {
+      runtime.abortRejectors.delete(onAbort);
+      resolve();
+    }, ms);
+    runtime.abortRejectors.add(onAbort);
+  });
+}
+function getCellHeight() {
+  const col = dom.reelCols[0];
+  const rows = eraMeta().rows;
+  return col && col.clientHeight ? col.clientHeight / rows : (rows === 5 ? 68 : rows === 4 ? 88 : 124);
+}
+function getViewportCenter() {
+  const r = dom.reelsViewport.getBoundingClientRect();
+  return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.45 };
+}
+
+function setText(el, str) {
+  if (el && el.textContent !== str) el.textContent = str;
+}
+
+let rollingCreditsRaf = 0;
+function requestRollingCreditsUpdate() {
+  if (document.hidden) {
+    runtime.displayCredits = state.credits;
+    setText(dom.creditsVal, fmtNum(runtime.displayCredits));
+    return;
+  }
+  if (Math.abs(state.credits - runtime.displayCredits) < 0.05) {
+    runtime.displayCredits = state.credits;
+    setText(dom.creditsVal, fmtNum(runtime.displayCredits));
+    return;
+  }
+  if (rollingCreditsRaf) return;
+  function step() {
+    rollingCreditsRaf = 0;
+    const diff = state.credits - runtime.displayCredits;
+    if (Math.abs(diff) < 0.05 || document.hidden) {
+      runtime.displayCredits = state.credits;
+      setText(dom.creditsVal, fmtNum(runtime.displayCredits));
+      return;
+    }
+    runtime.displayCredits += diff * 0.24;
+    setText(dom.creditsVal, fmtNum(runtime.displayCredits));
+    rollingCreditsRaf = requestAnimationFrame(step);
+  }
+  rollingCreditsRaf = requestAnimationFrame(step);
+}
+
+function startRollingCreditsLoop() {
+  runtime.displayCredits = state.credits;
+  setText(dom.creditsVal, fmtNum(runtime.displayCredits));
+}
+
+function applyFxModeUI() {
+  const low = Boolean(rootState.lowFx);
+  if (dom.app) dom.app.classList.toggle('low-fx', low);
+  if (dom.btnFxMode) {
+    dom.btnFxMode.textContent = low ? 'FX: Low' : 'FX: Full';
+    dom.btnFxMode.classList.toggle('active', !low);
+  }
+}
+
+let activeFxParticles = 0;
+function getParticleBudget() {
+  return rootState.lowFx ? 10 : 48;
+}
+
+function spawnFloatPopup(x, y, text, cls = '') {
+  if (document.hidden) return;
+  const el = document.createElement('div');
+  el.className = 'float-popup' + (cls ? ' ' + cls : '');
+  el.textContent = text;
+  el.style.left = `${x + (csprngInt(32) - 16)}px`;
+  el.style.top = `${y + (csprngInt(16) - 8)}px`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1160);
+}
+
+function spawnParticleBurst(x, y, color = '#ffe07d', count = 12) {
+  if (document.hidden) return;
+  const cap = Math.min(rootState.lowFx ? Math.ceil(count * 0.35) : count, Math.max(0, getParticleBudget() - activeFxParticles));
+  for (let i = 0; i < cap; i++) {
+    activeFxParticles++;
+    const p = document.createElement('div');
+    p.className = 'burst-particle';
+    p.style.left = `${x}px`; p.style.top = `${y}px`;
+    p.style.background = color;
+    if (!rootState.lowFx) p.style.boxShadow = `0 0 8px ${color}`;
+    const angle = (csprngInt(360) * Math.PI) / 180;
+    const dist = 36 + csprngInt(80);
+    document.body.appendChild(p);
+    requestAnimationFrame(() => {
+      p.style.transform = `translate(${(Math.cos(angle) * dist).toFixed(1)}px, ${(Math.sin(angle) * dist - 14).toFixed(1)}px) scale(0.25)`;
+      p.style.opacity = '0';
+    });
+    setTimeout(() => { p.remove(); activeFxParticles = Math.max(0, activeFxParticles - 1); }, 740);
+  }
+}
+
+function spawnCoinShower(count = 26) {
+  if (document.hidden) return;
+  const desired = rootState.lowFx ? Math.min(8, Math.ceil(count * 0.25)) : count;
+  const cap = Math.min(desired, Math.max(0, getParticleBudget() - activeFxParticles));
+  if (cap <= 0) return;
+  const pt = getViewportCenter();
+  for (let i = 0; i < cap; i++) {
+    activeFxParticles++;
+    const c = document.createElement('div');
+    c.className = 'coin-particle';
+    const sx = pt.x + (csprngInt(160) - 80), sy = pt.y + (csprngInt(40) - 20);
+    c.style.left = `${sx}px`; c.style.top = `${sy}px`;
+    document.body.appendChild(c);
+    const dx = (csprngInt(360) - 180), dy = -120 - csprngInt(140), fallY = 140 + csprngInt(160), delay = csprngInt(240);
+    setTimeout(() => {
+      c.style.transform = `translate(${dx}px, ${dy}px) rotate(${csprngInt(360)}deg) scale(1.1)`;
+      setTimeout(() => {
+        c.style.transform = `translate(${(dx * 1.25).toFixed(0)}px, ${fallY}px) rotate(${360 + csprngInt(360)}deg) scale(0.5)`;
+        c.style.opacity = '0';
+      }, 320);
+    }, delay);
+    setTimeout(() => { c.remove(); activeFxParticles = Math.max(0, activeFxParticles - 1); }, delay + 1020);
+  }
+}
+
+function triggerCabinetShake() {
+  if (rootState.lowFx || document.hidden) return;
+  dom.cabinetOuter.classList.remove('cabinet-shake');
+  void dom.cabinetOuter.offsetWidth;
+  dom.cabinetOuter.classList.add('cabinet-shake');
+  setTimeout(() => dom.cabinetOuter.classList.remove('cabinet-shake'), 400);
+}
+
+function showToast(title, body = '') {
+  const isMob = window.innerWidth <= 820;
+  const maxToasts = isMob ? 1 : 4;
+  while (dom.toastStack.children.length >= maxToasts) dom.toastStack.firstChild.remove();
+  const el = document.createElement('div');
+  el.className = 'toast-item';
+  el.innerHTML = `<strong style="color:#ffe89e;">${title}</strong>${body ? `<div style="margin-top:2px;color:#d6c3a1;">${body}</div>` : ''}`;
+  el.addEventListener('click', () => el.remove());
+  dom.toastStack.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0'; el.style.transition = 'opacity 0.22s';
+    setTimeout(() => el.remove(), 230);
+  }, isMob ? 2600 : 3800);
+}
+
+function animateWinCountUp(targetAmount, durationMs = 580) {
+  const tok = ++runtime.countUpToken;
+  if (targetAmount <= 0) {
+    dom.winTallyNum.textContent = '0';
+    dom.winCalloutBar.classList.remove('has-win');
+    return Promise.resolve();
+  }
+  const effDur = Math.max(120, Math.round(durationMs / getActiveSpinSpeed()));
+  dom.winCalloutBar.classList.add('has-win');
+  const start = performance.now();
+  let lastTick = 0;
+  return new Promise((resolve) => {
+    function step(now) {
+      if (tok !== runtime.countUpToken) { resolve(); return; }
+      const t = Math.min(1, (now - start) / effDur);
+      const eased = 1 - Math.pow(1 - t, 3);
+      dom.winTallyNum.textContent = `+${fmtNum(targetAmount * eased)}`;
+      if (now - lastTick > 75 && t < 0.96) { lastTick = now; sfx.coinTick(t); }
+      if (t < 1) requestAnimationFrame(step);
+      else { dom.winTallyNum.textContent = `+${fmtNum(targetAmount)}`; resolve(); }
+    }
+    requestAnimationFrame(step);
+  });
+}
+
+function awardCredits(amount, opts = {}) {
+  if (!Number.isFinite(amount) || amount <= 0) return;
+  state.credits += amount;
+  state.runCredits += amount;
+  state.lifetimeCredits += amount;
+  if (!opts.skipBiggest && amount > state.stats.biggestWin) state.stats.biggestWin = amount;
+  runtime.recentEarnings.push({ t: performance.now(), amt: amount });
+  if (opts.popup) {
+    const pt = opts.x != null ? { x: opts.x, y: opts.y } : getViewportCenter();
+    spawnFloatPopup(pt.x, pt.y, opts.popupText || `+${fmtNum(amount)}`, opts.popupCls || '');
+  }
+  requestRollingCreditsUpdate();
+  checkTrophies();
+}
+
+function checkTrophies() {
+  let unlockedAny = false;
+  for (const t of TROPHY_DEFS) {
+    if (!rootState.trophies[t.id] && t.check(state)) {
+      rootState.trophies[t.id] = true;
+      unlockedAny = true;
+      showToast(`Trophy Unlocked: ${t.name}`, `${t.desc} (+4% All-Era Permanent Bonus!)`);
+      sfx.upgrade();
+    }
+  }
+  if (unlockedAny) { renderTrophies(); updateHud(); }
+}
+
+/* =========================================================================
+   6. ERA-AWARE ACTIVE TEMPLE BOUNTIES
+   ========================================================================= */
+function getActiveBountyDef() {
+  const pool = eraCfg().bounties;
+  let def = pool.find((b) => b.id === state.bounty?.id);
+  if (!def || def.minP > state.ascensions) {
+    const eligible = pool.filter((b) => b.minP <= state.ascensions);
+    def = eligible[0] || pool[0];
+    state.bounty = { id: def.id, prog: 0 };
+  }
+  return def;
+}
+
+function getBountyCreditReward(def) {
+  const refWays = LIVE_MATH ? (LIVE_MATH.refBaseWays || LIVE_MATH.baseWays || 0.38) : 0.38;
+  const baseEv = getStakeBase() * getGlobalPermMult() * refWays;
+  const mult = Math.max(4, Math.min(8, Math.round(def.multEv || 6)));
+  return Math.max(40 * getGlobalPermMult(), baseEv * mult);
+}
+
+function advanceBounty(type, amt = 1) {
+  const def = getActiveBountyDef();
+  if (def.type !== type || state.bounty.prog >= def.goal) return;
+  state.bounty.prog = Math.min(def.goal, state.bounty.prog + amt);
+  if (state.bounty.prog >= def.goal) {
+    showToast('BOUNTY COMPLETE!', `Claim "${def.text}" in the Upgrades tab!`);
+    sfx.upgrade();
+  }
+  renderBountyCard();
+  updateTabNotificationDots();
+}
+
+function claimBounty() {
+  const def = getActiveBountyDef();
+  if (state.bounty.prog < def.goal) return;
+  const rewardCr = getBountyCreditReward(def);
+  const pool = eraCfg().bounties;
+  sfx.unlock(); sfx.scarab();
+  state.stats.bounties = (state.stats.bounties || 0) + 1;
+  awardCredits(rewardCr, { popup: true, popupText: `BOUNTY +${fmtNum(rewardCr)}!`, popupCls: 'big', skipBiggest: true });
+  runtime.bountyBuffUntil = performance.now() + 15000;
+  const eligible = pool.filter((b) => b.minP <= state.ascensions && b.id !== def.id);
+  const next = eligible.length ? eligible[csprngInt(eligible.length)] : def;
+  state.bounty = { id: next.id, prog: 0 };
+  showToast('Bounty Claimed!', `+${fmtNum(rewardCr)} ${eraMeta().currencyShort} & 1.5× Blessing for 15s!`);
+  checkTrophies();
+  renderBountyCard();
+  updateHud();
+  updateSpinDeckUI();
+  refreshShopAffordability();
+  saveState();
+}
+
+function renderBountyCard() {
+  const def = getActiveBountyDef();
+  const done = state.bounty.prog >= def.goal;
+  const rewardCr = getBountyCreditReward(def);
+  dom.bountyCard.classList.toggle('claimable', done);
+  dom.bountyTitle.textContent = def.text;
+  dom.bountyReward.textContent = `+${fmtNum(rewardCr, 0)} ${eraMeta().currencyShort} · 1.5× (15s)`;
+  dom.bountyFill.style.width = `${Math.min(100, (state.bounty.prog / def.goal) * 100).toFixed(1)}%`;
+  dom.bountyProgText.textContent = `${state.bounty.prog}/${def.goal}`;
+  dom.btnClaimBounty.style.display = done ? 'inline-block' : 'none';
+  if (dom.playBountyPill) {
+    dom.playBountyPill.classList.toggle('claimable', done);
+    if (done) {
+      setText(dom.playBountyText, def.text);
+      setText(dom.playBountyReward, `CLAIM +${fmtNum(rewardCr, 0)}`);
+    }
+  }
+}
+
+export {
+  abortActiveSpinOrBonus,
+  abortablePromise,
+  activeFxParticles,
+  advanceBounty,
+  animateWinCountUp,
+  applyFxModeUI,
+  awardCredits,
+  checkTrophies,
+  claimBounty,
+  cleanupTransientFx,
+  getActiveBountyDef,
+  getBonusMode,
+  getBountyCreditReward,
+  getCellHeight,
+  getParticleBudget,
+  getViewportCenter,
+  makeRunAbortedError,
+  renderBountyCard,
+  requestRollingCreditsUpdate,
+  rollingCreditsRaf,
+  setText,
+  showToast,
+  sleep,
+  spawnCoinShower,
+  spawnFloatPopup,
+  spawnParticleBurst,
+  startRollingCreditsLoop,
+  syncFastBonusFlag,
+  triggerCabinetShake,
+};

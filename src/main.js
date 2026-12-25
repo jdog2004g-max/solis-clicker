@@ -1,0 +1,92 @@
+import { SolisBlackjack } from './casino/blackjack-engine.js';
+import { bindBlackjackEvents, enterBlackjack, syncBlackjackMasteryChips } from './casino/blackjack-ui.js';
+import { dom, runtime } from './core/dom.js';
+import { LIVE_BASE_STRIPS, activeVolatility, eraCfg, eraHelpers, eraMeta, getEffectiveStake, hasP1, isPrestigeReady, rebuildLiveStripsAndMath, setOnAsyncMathReady } from './core/economy.js';
+import { initPWA } from './core/pwa.js';
+import { rootState, saveState, state } from './core/state.js';
+import { applyFxModeUI, startRollingCreditsLoop } from './engine/fx-bounties.js';
+import { applyMobileControlsUI, applyMobileSwipesUI, scheduleMobileScrollLock } from './engine/overlays.js';
+import { buildGrid, drawActiveOrbPrize, renderStaticGrid, sampleStops } from './engine/reels.js';
+import { gameTick, resetBaseModeHeader } from './engine/spin.js';
+import { SolisEras } from './eras/index.js';
+import { SolisMath } from './math/index.js';
+import { bindAllEvents } from './ui/events.js';
+import { applyEraLayoutAndTheme, applyProgressiveRevealUI, centerActiveEraTab, checkOfflineProgress, renderCraftTab, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderStats, renderTrophies, renderUpgrades, updateEraSwitcherUI, updateHud, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './ui/panels.js';
+
+// Expose pure engines for debugging & console inspection
+window.SolisMath = SolisMath;
+window.SolisEras = SolisEras;
+window.SolisBlackjack = SolisBlackjack;
+
+// Break economy -> UI circular call for async era Monte Carlo math completion
+setOnAsyncMathReady(() => {
+  updateHud();
+  if (runtime.activeTab === 'paneMath') renderLiveMathTab();
+});
+
+// Wire UI & Blackjack event listeners before boot sequence
+bindAllEvents();
+bindBlackjackEvents();
+
+// Boot Sequence
+applyFxModeUI();
+applyMobileControlsUI();
+applyMobileSwipesUI();
+updateSpeedDialsUI();
+if (typeof ResizeObserver !== 'undefined') {
+  const mobScrollRo = new ResizeObserver(() => scheduleMobileScrollLock());
+  if (dom.leftPane) mobScrollRo.observe(dom.leftPane);
+  if (dom.rightPane) mobScrollRo.observe(dom.rightPane);
+  if (dom.bjWorkspace) {
+    const bjL = dom.bjWorkspace.querySelector('.bj-left-pane');
+    const bjR = dom.bjWorkspace.querySelector('.bj-right-pane');
+    if (bjL) mobScrollRo.observe(bjL);
+    if (bjR) mobScrollRo.observe(bjR);
+  }
+  if (dom.mobileBottomBar) mobScrollRo.observe(dom.mobileBottomBar);
+}
+window.addEventListener('resize', scheduleMobileScrollLock, { passive: true });
+window.addEventListener('orientationchange', scheduleMobileScrollLock, { passive: true });
+if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleMobileScrollLock, { passive: true });
+scheduleMobileScrollLock();
+rebuildLiveStripsAndMath({ immediate: true });
+applyEraLayoutAndTheme();
+centerActiveEraTab(false);
+applyProgressiveRevealUI();
+runtime.wasPrestigeReady = isPrestigeReady();
+runtime.sessionPoints = [state.runCredits];
+if (activeVolatility() !== 'medium') {
+  runtime.currentGrid = buildGrid(LIVE_BASE_STRIPS, sampleStops(LIVE_BASE_STRIPS));
+}
+const bootOrbs = {};
+if (hasP1()) {
+  const cfg = eraCfg();
+  const { cols, rows } = eraMeta();
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (runtime.currentGrid[c][r] === cfg.orbSym) bootOrbs[`${c},${r}`] = drawActiveOrbPrize();
+}
+renderStaticGrid(runtime.currentGrid, bootOrbs, eraHelpers().wildMult, getEffectiveStake());
+renderUpgrades(true);
+renderCraftTab();
+renderPrestigeTab();
+renderPantheonTab();
+renderLiveMathTab();
+renderTrophies();
+renderStats();
+updateVesselsUI();
+updateSpinDeckUI();
+updateHud();
+updateTabNotificationDots();
+resetBaseModeHeader();
+checkOfflineProgress();
+startRollingCreditsLoop();
+syncBlackjackMasteryChips(false);
+if (rootState.inBlackjack && rootState.blackjack?.unlocked) {
+  enterBlackjack({ silent: true });
+} else {
+  updateEraSwitcherUI();
+}
+
+setInterval(gameTick, 400);
+
+// Register offline-first Service Worker & update banner
+initPWA({ onBeforeReload: saveState });
