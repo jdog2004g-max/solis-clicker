@@ -5,7 +5,8 @@ import { sfx, syncWakeLock, triggerHaptic } from '../core/audio.js';
 import { dom, makeInitialGridForEra, runtime } from '../core/dom.js';
 import { CABINET_SKINS, LIVE_BASE_STRIPS, LIVE_FS_STRIPS, LIVE_MATH, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActivePatron, getAstralCost, getAutoIntervalMs, getBonusSpeed, getEffAutoLevel, getEffectivePopPermille, getEffectiveStake, getEraMasteryBonusMult, getEraMilestone, getEraThreshold, getGlobalPermMult, getHotStreakMult, getLiveActiveMult, getMasteredEraCount, getMeta, getPB, getPassiveRateForEra, getPendingPantheonPts, getPendingShards, getRegularSpinSpeed, getStakeBase, getTotalMasteryRanks, getTributeBonusPct, getTrophyCount, getUnspentCraftTokens, hasMastery, hasP1, hasP2, hasP3, isAutoBuyUnlocked, isAutoClaimUnlocked, isCabinetSkinUnlocked, isPrestigeReady, rebuildLiveStripsAndMath, unlockedVesselKeys } from '../core/economy.js';
 import { fmtNum, rootState, saveState, scheduleSaveState, setActiveEraState, state } from '../core/state.js';
-import { abortActiveSpinOrBonus, applyFxModeUI, checkTrophies, getActiveBountyDef, getBonusMode, getViewportCenter, renderBountyCard, requestRollingCreditsUpdate, setText, showToast, spawnCoinShower, spawnParticleBurst, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
+import { playCelebration } from '../engine/celebrations.js';
+import { abortActiveSpinOrBonus, applyFxModeUI, checkTrophies, getActiveBountyDef, getBonusMode, getBountyCreditReward, getViewportCenter, renderBountyCard, requestRollingCreditsUpdate, setText, showToast, spawnCoinShower, spawnParticleBurst, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { showCabinetOverlay, syncMobileBonusBanner, updateSmartStopsUI } from '../engine/overlays.js';
 import { buildGrid, clearFxOverlay, drawActiveOrbPrize, hideCascadeMultPill, hideSymbolPopover, rebuildEraAmbience, renderStaticGrid, sampleStops, setAmbienceIntensity } from '../engine/reels.js';
 import { resetBaseModeHeader } from '../engine/spin.js';
@@ -148,11 +149,19 @@ function updateEraSwitcherUI() {
         : id === 'wwii' ? 'Industrial P4'
         : id === 'apollo' ? 'WWII P4'
         : 'Space P4');
-    } else if (active) {
-      setText(sub, `${meta.cols}×${meta.rows} Active`);
+      btn.classList.remove('has-ready');
     } else {
-      const rate = getPassiveRateForEra(id);
-      setText(sub, `+${fmtNum(rate, 1)}/s ${meta.currencyShort}`);
+      const erSt = rootState.eras[id];
+      const erThresh = getEraThreshold(id, erSt.ascensions);
+      const erGate = getEraMilestone(id, erSt.ascensions, erSt.runFeats);
+      const erReady = (erSt.runCredits >= erThresh && erGate.cur >= erGate.req) || canBuildWonder(id);
+      btn.classList.toggle('has-ready', Boolean(erReady));
+      if (active) {
+        setText(sub, erReady ? `${meta.cols}×${meta.rows} · READY!` : `${meta.cols}×${meta.rows} Active`);
+      } else {
+        const rate = getPassiveRateForEra(id);
+        setText(sub, erReady ? `READY · +${fmtNum(rate, 1)}/s` : `+${fmtNum(rate, 1)}/s ${meta.currencyShort}`);
+      }
     }
   }
   if (dom.eraBtnBlackjack && dom.eraSubBlackjack) {
@@ -167,6 +176,43 @@ function updateEraSwitcherUI() {
     else if (active) setText(dom.eraSubBlackjack, 'VIP Active');
     else setText(dom.eraSubBlackjack, `${fmtNum(bj.chips, 0)} Chips`);
   }
+  if (dom.eraPickerTitle && dom.eraPickerSub) {
+    if (rootState.inBlackjack) {
+      setText(dom.eraPickerTitle, 'X. Blackjack');
+      setText(dom.eraPickerSub, `${fmtNum(rootState.blackjack?.chips || 0, 0)} Chips`);
+    } else {
+      const curId = eraId();
+      const curMeta = ERA_META[curId];
+      const curShort = curId === 'egypt' ? 'I. Egypt'
+        : curId === 'greece' ? 'II. Greece'
+        : curId === 'rome' ? 'III. Rome'
+        : curId === 'norse' ? 'IV. Norse'
+        : curId === 'camelot' ? 'V. England'
+        : curId === 'industrial' ? 'VI. Industrial'
+        : curId === 'wwii' ? 'VII. WWII'
+        : curId === 'apollo' ? 'VIII. Space'
+        : 'IX. Modern';
+      setText(dom.eraPickerTitle, curShort);
+      setText(dom.eraPickerSub, `${curMeta.cols}×${curMeta.rows} · Active`);
+    }
+  }
+  if (dom.eraPickerDot) {
+    let anyReady = false;
+    for (const id of ERA_ORDER) {
+      if (!rootState.unlockedEras[id]) continue;
+      if (!rootState.inBlackjack && id === eraId()) continue;
+      const erSt = rootState.eras[id];
+      const th = getEraThreshold(id, erSt.ascensions);
+      const gt = getEraMilestone(id, erSt.ascensions, erSt.runFeats);
+      if ((erSt.runCredits >= th && gt.cur >= gt.req) || canBuildWonder(id)) { anyReady = true; break; }
+    }
+    dom.eraPickerDot.classList.toggle('show', anyReady);
+  }
+}
+
+function closeEraPicker() {
+  if (dom.eraSwitcher) dom.eraSwitcher.classList.remove('picker-open');
+  if (dom.btnEraPicker) dom.btnEraPicker.setAttribute('aria-expanded', 'false');
 }
 
 function centerActiveEraTab(smooth = false) {
@@ -216,6 +262,7 @@ function applyEraLayoutAndTheme() {
 }
 
 function switchEra(targetId) {
+  closeEraPicker();
   if (rootState.inBlackjack) {
     if (!exitBlackjack()) return;
     if (targetId === eraId()) return;
@@ -658,6 +705,7 @@ function updateHud() {
     dom.btnAutoBuyUpg.classList.toggle('on', Boolean(rootState.autoBuyUpgrades));
     setText(dom.btnAutoBuyUpg, rootState.autoBuyUpgrades ? 'Auto-Buy: ON' : 'Auto-Buy: OFF');
   }
+  renderDesktopTelemetryRail();
 
   if (hasP1()) {
     const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
@@ -1390,7 +1438,7 @@ async function performAscension() {
   const cfg = eraCfg();
   const meta = eraMeta();
   const unlockedFeature = cfg.ladder[state.ascensions] || null;
-  sfx.unlock(); sfx.ascend(); triggerCabinetShake(); spawnCoinShower(48);
+  sfx.unlock(); sfx.ascend(); triggerCabinetShake('heavy'); playCelebration('ascend', { era: eraId() });
 
   state.shards += pending;
   state.totalShardsEarned += pending;
@@ -1726,6 +1774,103 @@ function renderStats() {
     }
   }
   renderSessionChartAndHistory();
+  renderDesktopTelemetryRail();
+}
+
+function applyHapticsUI() {
+  if (!dom.btnHaptics) return;
+  const on = rootState.hapticsOn !== false;
+  setText(dom.btnHaptics, on ? 'Haptics: On' : 'Haptics: Off');
+  dom.btnHaptics.classList.toggle('active', on);
+}
+
+function applyWidescreenLayoutUI() {
+  const mode = (rootState.widescreenMode === 'wide' || rootState.widescreenMode === 'classic') ? rootState.widescreenMode : 'auto';
+  if (dom.app) {
+    dom.app.classList.toggle('layout-wide', mode === 'wide');
+    dom.app.classList.toggle('layout-classic', mode === 'classic');
+  }
+  if (dom.btnWidescreenMode) {
+    const label = mode === 'wide' ? 'Layout: Wide' : mode === 'classic' ? 'Layout: Classic' : 'Layout: Auto';
+    setText(dom.btnWidescreenMode, label);
+    dom.btnWidescreenMode.classList.toggle('active', mode !== 'auto');
+  }
+}
+
+let lastRailErasHtml = '';
+let lastRailHitsHtml = '';
+function renderDesktopTelemetryRail() {
+  if (!dom.desktopTelemetryRail || typeof window === 'undefined') return;
+  const mode = rootState.widescreenMode || 'auto';
+  if (mode === 'classic') return;
+  if (mode === 'auto' && window.innerWidth < 1440) return;
+  if (mode === 'wide' && window.innerWidth < 1240) return;
+  if (rootState.inBlackjack) return;
+
+  const id = eraId();
+  const meta = eraMeta();
+  const vol = activeVolatility();
+  const volLbl = vol === 'extreme' ? 'Extreme Vol' : vol === 'high' ? 'High Vol' : 'Medium Vol';
+  const ascLbl = state.ascensions >= 5 ? `M${state.ascensions - 4}` : `P${state.ascensions}`;
+  setText(dom.railEraName, meta.name);
+  setText(dom.railEraMeta, `${meta.cols}×${meta.rows} · ${volLbl} · ${ascLbl}`);
+
+  const rtp = LIVE_MATH ? LIVE_MATH.rawRtp : 0.3835;
+  const stake = getEffectiveStake();
+  setText(dom.railRtpVal, `${(rtp * 100).toFixed(1)}%`);
+  setText(dom.railEvVal, `${fmtNum(rtp * stake)} ${meta.currencyShort}`);
+
+  const thresh = getEraThreshold();
+  const gate = getEraMilestone();
+  const crPct = Math.min(1, state.runCredits / Math.max(1, thresh));
+  const ftPct = Math.min(1, (gate.cur || 0) / Math.max(1, gate.req || 1));
+  const combPct = Math.round(((crPct * 0.7) + (ftPct * 0.3)) * 100);
+  const ready = isPrestigeReady();
+  const nextLad = eraCfg().ladder[state.ascensions] || null;
+  setText(dom.railPrestigeLabel, ready ? 'READY TO ASCEND' : (nextLad ? `Next: P${nextLad.roman}` : `Next: Mastery ${state.ascensions - 3}`));
+  setText(dom.railPrestigePct, `${combPct}%`);
+  if (dom.railPrestigeFill) dom.railPrestigeFill.style.width = `${combPct}%`;
+  if (dom.btnRailJumpPrestige) {
+    dom.btnRailJumpPrestige.classList.toggle('active', ready);
+    setText(dom.btnRailJumpPrestige, ready ? 'Ascend Now →' : 'Open Prestige Gate →');
+  }
+
+  const bDef = getActiveBountyDef();
+  const bDone = state.bounty.prog >= bDef.goal;
+  const bReward = getBountyCreditReward(bDef);
+  setText(dom.railBountyText, bDef.text);
+  setText(dom.railBountyProg, `${state.bounty.prog}/${bDef.goal} · +${fmtNum(bReward, 0)} ${meta.currencyShort}`);
+  if (dom.railBountyFill) dom.railBountyFill.style.width = `${Math.min(100, (state.bounty.prog / Math.max(1, bDef.goal)) * 100).toFixed(1)}%`;
+  if (dom.btnRailClaimBounty) dom.btnRailClaimBounty.style.display = bDone ? 'inline-flex' : 'none';
+
+  if (dom.railErasFeed) {
+    const html = ERA_ORDER.map((eid) => {
+      const unl = Boolean(rootState.unlockedEras[eid]);
+      const em = ERA_META[eid];
+      const erSt = rootState.eras[eid];
+      const erReady = unl && ((erSt.runCredits >= getEraThreshold(eid, erSt.ascensions) && getEraMilestone(eid, erSt.ascensions, erSt.runFeats).cur >= getEraMilestone(eid, erSt.ascensions, erSt.runFeats).req) || canBuildWonder(eid));
+      const short = eid === 'egypt' ? 'I. Egypt' : eid === 'greece' ? 'II. Greece' : eid === 'rome' ? 'III. Rome' : eid === 'norse' ? 'IV. Norse' : eid === 'camelot' ? 'V. England' : eid === 'industrial' ? 'VI. Industrial' : eid === 'wwii' ? 'VII. WWII' : eid === 'apollo' ? 'VIII. Space' : 'IX. Modern';
+      if (!unl) return `<div class="rail-era-row locked"><span>${short}</span><span>🔒</span></div>`;
+      const active = eid === id;
+      const rateStr = active ? 'Active' : `+${fmtNum(getPassiveRateForEra(eid), 1)}/s`;
+      return `<button class="rail-era-row${active ? ' active' : ''}${erReady ? ' ready' : ''}" data-rail-era="${eid}" type="button"><span>${short}</span><span>${erReady ? 'READY' : rateStr}</span></button>`;
+    }).join('');
+    if (html !== lastRailErasHtml) {
+      lastRailErasHtml = html;
+      dom.railErasFeed.innerHTML = html;
+    }
+  }
+
+  if (dom.railRecentHits) {
+    const hits = Array.isArray(rootState.bigHits) ? rootState.bigHits.slice(0, 5) : [];
+    const html = hits.length
+      ? hits.map((h) => `<div class="rail-hit-row tier-${h.tier || 'big'}"><span class="rail-hit-lbl">${h.title || h.label || 'Big Win'}</span><strong>+${fmtNum(h.amount || 0)}</strong></div>`).join('')
+      : '<div class="rail-empty">No big hits yet this session.</div>';
+    if (html !== lastRailHitsHtml) {
+      lastRailHitsHtml = html;
+      dom.railRecentHits.innerHTML = html;
+    }
+  }
 }
 
 function checkOfflineProgress() {
@@ -1749,14 +1894,17 @@ function checkOfflineProgress() {
 export {
   activatePatronBlessing,
   applyEraLayoutAndTheme,
+  applyHapticsUI,
   applyProgressiveRevealUI,
   applyVolatilityNow,
+  applyWidescreenLayoutUI,
   buildWonder,
   buyAllAffordableUpgrades,
   buyPantheonNode,
   buyUpgrade,
   centerActiveEraTab,
   checkOfflineProgress,
+  closeEraPicker,
   lastBigHitsHtml,
   lastHofHtml,
   lastSessionChartSvg,
@@ -1766,6 +1914,7 @@ export {
   performAscension,
   refreshShopAffordability,
   renderCraftTab,
+  renderDesktopTelemetryRail,
   renderLiveMathTab,
   renderPantheonTab,
   renderPatronBar,

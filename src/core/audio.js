@@ -155,8 +155,25 @@ class CasinoAudio {
 const sfx = new CasinoAudio();
 
 
-function triggerHaptic(pattern = 12) {
-  try { if (navigator.vibrate) navigator.vibrate(pattern); } catch {}
+const HAPTIC_PATTERNS = {
+  tap: 8,
+  reelStop: 10,
+  reelStopSpecial: [14, 24, 18],
+  nudge: [12, 22, 16],
+  win: [16, 28, 20],
+  bonusTrigger: [24, 36, 28, 36, 40],
+  bigWin: [28, 40, 38],
+  megaWin: [34, 42, 42, 42, 54],
+  jackpot: [45, 45, 55, 45, 75],
+  chip: 9,
+  card: 7,
+};
+
+function triggerHaptic(pattern = 'tap') {
+  if (!rootState.hapticsOn) return;
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+  const resolved = typeof pattern === 'string' ? (HAPTIC_PATTERNS[pattern] ?? 12) : pattern;
+  try { navigator.vibrate(resolved); } catch {}
 }
 
 let wakeLockSentinel = null;
@@ -191,6 +208,7 @@ async function syncWakeLock() {
 
 export {
   CasinoAudio,
+  HAPTIC_PATTERNS,
   sfx,
   syncWakeLock,
   triggerHaptic,

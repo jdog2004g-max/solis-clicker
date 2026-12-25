@@ -1,5 +1,5 @@
 import { animateVaultTasks } from './egypt.js';
-import { sfx } from '../core/audio.js';
+import { sfx, triggerHaptic } from '../core/audio.js';
 import { $, dom, runtime } from '../core/dom.js';
 import { LIVE_FS_STRIPS, eraHelpers, getActiveSpinSpeed, getBonusSpeed, getHotStreakMult, getMotorMult, getPrestigeWinPct, hasMastery, hasP1, hasP2, hasP3, hasP4, isPatronActiveKind, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, state } from '../core/state.js';
@@ -65,6 +65,7 @@ async function resolveModernSpin(strips, stops, orbPrizes, h, vol, stake) {
       }
     }
     sfx.stepperNudge();
+    triggerHaptic('nudge');
     renderStaticGrid(grid, orbPrizes, h.wildMult, stake);
     nudgeRes.nudges.forEach((n) => {
       const colEl = dom.reelCols[n.col];

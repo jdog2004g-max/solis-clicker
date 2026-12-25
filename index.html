@@ -64,7 +64,18 @@
         </div>
       </div>
 
-      <div class="era-switcher" id="eraSwitcher" role="tablist" aria-label="Civilization Eras">
+      <div class="era-nav-shell" id="eraNavShell">
+        <button id="btnEraPrev" class="era-step-btn" type="button" aria-label="Previous unlocked era" title="Previous unlocked era">‹</button>
+        <button id="btnEraPicker" class="era-picker-trigger" type="button" aria-expanded="false" aria-controls="eraSwitcher" title="Open 10-Era Quick-Jump Grid">
+          <span class="ep-main">
+            <span id="eraPickerTitle" class="ep-title">I. Egypt</span>
+            <span id="eraPickerSub" class="ep-sub">5×3 · Active</span>
+          </span>
+          <span id="eraPickerDot" class="ep-ready-dot" aria-hidden="true"></span>
+          <span class="ep-chev" aria-hidden="true">▾</span>
+        </button>
+        <button id="btnEraNext" class="era-step-btn" type="button" aria-label="Next unlocked era" title="Next unlocked era">›</button>
+        <div class="era-switcher" id="eraSwitcher" role="tablist" aria-label="Civilization Eras">
         <button id="eraBtnEgypt" class="era-tab active" data-era="egypt" type="button">
           <span class="era-tab-title">I. Egypt</span>
           <span id="eraSubEgypt" class="era-tab-sub">5×3 Ways</span>
@@ -105,6 +116,7 @@
           <span class="era-tab-title">X. Blackjack 🔒</span>
           <span id="eraSubBlackjack" class="era-tab-sub">Modern P4</span>
         </button>
+        </div>
       </div>
 
       <button id="btnMobileSettings" class="mobile-settings-btn" type="button" aria-label="Settings" aria-expanded="false" title="Settings (FX, Format, SFX, Fast Bonus)">
@@ -115,6 +127,7 @@
 
       <div class="top-actions" id="topActionsDrawer">
         <button id="btnDesktopSpeed" class="pill-btn desktop-only-speed" type="button" aria-expanded="false" title="Adjust Regular Spin Speed &amp; Bonus / Pop-up Speed">Speed: 1×</button>
+        <button id="btnWidescreenMode" class="pill-btn desktop-only-speed" type="button" title="Toggle 3-Column Widescreen Telemetry Layout on large displays">Layout: Auto</button>
         <div id="speedDialsPanel" class="speed-dials-panel" aria-label="Spin and Bonus Speed Settings">
           <div class="speed-dial-row">
             <div class="speed-dial-head">
@@ -145,10 +158,11 @@
         <button id="btnFxMode" class="pill-btn active" type="button" title="Toggle Full or Low visual effects for maximum FPS">FX: Full</button>
         <button id="btnNotation" class="pill-btn" type="button" title="Switch K/M/B/T and Scientific notation">Format: K/M/B</button>
         <button id="btnSound" class="pill-btn active" type="button" title="Toggle synthesized audio">SFX: On</button>
+        <button id="btnHaptics" class="pill-btn active" type="button" title="Toggle mobile haptic vibration feedback">Haptics: On</button>
         <button id="btnWakeLock" class="pill-btn mobile-only-reload" type="button" title="Keep screen awake while Auto-Play is running">Wake Lock: On</button>
         <button id="btnMobileSwipes" class="pill-btn mobile-only-reload active" type="button" title="Top swipe switches Era; bottom swipe switches page tab">Swipes: On</button>
         <button id="btnReloadApp" class="pill-btn mobile-only-reload" type="button" title="Save progress and reload latest version">↻ Refresh App</button>
-        <div id="appVersionBadge" class="app-version-tag" title="Solis Clicker Build Version">Version v43</div>
+        <div id="appVersionBadge" class="app-version-tag" title="Solis Clicker Build Version">Version v44</div>
       </div>
     </header>
 
@@ -161,8 +175,43 @@
       <span id="mobileBonusCta" class="mbb-cta">Tap to Watch →</span>
     </button>
 
-    <!-- Main Dual-Pane Workspace -->
+    <!-- Main Dual-Pane (3-Column Widescreen >= 1440px) Workspace -->
     <main class="workspace-grid">
+      <!-- WIDESCREEN LEFT TELEMETRY RAIL (Shown >= 1440px or Layout: Wide) -->
+      <aside id="desktopTelemetryRail" class="telemetry-rail" aria-label="Live Telemetry and Cross-Era Overview">
+        <div class="rail-card">
+          <div class="rail-kicker">ACTIVE WING TELEMETRY</div>
+          <div id="railEraName" class="rail-era-name">I. Ancient Egypt</div>
+          <div id="railEraMeta" class="rail-era-meta">5×3 · Medium Vol · P0</div>
+          <div class="rail-stat-pair">
+            <div><span class="rail-lbl">Live RTP</span><strong id="railRtpVal">38.4%</strong></div>
+            <div><span class="rail-lbl">EV / Spin</span><strong id="railEvVal">3.84 cr</strong></div>
+          </div>
+          <div class="rail-prog-wrap">
+            <div class="rail-prog-head"><span id="railPrestigeLabel">Next Prestige</span><strong id="railPrestigePct">0%</strong></div>
+            <div class="rail-prog-track"><div id="railPrestigeFill" class="rail-prog-fill"></div></div>
+          </div>
+          <button id="btnRailJumpPrestige" class="pill-btn rail-cta-btn" type="button">Open Prestige Gate →</button>
+        </div>
+        <div class="rail-card">
+          <div class="rail-kicker">ACTIVE TEMPLE BOUNTY</div>
+          <div id="railBountyText" class="rail-bounty-text">Spin the reels 12 times</div>
+          <div class="rail-prog-wrap">
+            <div class="rail-prog-track"><div id="railBountyFill" class="rail-prog-fill rail-bounty-fill"></div></div>
+            <span id="railBountyProg" class="rail-prog-sub">0/12</span>
+          </div>
+          <button id="btnRailClaimBounty" class="buy-btn can-buy rail-claim-btn" type="button" style="display:none;">CLAIM BOUNTY</button>
+        </div>
+        <div class="rail-card">
+          <div class="rail-kicker">CROSS-ERA TRIBUTE FEED</div>
+          <div id="railErasFeed" class="rail-eras-feed"></div>
+        </div>
+        <div class="rail-card">
+          <div class="rail-kicker">RECENT BIG HITS</div>
+          <div id="railRecentHits" class="rail-hits-list"><div class="rail-empty">No big hits yet this session.</div></div>
+        </div>
+      </aside>
+
       <!-- LEFT PANE: Hero Slot Cabinet & Controls -->
       <section class="left-pane">
         <!-- Resource & Live Slot Telemetry HUD -->
@@ -860,14 +909,30 @@
         </button>
       </nav>
       <nav id="bjMobileNav" class="bj-mobile-nav" role="tablist" aria-label="Blackjack Mobile Navigation">
-        <button class="bj-mob-btn active" data-bj-mob="table" type="button"><span>Table</span></button>
-        <button class="bj-mob-btn" data-bj-mob="bjPaneTables" type="button"><span>Tables</span></button>
-        <button class="bj-mob-btn" data-bj-mob="bjPaneCosmetics" type="button"><span>Salon</span></button>
-        <button class="bj-mob-btn" data-bj-mob="bjPaneMastery" type="button"><span>Mastery</span></button>
-        <button class="bj-mob-btn" data-bj-mob="bjPaneStats" type="button"><span>Stats</span></button>
+        <button class="bj-mob-btn active" data-bj-mob="table" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Table</span>
+        </button>
+        <button class="bj-mob-btn" data-bj-mob="bjPaneTables" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Tables</span>
+        </button>
+        <button class="bj-mob-btn" data-bj-mob="bjPaneCosmetics" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span>Salon</span>
+        </button>
+        <button class="bj-mob-btn" data-bj-mob="bjPaneMastery" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M8.5 13.5L7 21l5-2.5L17 21l-1.5-7.5"/></svg>
+          <span>Mastery</span>
+        </button>
+        <button class="bj-mob-btn" data-bj-mob="bjPaneStats" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Stats</span>
+        </button>
       </nav>
     </div>
 
+    <canvas id="celebrationCanvas" class="celebration-canvas" aria-hidden="true"></canvas>
     <div id="symPopover" class="sym-popover" role="tooltip" aria-hidden="true"></div>
     <div id="pwaUpdateBanner" class="pwa-update-banner" role="status" aria-live="polite" hidden>
       <span class="pwa-update-text">New Solis Clicker update ready</span>

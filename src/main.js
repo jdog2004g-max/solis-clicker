@@ -4,6 +4,7 @@ import { dom, runtime } from './core/dom.js';
 import { LIVE_BASE_STRIPS, activeVolatility, eraCfg, eraHelpers, eraMeta, getEffectiveStake, hasP1, isPrestigeReady, rebuildLiveStripsAndMath, setOnAsyncMathReady } from './core/economy.js';
 import { initPWA } from './core/pwa.js';
 import { rootState, saveState, state } from './core/state.js';
+import { playCelebration, stopCelebration, getCelebrationConfig } from './engine/celebrations.js';
 import { applyFxModeUI, startRollingCreditsLoop } from './engine/fx-bounties.js';
 import { applyMobileControlsUI, applyMobileSwipesUI, scheduleMobileScrollLock } from './engine/overlays.js';
 import { buildGrid, drawActiveOrbPrize, renderStaticGrid, sampleStops } from './engine/reels.js';
@@ -11,12 +12,13 @@ import { gameTick, resetBaseModeHeader } from './engine/spin.js';
 import { SolisEras } from './eras/index.js';
 import { SolisMath } from './math/index.js';
 import { bindAllEvents } from './ui/events.js';
-import { applyEraLayoutAndTheme, applyProgressiveRevealUI, centerActiveEraTab, checkOfflineProgress, renderCraftTab, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderStats, renderTrophies, renderUpgrades, updateEraSwitcherUI, updateHud, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './ui/panels.js';
+import { applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyWidescreenLayoutUI, centerActiveEraTab, checkOfflineProgress, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderStats, renderTrophies, renderUpgrades, updateEraSwitcherUI, updateHud, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './ui/panels.js';
 
 // Expose pure engines for debugging & console inspection
 window.SolisMath = SolisMath;
 window.SolisEras = SolisEras;
 window.SolisBlackjack = SolisBlackjack;
+window.SolisFX = { playCelebration, stopCelebration, getCelebrationConfig };
 
 // Break economy -> UI circular call for async era Monte Carlo math completion
 setOnAsyncMathReady(() => {
@@ -30,9 +32,12 @@ bindBlackjackEvents();
 
 // Boot Sequence
 applyFxModeUI();
+applyHapticsUI();
+applyWidescreenLayoutUI();
 applyMobileControlsUI();
 applyMobileSwipesUI();
 updateSpeedDialsUI();
+renderDesktopTelemetryRail();
 if (typeof ResizeObserver !== 'undefined') {
   const mobScrollRo = new ResizeObserver(() => scheduleMobileScrollLock());
   if (dom.leftPane) mobScrollRo.observe(dom.leftPane);

@@ -1,12 +1,13 @@
 import { SolisBlackjack as BJ } from './blackjack-engine.js';
-import { sfx } from '../core/audio.js';
+import { sfx, triggerHaptic } from '../core/audio.js';
 import { dom, runtime } from '../core/dom.js';
 import { fmtNum, rootState, saveState } from '../core/state.js';
+import { playCelebration } from '../engine/celebrations.js';
 import { abortActiveSpinOrBonus, setText, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { clearMobileBonusBanner, scheduleMobileScrollLock } from '../engine/overlays.js';
 import { hideSymbolPopover } from '../engine/reels.js';
 import { ERA_META, ERA_ORDER } from '../math/index.js';
-import { applyEraLayoutAndTheme, switchEra, updateEraSwitcherUI, updateHud } from '../ui/panels.js';
+import { applyEraLayoutAndTheme, closeEraPicker, switchEra, updateEraSwitcherUI, updateHud } from '../ui/panels.js';
 
 /* =========================================================================
    X. GRAND VIP BLACKJACK CONTROLLER — 6-Deck Vegas S17 + Mastery Chip Engine
@@ -107,6 +108,7 @@ function enterBlackjack(opts = {}) {
   if (!bjRuntime.shoe.length) bjRuntime.shoe = BJ.createShoe();
 
   rootState.inBlackjack = true;
+  closeEraPicker();
   dom.app.classList.add('mode-blackjack');
   dom.app.setAttribute('data-bj-mob', bjRuntime.activeMobView || 'table');
   hideSymbolPopover();
@@ -392,7 +394,7 @@ function bjAddChip(val) {
   if (add <= 0) return;
   bj.chips -= add;
   bjRuntime[field] = cur + add;
-  sfx.unlock(); sfx.chipClink();
+  sfx.unlock(); sfx.chipClink(); triggerHaptic('chip');
   renderBlackjackHudAndTable();
 }
 
@@ -447,9 +449,9 @@ async function bjDealHand() {
   renderBlackjackHudAndTable();
 
   const p = bjRuntime.hands[0];
-  p.cards.push(BJ.drawCard(bjRuntime.shoe)); sfx.cardSlide(); renderBlackjackHudAndTable(99, -1, 0, 0); await sleep(150);
+  p.cards.push(BJ.drawCard(bjRuntime.shoe)); sfx.cardSlide(); triggerHaptic('card'); renderBlackjackHudAndTable(99, -1, 0, 0); await sleep(150);
   bjRuntime.dealerCards.push(BJ.drawCard(bjRuntime.shoe)); sfx.cardSlide(); renderBlackjackHudAndTable(0, -1, -1, 99); await sleep(150);
-  p.cards.push(BJ.drawCard(bjRuntime.shoe)); sfx.cardSlide(); renderBlackjackHudAndTable(99, -1, 0, 1); await sleep(150);
+  p.cards.push(BJ.drawCard(bjRuntime.shoe)); sfx.cardSlide(); triggerHaptic('card'); renderBlackjackHudAndTable(99, -1, 0, 1); await sleep(150);
   bjRuntime.dealerCards.push(BJ.drawCard(bjRuntime.shoe)); sfx.cardSlide(); renderBlackjackHudAndTable(1, -1, -1, 99); await sleep(180);
 
   // Evaluate Side Bets immediately on initial deal!
@@ -541,7 +543,7 @@ async function bjHit() {
   if (!h) return;
   bjEnsureShoe();
   h.cards.push(BJ.drawCard(bjRuntime.shoe));
-  sfx.unlock(); sfx.cardSlide();
+  sfx.unlock(); sfx.cardSlide(); triggerHaptic('card');
   renderBlackjackHudAndTable(99, -1, bjRuntime.activeHandIdx, h.cards.length - 1);
   const ev = BJ.evaluateHand(h.cards);
   if (ev.isBust || ev.total === 21) {
@@ -650,7 +652,14 @@ async function bjFinishRound() {
     bj.bigHands = bj.bigHands.slice(0, 20);
     bjRuntime.bannerMsg = res.naturalBjCount > 0 ? `BLACKJACK! +${fmtNum(res.net, 0)} Chips` : `YOU WIN! +${fmtNum(res.net, 0)} Chips`;
     bjRuntime.bannerCls = res.naturalBjCount > 0 ? 'bj' : 'win';
-    if (res.naturalBjCount > 0) sfx.blackjackFanfare(); else sfx.win(1, Math.min(4, bj.streak));
+    if (res.naturalBjCount > 0) {
+      sfx.blackjackFanfare();
+      triggerHaptic('bigWin');
+      playCelebration('blackjack', { era: 'blackjack' });
+    } else {
+      sfx.win(1, Math.min(4, bj.streak));
+      triggerHaptic('win');
+    }
   } else if (res.net === 0) {
     bjRuntime.bannerMsg = 'PUSH — Wager Returned';
     bjRuntime.bannerCls = '';
@@ -685,7 +694,7 @@ function bjBreakBank() {
   bj.bankBreaks++;
   bj.chips = BJ.WELCOME_COMP_CHIPS * Math.pow(5, bj.bankBreaks);
   bj.streak = 0;
-  sfx.ascend(); spawnCoinShower(60); triggerCabinetShake();
+  sfx.ascend(); triggerHaptic('jackpot'); playCelebration('jackpot', { era: 'blackjack' }); triggerCabinetShake('heavy');
   showToast(`BANK BROKEN ×${bj.bankBreaks}!`, `All VIP Table limits expanded! New stake: ${fmtNum(bj.chips, 0)} Chips!`);
   bjRuntime.phase = 'BETTING';
   bjRuntime.hands = [];

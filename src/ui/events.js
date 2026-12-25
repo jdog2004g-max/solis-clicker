@@ -9,7 +9,7 @@ import { activateShopPane, applyMobileControlsUI, applyMobileSwipesUI, clearWork
 import { buildGrid, drawActiveOrbPrize, hideSymbolPopover, pinnedPopoverCell, renderStaticGrid, sampleStops, showSymbolPopover } from '../engine/reels.js';
 import { handleSpinAction, resetBaseModeHeader } from '../engine/spin.js';
 import { ASTRAL_PERKS, ERA_ORDER, SOLAR_RELIC_DEFS, getSanctumCost } from '../math/index.js';
-import { activatePatronBlessing, applyEraLayoutAndTheme, applyProgressiveRevealUI, buildWonder, buyAllAffordableUpgrades, buyPantheonNode, buyUpgrade, performAscension, refreshShopAffordability, renderCraftTab, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderStats, renderTrophies, renderUpgrades, runLive25kVerifier, selectPatronGod, setVolatility, switchEra, updateEraSwitcherUI, updateHud, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './panels.js';
+import { activatePatronBlessing, applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyWidescreenLayoutUI, buildWonder, buyAllAffordableUpgrades, buyPantheonNode, buyUpgrade, closeEraPicker, performAscension, refreshShopAffordability, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderStats, renderTrophies, renderUpgrades, runLive25kVerifier, selectPatronGod, setVolatility, switchEra, updateEraSwitcherUI, updateHud, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './panels.js';
 
 function bindAllEvents() {
   /* =========================================================================
@@ -21,6 +21,66 @@ function bindAllEvents() {
   if (dom.eraBtnBlackjack) {
     dom.eraBtnBlackjack.addEventListener('click', () => enterBlackjack());
   }
+
+  const stepUnlockedWing = (dir) => {
+    const wings = ERA_ORDER.filter((id) => rootState.unlockedEras[id]);
+    if (rootState.blackjack?.unlocked) wings.push('blackjack');
+    if (wings.length <= 1) return;
+    const curKey = rootState.inBlackjack ? 'blackjack' : eraId();
+    const curIdx = Math.max(0, wings.indexOf(curKey));
+    const nextKey = wings[(curIdx + dir + wings.length) % wings.length];
+    if (nextKey === 'blackjack') enterBlackjack();
+    else switchEra(nextKey);
+  };
+  if (dom.btnEraPrev) dom.btnEraPrev.addEventListener('click', () => { closeEraPicker(); stepUnlockedWing(-1); });
+  if (dom.btnEraNext) dom.btnEraNext.addEventListener('click', () => { closeEraPicker(); stepUnlockedWing(1); });
+  if (dom.btnEraPicker && dom.eraSwitcher) {
+    dom.btnEraPicker.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const open = dom.eraSwitcher.classList.toggle('picker-open');
+      dom.btnEraPicker.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) updateEraSwitcherUI();
+    });
+    document.addEventListener('click', (ev) => {
+      if (dom.eraSwitcher.classList.contains('picker-open') && (!dom.eraNavShell || !dom.eraNavShell.contains(ev.target))) {
+        closeEraPicker();
+      }
+    });
+  }
+
+  if (dom.btnHaptics) {
+    dom.btnHaptics.addEventListener('click', () => {
+      rootState.hapticsOn = !(rootState.hapticsOn !== false);
+      applyHapticsUI();
+      if (rootState.hapticsOn) triggerHaptic('tap');
+      saveState();
+      showToast(rootState.hapticsOn ? 'Haptics ON' : 'Haptics OFF', rootState.hapticsOn ? 'Tactile feedback enabled on supported devices.' : 'Vibration feedback muted.');
+    });
+  }
+  if (dom.btnWidescreenMode) {
+    dom.btnWidescreenMode.addEventListener('click', () => {
+      const order = ['auto', 'wide', 'classic'];
+      const cur = order.includes(rootState.widescreenMode) ? rootState.widescreenMode : 'auto';
+      rootState.widescreenMode = order[(order.indexOf(cur) + 1) % order.length];
+      applyWidescreenLayoutUI();
+      renderDesktopTelemetryRail();
+      saveState();
+    });
+  }
+
+  if (dom.btnRailClaimBounty) dom.btnRailClaimBounty.addEventListener('click', () => claimBounty());
+  if (dom.btnRailJumpPrestige) {
+    dom.btnRailJumpPrestige.addEventListener('click', () => {
+      activateShopPane('panePrestige');
+    });
+  }
+  if (dom.railErasFeed) {
+    dom.railErasFeed.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-rail-era]');
+      if (btn && btn.dataset.railEra) switchEra(btn.dataset.railEra);
+    });
+  }
+  window.addEventListener('resize', () => renderDesktopTelemetryRail(), { passive: true });
 
   if (dom.patronGodList) {
     dom.patronGodList.addEventListener('click', (ev) => {
@@ -735,7 +795,7 @@ function bindAllEvents() {
   window.addEventListener('scroll', () => hideSymbolPopover(), { passive: true });
 
   window.addEventListener('keydown', (ev) => {
-    if (ev.code === 'Escape') { hideSymbolPopover(); return; }
+    if (ev.code === 'Escape') { hideSymbolPopover(); closeEraPicker(); return; }
     const tag = document.activeElement && document.activeElement.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
     if (rootState.inBlackjack) {

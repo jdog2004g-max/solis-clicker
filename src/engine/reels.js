@@ -1424,6 +1424,7 @@ async function animateReelsToTarget(strips, stops, grid, orbPrizes, wildMult, st
           m.track.classList.remove('fast-blur');
           const landedSp = grid[m.c].some((s) => s === orbSym || isSc(s) || s === cfg.gWildSym);
           sfx.reelStop(m.c, landedSp);
+          triggerHaptic(landedSp ? 'reelStopSpecial' : 'reelStop');
           if (m.suspLit) {
             dom.reelCols[m.c].classList.remove('suspense-active', 'suspense-scatter', 'suspense-orb', 'suspense-dual', 'suspense-sun');
             dom.suspBadges[m.c].textContent = '';
