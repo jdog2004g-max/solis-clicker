@@ -4,12 +4,11 @@ import { $, dom, runtime } from '../core/dom.js';
 import { LIVE_FS_STRIPS, eraHelpers, eraId, getBonusSpeed, getEffectiveHoldHitPermille, getMotorMult, hasMastery, hasP1, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, state } from '../core/state.js';
 import { advanceBounty, animateWinCountUp, awardCredits, getCellHeight, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
-import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
-import { animateReelsToTarget, buildGrid, getOrbCreditValue, sampleStops } from '../engine/reels.js';
-import { animateWwiiTacticalReveal, resetBaseModeHeader } from '../engine/spin.js';
+import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, recordBigHit, recordPrestigeTierWin, resetBaseModeHeader, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
+import { animateReelsToTarget, animateWwiiTacticalReveal, buildGrid, getOrbCreditValue, sampleStops } from '../engine/reels.js';
 import { SolisEras as E } from '../eras/index.js';
 import { BIT_B, csprngInt } from '../math/index.js';
-import { updateHud, updateVesselsUI } from '../ui/panels.js';
+import { uiHooks } from '../core/hooks.js';
 
 /* =========================================================================
    9G. WORLD WAR II TRIGGERS & BONUSES: BATTLESHIP STRIKE, AIRBORNE FS, CONVOY, ENIGMA
@@ -59,7 +58,7 @@ async function runBattleshipStrikeBonus(initCoords, stake) {
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Battleship Strike won +${fmtNum(res.total)} Wb!`);
     checkAutoSmartStop('onBonus', `Battleship Strike completed (+${fmtNum(res.total)} Wb)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -223,7 +222,7 @@ async function runBattleshipStrikeBonus(initCoords, stake) {
   });
   dom.vaultOverlay.classList.remove('active');
   checkAutoSmartStop('onBonus', `Battleship Strike completed (+${fmtNum(total)} Wb)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -242,7 +241,7 @@ async function runAirborneFreeSpins(stake, bonusSpins = 0, seedLocks = null, tit
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Airborne FS won +${fmtNum(res.total)} Wb!`);
     checkAutoSmartStop('onBonus', `Airborne FS completed (+${fmtNum(res.total)} Wb)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -253,7 +252,7 @@ async function runAirborneFreeSpins(stake, bonusSpins = 0, seedLocks = null, tit
     : (h.volatility === 'extreme' ? { '1,1': 4, '2,2': 4, '3,1': 4 } : { '1,1': 2, '3,2': 2 });
   let totalBonusWin = 0;
   runtime.activeFeatureMask = BIT_B;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
 
   await showCabinetOverlay({
     kicker: 'AIRBORNE DROP ZONE CLEARED!', title,
@@ -308,7 +307,7 @@ async function runAirborneFreeSpins(stake, bonusSpins = 0, seedLocks = null, tit
   }
 
   runtime.activeFeatureMask = 0;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
   resetBaseModeHeader();
   state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
   advanceBounty('freeSpins', 1);
@@ -322,7 +321,7 @@ async function runAirborneFreeSpins(stake, bonusSpins = 0, seedLocks = null, tit
     btnText: 'COLLECT', autoMs: 2400, tierCls: hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Airborne FS completed (+${fmtNum(totalBonusWin)} Wb)!`);
-  updateHud();
+  uiHooks.updateHud();
   return totalBonusWin;
 }
 
@@ -341,7 +340,7 @@ async function runConvoyEscortBonus(stake) {
     animateWinCountUp(res.total, 520);
     sfx.win(2, 3);
     checkAutoSmartStop('onBonus', `Atlantic Convoy completed (+${fmtNum(res.total)} Wb)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -469,7 +468,7 @@ async function runConvoyEscortBonus(stake) {
     tierCls: tier === 'GRAND' || tier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Atlantic Convoy completed (+${fmtNum(total)} Wb)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -487,7 +486,7 @@ async function runEnigmaCipherBonus(stake) {
     animateWinCountUp(res.total, 520);
     sfx.win(2, 3);
     checkAutoSmartStop('onBonus', `Enigma Codebreaker completed (+${fmtNum(res.total)} Wb)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -573,7 +572,7 @@ async function runEnigmaCipherBonus(stake) {
     tierCls: wonTier === 'GRAND' || wonTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Enigma Codebreaker completed (+${fmtNum(total)} Wb)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 

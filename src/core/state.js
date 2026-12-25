@@ -426,7 +426,7 @@ function encodeSaveCode(obj) {
     for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
     return 'SOLIS1:' + btoa(bin);
   }
-  return 'SOLIS1:' + Buffer.from(bytes).toString('base64');
+  return 'SOLIS1:' + globalThis.Buffer.from(bytes).toString('base64');
 }
 
 function decodeSaveCodeOrJson(raw) {
@@ -439,7 +439,7 @@ function decodeSaveCodeOrJson(raw) {
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       return JSON.parse(new TextDecoder().decode(bytes));
     }
-    return JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+    return JSON.parse(globalThis.Buffer.from(b64, 'base64').toString('utf8'));
   }
   return JSON.parse(txt);
 }
@@ -459,7 +459,6 @@ export {
   hydrateRootState,
   loadRootState,
   rootState,
-  saveDebounceTimer,
   saveState,
   scheduleSaveState,
   setActiveEraState,

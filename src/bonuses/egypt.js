@@ -1,72 +1,19 @@
+import { applyAstralTripleChain, applyFeatureTransformsToGrid, maskToTitle } from './egypt-helpers.js';
 import { getEgyptSymbolSVG } from '../core/artwork-egypt.js';
 import { sfx } from '../core/audio.js';
 import { dom, runtime } from '../core/dom.js';
 import { LIVE_FS_STRIPS, eraHelpers, getBonusSpeed, getEffectiveHoldHitPermille, getMeta, getMotorMult, getPrestigeWinPct, hasEmerald, hasMastery, hasRuby, hasSapphire, hasSunVault } from '../core/economy.js';
 import { fmtNum, state } from '../core/state.js';
 import { abortablePromise, advanceBounty, animateWinCountUp, awardCredits, getCellHeight, getViewportCenter, showToast, sleep, spawnCoinShower, spawnParticleBurst, triggerCabinetShake } from '../engine/fx-bounties.js';
-import { animateHoldPostFx, animateRelicOrbsToVessels, checkAutoSmartStop, recordBigHit, recordPrestigeTierWin, runPickARelicMiniGame, showBonusTallyCard, showCabinetOverlay } from '../engine/overlays.js';
+import { animateHoldPostFx, animateRelicOrbsToVessels, checkAutoSmartStop, recordBigHit, recordPrestigeTierWin, runPickARelicMiniGame, showBonusTallyCard, resetBaseModeHeader, showCabinetOverlay } from '../engine/overlays.js';
 import { animateReelsToTarget, buildGrid, easeOutReelBounce, easeOutSuspense, formatWaysCallout, getOrbCreditValue, playEgyptSandstormTrigger, playEgyptSolarEclipseTrigger, renderStaticGrid, sampleStops } from '../engine/reels.js';
-import { resetBaseModeHeader } from '../engine/spin.js';
 import { SolisEras as E } from '../eras/index.js';
-import { BIT_B, BIT_G, BIT_R, JACKPOTS, MID_POP_EXTRA_SPINS, REG_SET, SCATTER_FS_RETRIG, csprngInt, drawOrbPrize, evaluateWaysGrid, getHelpers } from '../math/index.js';
-import { updateHud, updateVesselsUI } from '../ui/panels.js';
+import { BIT_B, BIT_G, BIT_R, JACKPOTS, MID_POP_EXTRA_SPINS, SCATTER_FS_RETRIG, csprngInt, drawOrbPrize, evaluateWaysGrid, getHelpers } from '../math/index.js';
+import { uiHooks } from '../core/hooks.js';
 
 /* =========================================================================
    9A. EGYPT BONUSES: FLYING-ORB SUN VAULT & PICK-A-RELIC FREE SPINS
    ========================================================================= */
-function applyFeatureTransformsToGrid(grid, mask, extraWildStrikes = 0) {
-  const h = getHelpers(state, getMeta());
-  const surgeSet = new Set(), rubySet = new Set();
-  if (mask & BIT_G) {
-    const upgJ = (state.upg.vesselPower || 0) >= 3;
-    for (let c = 0; c < 5; c++) {
-      for (let r = 0; r < 3; r++) {
-        if (grid[c][r] === 'T') { grid[c][r] = 'ANK'; surgeSet.add(`${c},${r}`); }
-        else if (upgJ && grid[c][r] === 'J') { grid[c][r] = 'PHX'; surgeSet.add(`${c},${r}`); }
-      }
-    }
-  }
-  const strikes = Math.min(3, ((mask & BIT_R) ? h.redStrikes : 0) + extraWildStrikes);
-  if (strikes > 0) {
-    const reels = [1, 2, 3];
-    for (let i = reels.length - 1; i > 0; i--) {
-      const j = csprngInt(i + 1);
-      const tmp = reels[i]; reels[i] = reels[j]; reels[j] = tmp;
-    }
-    for (let i = 0; i < strikes; i++) {
-      const rc = reels[i], rr = csprngInt(3);
-      if (REG_SET.has(grid[rc][rr])) {
-        grid[rc][rr] = hasMastery() && csprngInt(4) === 0 ? 'GW' : 'W';
-        rubySet.add(`${rc},${rr}`);
-      }
-    }
-  }
-  return { surgeSet, rubySet };
-}
-
-function applyAstralTripleChain(mask) {
-  const rank = state.astral.aTriple || 0;
-  if (!rank) return mask;
-  const pChain = rank * 140;
-  let out = mask;
-  const bits = [];
-  if (hasSapphire()) bits.push(BIT_B);
-  if (hasEmerald()) bits.push(BIT_G);
-  if (hasRuby()) bits.push(BIT_R);
-  for (const bit of bits) {
-    if (!(out & bit) && csprngInt(1000) < pChain) out |= bit;
-  }
-  return out;
-}
-
-function maskToTitle(mask) {
-  if (mask === 7) return 'TRIPLE SANCTUM SUPER BONUS!';
-  const names = [];
-  if (mask & BIT_B) names.push('SAPPHIRE');
-  if (mask & BIT_G) names.push('EMERALD');
-  if (mask & BIT_R) names.push('RUBY');
-  return names.length === 2 ? `${names.join(' + ')} DOUBLE BONUS!` : `${names[0] || 'SOLAR'} FREE SPINS!`;
-}
 
 function simulateSunVaultFast(initOrbPrizes, stake) {
   const h = eraHelpers();
@@ -91,7 +38,7 @@ async function runSunVaultBonus(grid, orbPrizes, stake) {
     if (res.hitGrand) showToast('15/15 GRAND JACKPOT!', `Won +${fmtNum(res.total)} in Sun Vault!`);
     else if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Sun Vault awarded +${fmtNum(res.total)}!`);
     checkAutoSmartStop('onBonus', `Sun Vault completed (+${fmtNum(res.total)} cr)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -277,7 +224,7 @@ async function runSunVaultBonus(grid, orbPrizes, stake) {
 
   dom.vaultOverlay.classList.remove('active');
   checkAutoSmartStop('onBonus', `Sun Vault completed (+${fmtNum(total)} cr)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -378,7 +325,7 @@ async function runFreeSpinsBonus(initSpins, initMask, title, stake) {
     dom.winTickerMsg.textContent = `Fast Bonus (${res.spinsPlayed} FS · Seal: ${seal.title}): +${fmtNum(res.total)}!`;
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Free Spins awarded +${fmtNum(res.total)}!`);
     checkAutoSmartStop('onBonus', `Sanctum Free Spins completed (+${fmtNum(res.total)} cr)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -399,7 +346,7 @@ async function runFreeSpinsBonus(initSpins, initMask, title, stake) {
     return p.join(' · ');
   };
 
-  updateVesselsUI(); sfx.vesselPop(); triggerCabinetShake();
+  uiHooks.updateVesselsUI(); sfx.vesselPop(); triggerCabinetShake();
   await showCabinetOverlay({
     kicker: mask === 7 ? 'ALL THREE VESSELS SHATTERED!' : 'SANCTUM FREE SPINS',
     title, amount: `${spinsLeft} FREE SPINS`, sub: describeMask(mask),
@@ -444,7 +391,7 @@ async function runFreeSpinsBonus(initSpins, initMask, title, stake) {
     if (ev.coloredScatters.length) await animateRelicOrbsToVessels(ev.coloredScatters, nm);
 
     if (ev.scCount >= 3) {
-      if (nm) { mask |= nm; runtime.activeFeatureMask = mask; state.stats.vesselPops++; if (mask === 7) state.stats.triplePops++; sfx.vesselPop(); triggerCabinetShake(); updateVesselsUI(); }
+      if (nm) { mask |= nm; runtime.activeFeatureMask = mask; state.stats.vesselPops++; if (mask === 7) state.stats.triplePops++; sfx.vesselPop(); triggerCabinetShake(); uiHooks.updateVesselsUI(); }
       const addSp = SCATTER_FS_RETRIG[Math.min(5, ev.scCount)] + ((nm & BIT_G) ? h.greenSpins : 0);
       spinsLeft += addSp; totalSpins += addSp;
       showToast(nm ? 'RETRIGGER + VESSEL POP!' : 'FREE SPINS RETRIGGER!', `+${addSp} Free Spins added!`);
@@ -453,14 +400,14 @@ async function runFreeSpinsBonus(initSpins, initMask, title, stake) {
       let addSp = 0;
       for (const bit of bits) if (nm & bit) addSp += (bit === BIT_G) ? h.greenSpins : MID_POP_EXTRA_SPINS;
       spinsLeft += addSp; totalSpins += addSp;
-      sfx.vesselPop(); triggerCabinetShake(); updateVesselsUI();
+      sfx.vesselPop(); triggerCabinetShake(); uiHooks.updateVesselsUI();
       showToast('MID-BONUS VESSEL POP!', `${maskToTitle(mask)} · +${addSp} Extra Spins!`);
     }
 
     if (hasSunVault() && ev.orbCount >= 6) bonusTotal += await runSunVaultBonus(grid, orbPrizes, stake);
 
     dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · +${fmtNum(bonusTotal)}`;
-    updateHud();
+    uiHooks.updateHud();
     await sleep(Math.round(380 / (getMotorMult() * getBonusSpeed())));
   }
 
@@ -468,7 +415,7 @@ async function runFreeSpinsBonus(initSpins, initMask, title, stake) {
   const fsHit = recordPrestigeTierWin(bonusTotal, { skipHistory: true });
   recordBigHit('bonus', mask === 7 ? 'Triple Sanctum FS' : 'Sanctum Free Spins', bonusTotal);
   runtime.activeFeatureMask = 0;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
   sfx.win(2, runtime.hotStreak); spawnCoinShower(fsHit?.tier === 'jackpot' ? 56 : 42);
   const fsKicker = fsHit ? `${fsHit.label} · ${fsHit.pct.toFixed(1)}% OF PRESTIGE GOAL` : `${spinsPlayed} FREE SPINS COMPLETE`;
   const fsTierCls = (mask === 7 || fsHit?.tier === 'jackpot') ? 'tier-jackpot' : 'tier-mega';

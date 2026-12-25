@@ -917,7 +917,7 @@ const BOUNTY_POOL = [
    ========================================================================= */
 const cryptoApi = (typeof window !== 'undefined' && window.crypto)
   ? window.crypto
-  : (typeof globalThis !== 'undefined' && globalThis.crypto ? globalThis.crypto : require('crypto').webcrypto);
+  : globalThis.crypto;
 
 const RNG_POOL_SIZE = 4096;
 const rngPool = new Uint32Array(RNG_POOL_SIZE);

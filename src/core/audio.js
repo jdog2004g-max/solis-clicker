@@ -1,7 +1,6 @@
-import { dom } from './dom.js';
+import { dom, setText } from './dom.js';
 import { eraId } from './economy.js';
 import { rootState, state } from './state.js';
-import { setText } from '../engine/fx-bounties.js';
 import { csprngInt } from '../math/index.js';
 
 class CasinoAudio {
@@ -212,5 +211,4 @@ export {
   sfx,
   syncWakeLock,
   triggerHaptic,
-  wakeLockSentinel,
 };

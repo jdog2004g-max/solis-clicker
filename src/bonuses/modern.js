@@ -8,7 +8,7 @@ import { animateHoldPostFx, animateRelicOrbsToVessels, checkAutoSmartStop, ensur
 import { animateReelsToTarget, clearFxOverlay, getCellCenterInViewport, getOrbCreditValue, hideCascadeMultPill, renderStaticGrid, sampleStops, setAmbienceIntensity, showCascadeMultPill, spawnGridWinPopup } from '../engine/reels.js';
 import { SolisEras as E } from '../eras/index.js';
 import { BIT_B, BIT_G, BIT_R, csprngInt } from '../math/index.js';
-import { updateHud, updateVesselsUI } from '../ui/panels.js';
+import { uiHooks } from '../core/hooks.js';
 
 /* =========================================================================
    ERA IX: MODERN AGE — 3×3 LASER PAYLINES, AUTO-NUDGE & 4 SILICON BONUSES
@@ -179,7 +179,7 @@ async function runDataVaultBonus(initCoords, stake) {
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Data Vault won +${fmtNum(res.total)} Dc!`);
     checkAutoSmartStop('onBonus', `Data Vault completed (+${fmtNum(res.total)} Dc)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -391,7 +391,7 @@ async function runDataVaultBonus(initCoords, stake) {
     btnText: 'COLLECT', autoMs: 2500, tierCls: isGrand ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Data Vault completed (+${fmtNum(total)} Dc)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -410,7 +410,7 @@ async function runSiliconFreeSpins(stake, bonusSpins = 0, startCenterMult = 2, t
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Silicon Overclock FS won +${fmtNum(res.total)} Dc!`);
     checkAutoSmartStop('onBonus', `Silicon Overclock FS completed (+${fmtNum(res.total)} Dc)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -421,7 +421,7 @@ async function runSiliconFreeSpins(stake, bonusSpins = 0, startCenterMult = 2, t
   let totalSpins = spinsLeft;
   let totalBonusWin = 0;
   runtime.activeFeatureMask = BIT_B;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
 
   await showCabinetOverlay({
     kicker: 'CENTER REEL OVERCLOCK LOCKED!', title,
@@ -502,7 +502,7 @@ async function runSiliconFreeSpins(stake, bonusSpins = 0, startCenterMult = 2, t
     btnText: 'COLLECT', autoMs: 2400, tierCls: 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Silicon Overclock FS completed (+${fmtNum(totalBonusWin)} Dc)!`);
-  updateHud();
+  uiHooks.updateHud();
   return totalBonusWin;
 }
 
@@ -522,7 +522,7 @@ async function runPenthouseElevatorBonus(stake) {
     triggerCabinetShake(); sfx.win(2, 4);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Penthouse Elevator won +${fmtNum(res.total)} Dc!`);
     checkAutoSmartStop('onBonus', `Penthouse Elevator completed (+${fmtNum(res.total)} Dc)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -625,7 +625,7 @@ async function runPenthouseElevatorBonus(stake) {
   state.runFeats.elevators = (state.runFeats.elevators || 0) + 1;
   recordBigHit(resTier === 'GRAND' ? 'jackpot' : 'bonus', `Penthouse Elevator (${resTier})`, total);
   checkAutoSmartStop('onBonus', `Penthouse Elevator completed (+${fmtNum(total)} Dc)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -645,7 +645,7 @@ async function runGlobalIpoBonus(stake) {
     triggerCabinetShake(); sfx.win(2, 4);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Global IPO Bell won +${fmtNum(res.total)} Dc!`);
     checkAutoSmartStop('onBonus', `Global IPO Bell completed (+${fmtNum(res.total)} Dc)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -720,7 +720,7 @@ async function runGlobalIpoBonus(stake) {
     btnText: 'COLLECT', autoMs: 2500, tierCls: chestTier === 'GRAND' || chestTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Global IPO Bell completed (+${fmtNum(total)} Dc)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 

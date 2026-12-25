@@ -1,9 +1,9 @@
 import { SolisBlackjack as BJ } from './blackjack-engine.js';
 import { sfx, triggerHaptic } from '../core/audio.js';
-import { dom, runtime } from '../core/dom.js';
+import { dom, runtime, setText } from '../core/dom.js';
 import { fmtNum, rootState, saveState } from '../core/state.js';
 import { playCelebration } from '../engine/celebrations.js';
-import { abortActiveSpinOrBonus, checkTrophies, setText, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
+import { abortActiveSpinOrBonus, checkTrophies, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { clearMobileBonusBanner, scheduleMobileScrollLock } from '../engine/overlays.js';
 import { hideSymbolPopover } from '../engine/reels.js';
 import { ERA_META, ERA_ORDER } from '../math/index.js';
@@ -933,6 +933,7 @@ function bindBlackjackEvents() {
       if (!btn) return;
       const view = btn.dataset.bjMob;
       bjRuntime.activeMobView = view;
+      runtime.bjActiveMobView = view;
       dom.app.setAttribute('data-bj-mob', view);
       dom.bjMobileNav.querySelectorAll('.bj-mob-btn').forEach((b) => b.classList.toggle('active', b === btn));
       if (view !== 'table') {

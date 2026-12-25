@@ -6,8 +6,9 @@ import { forceRefreshApp } from '../core/pwa.js';
 import { STORAGE_KEY, decodeSaveCodeOrJson, defaultRootState, encodeSaveCode, fmtNum, hydrateRootState, rootState, saveState, scheduleSaveState, setRootState, state } from '../core/state.js';
 import { applyFxModeUI, awardCredits, checkTrophies, claimBounty, getBonusMode, showToast, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { activateShopPane, applyMobileControlsUI, applyMobileSwipesUI, clearWorkspaceSwipeStyles, dismissCabinetOverlay, runMobileSwipeTransition, scheduleMobileScrollLock, setMobileView, updateSmartStopsUI } from '../engine/overlays.js';
-import { buildGrid, drawActiveOrbPrize, hideSymbolPopover, pinnedPopoverCell, renderStaticGrid, sampleStops, setPinnedPopoverCell, showSymbolPopover } from '../engine/reels.js';
-import { handleSpinAction, resetBaseModeHeader } from '../engine/spin.js';
+import { buildGrid, drawActiveOrbPrize, getPinnedPopoverCell, hideSymbolPopover, renderStaticGrid, sampleStops, setPinnedPopoverCell, showSymbolPopover } from '../engine/reels.js';
+import { resetBaseModeHeader } from '../engine/overlays.js';
+import { handleSpinAction } from '../engine/spin.js';
 import { ASTRAL_PERKS, ERA_ORDER, SOLAR_RELIC_DEFS, getSanctumCost } from '../math/index.js';
 import { activatePatronBlessing, applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyWidescreenLayoutUI, buildWonder, buyAllAffordableUpgrades, buyPantheonNode, buyUpgrade, closeEraPicker, performAscension, refreshShopAffordability, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderStats, renderTrophies, renderUpgrades, runLive25kVerifier, selectPatronGod, setVolatility, switchEra, updateEraSwitcherUI, updateHud, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './panels.js';
 
@@ -663,12 +664,12 @@ function bindAllEvents() {
   });
 
   dom.reelsViewport.addEventListener('pointerover', (ev) => {
-    if (ev.pointerType === 'touch' || runtime.phase !== 'IDLE' || pinnedPopoverCell) return;
+    if (ev.pointerType === 'touch' || runtime.phase !== 'IDLE' || getPinnedPopoverCell()) return;
     const cell = ev.target.closest('.sym-cell[data-sym]');
     if (cell) showSymbolPopover(cell.dataset.sym, cell);
   });
   dom.reelsViewport.addEventListener('pointerout', (ev) => {
-    if (pinnedPopoverCell) return;
+    if (getPinnedPopoverCell()) return;
     const related = ev.relatedTarget && ev.relatedTarget.closest ? ev.relatedTarget.closest('.sym-cell[data-sym]') : null;
     if (!related) hideSymbolPopover();
   });
@@ -681,7 +682,7 @@ function bindAllEvents() {
     if (runtime.phase !== 'IDLE') return;
     const cell = ev.target.closest('.sym-cell[data-sym]');
     if (!cell) { hideSymbolPopover(); return; }
-    if (pinnedPopoverCell === cell) { hideSymbolPopover(); return; }
+    if (getPinnedPopoverCell() === cell) { hideSymbolPopover(); return; }
     setPinnedPopoverCell(cell);
     showSymbolPopover(cell.dataset.sym, cell);
   });
@@ -801,7 +802,7 @@ function bindAllEvents() {
     }, { passive: true });
   }
   document.addEventListener('click', (ev) => {
-    if (pinnedPopoverCell && !ev.target.closest('#reelsViewport')) hideSymbolPopover();
+    if (getPinnedPopoverCell() && !ev.target.closest('#reelsViewport')) hideSymbolPopover();
   });
   window.addEventListener('scroll', () => hideSymbolPopover(), { passive: true });
 

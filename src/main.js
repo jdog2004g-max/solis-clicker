@@ -1,18 +1,49 @@
+import { registerUiHooks } from './core/hooks.js';
 import { SolisBlackjack } from './casino/blackjack-engine.js';
-import { bindBlackjackEvents, enterBlackjack, syncBlackjackMasteryChips } from './casino/blackjack-ui.js';
+import { bindBlackjackEvents, enterBlackjack, exitBlackjack, syncBlackjackMasteryChips } from './casino/blackjack-ui.js';
 import { dom, runtime } from './core/dom.js';
 import { LIVE_BASE_STRIPS, activeVolatility, eraCfg, eraHelpers, eraMeta, getEffectiveStake, hasP1, isPrestigeReady, rebuildLiveStripsAndMath, setOnAsyncMathReady } from './core/economy.js';
 import { initPWA } from './core/pwa.js';
 import { rootState, saveState, state } from './core/state.js';
 import { playCelebration, stopCelebration, getCelebrationConfig } from './engine/celebrations.js';
 import { applyFxModeUI, startRollingCreditsLoop } from './engine/fx-bounties.js';
-import { applyMobileControlsUI, applyMobileSwipesUI, scheduleMobileScrollLock } from './engine/overlays.js';
-import { buildGrid, drawActiveOrbPrize, renderStaticGrid, sampleStops } from './engine/reels.js';
-import { gameTick, resetBaseModeHeader } from './engine/spin.js';
+import { applyMobileControlsUI, applyMobileSwipesUI, clearMobileBonusBanner, resetBaseModeHeader, scheduleMobileScrollLock } from './engine/overlays.js';
+import { buildGrid, clearFxOverlay, clearSuspenseVisuals, drawActiveOrbPrize, hideCascadeMultPill, renderStaticGrid, sampleStops } from './engine/reels.js';
+import { gameTick } from './engine/spin.js';
 import { SolisEras } from './eras/index.js';
 import { SolisMath } from './math/index.js';
 import { bindAllEvents } from './ui/events.js';
-import { applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyWidescreenLayoutUI, centerActiveEraTab, checkOfflineProgress, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderStats, renderTrophies, renderUpgrades, updateEraSwitcherUI, updateHud, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './ui/panels.js';
+import { applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyVolatilityNow, applyWidescreenLayoutUI, centerActiveEraTab, checkOfflineProgress, patchUpgradeCardsInPlace, refreshShopAffordability, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderSessionChartAndHistory, renderStats, renderTrophies, renderUpgrades, updateEraSwitcherUI, updateHud, updatePatronBarUI, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './ui/panels.js';
+
+// Register cross-layer callbacks before event binding or boot
+registerUiHooks({
+  clearSuspenseVisuals,
+  clearFxOverlay,
+  hideCascadeMultPill,
+  clearMobileBonusBanner,
+  updateHud,
+  updateVesselsUI,
+  updateSpinDeckUI,
+  updateTabNotificationDots,
+  updateEraSwitcherUI,
+  updatePatronBarUI,
+  refreshShopAffordability,
+  patchUpgradeCardsInPlace,
+  applyProgressiveRevealUI,
+  applyVolatilityNow,
+  renderDesktopTelemetryRail,
+  renderUpgrades,
+  renderCraftTab,
+  renderPrestigeTab,
+  renderPantheonTab,
+  renderLiveMathTab,
+  renderStats,
+  renderTrophies,
+  renderSessionChartAndHistory,
+  enterBlackjack,
+  exitBlackjack,
+  syncBlackjackMasteryChips,
+});
 
 // Expose pure engines for debugging & console inspection
 window.SolisMath = SolisMath;

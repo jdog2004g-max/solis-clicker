@@ -256,6 +256,7 @@ const runtime = {
   recentEarnings: [],
   activeTab: 'paneUpgrades',
   statsSubTab: 'stats',
+  bjActiveMobView: 'table',
   mcRunning: false,
   lastSpinEndAt: 0,
   lastSaveAt: performance.now(),
@@ -274,9 +275,14 @@ const runtime = {
 };
 
 
+function setText(el, str) {
+  if (el && el.textContent !== str) el.textContent = str;
+}
+
 export {
   $,
   dom,
   makeInitialGridForEra,
   runtime,
+  setText,
 };

@@ -4,12 +4,11 @@ import { $, dom, runtime } from '../core/dom.js';
 import { LIVE_FS_STRIPS, eraHelpers, eraId, getBonusSpeed, getEffectiveHoldHitPermille, getMotorMult, getPrestigeWinPct, hasMastery, hasP1, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, state } from '../core/state.js';
 import { advanceBounty, animateWinCountUp, awardCredits, getCellHeight, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
-import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
+import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, resetBaseModeHeader, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
 import { animateReelsToTarget, animateRomeDuelReveal, buildGrid, formatWaysCallout, getOrbCreditValue, playCaesarTriumphTrigger, playChariotRaceTrigger, playColosseumBattleTrigger, renderStaticGrid, sampleStops } from '../engine/reels.js';
-import { resetBaseModeHeader } from '../engine/spin.js';
 import { SolisEras as E } from '../eras/index.js';
 import { BIT_B, csprngInt } from '../math/index.js';
-import { updateHud, updateVesselsUI } from '../ui/panels.js';
+import { uiHooks } from '../core/hooks.js';
 
 /* =========================================================================
    9C. ANCIENT ROME BONUSES: CAESAR TRIUMPH, COLOSSEUM FS, CHARIOT RACE
@@ -34,7 +33,7 @@ async function runCaesarTriumphBonus(initCoords, stake) {
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Caesar’s Triumph won +${fmtNum(res.total)} Dn!`);
     checkAutoSmartStop('onBonus', `Caesar’s Triumph completed (+${fmtNum(res.total)} Dn)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -200,7 +199,7 @@ async function runCaesarTriumphBonus(initCoords, stake) {
   });
   dom.vaultOverlay.classList.remove('active');
   checkAutoSmartStop('onBonus', `Caesar’s Triumph completed (+${fmtNum(total)} Dn)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -218,7 +217,7 @@ async function runColosseumFreeSpins(stake) {
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak); spawnCoinShower(36);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Colosseum Battle won +${fmtNum(res.total)} Dn!`);
     checkAutoSmartStop('onBonus', `Colosseum Battle FS completed (+${fmtNum(res.total)} Dn)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -229,7 +228,7 @@ async function runColosseumFreeSpins(stake) {
     ? { '1,1': { sym: 'W_R', mult: h.volatility === 'extreme' ? 4 : 3 }, '3,2': { sym: 'W_R', mult: h.volatility === 'extreme' ? 4 : 3 } }
     : (h.volatility === 'extreme' ? { '2,1': { sym: 'W_R', mult: 4 } } : {}); // "c,r" -> { sym, mult }
   runtime.activeFeatureMask = BIT_B;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
 
   sfx.vesselPop(); triggerCabinetShake();
   await showCabinetOverlay({
@@ -302,14 +301,14 @@ async function runColosseumFreeSpins(stake) {
       bonusTotal += await runCaesarTriumphBonus(ev.denariusCoords, stake);
     }
     dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · +${fmtNum(bonusTotal)}`;
-    updateHud();
+    uiHooks.updateHud();
     await sleep(Math.round(320 / (getMotorMult() * getBonusSpeed())));
   }
 
   state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
   advanceBounty('freeSpins', 1);
   runtime.activeFeatureMask = 0;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
 
   const hit = recordPrestigeTierWin(bonusTotal, { skipHistory: true });
   recordBigHit('bonus', 'Colosseum Battle FS', bonusTotal);
@@ -342,7 +341,7 @@ async function runChariotRaceBonus(stake) {
     animateWinCountUp(res.total, 600);
     sfx.win(2, 4);
     checkAutoSmartStop('onBonus', `Chariot Race completed (+${fmtNum(res.total)} Dn)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -454,7 +453,7 @@ async function runChariotRaceBonus(stake) {
     tierCls: winRacer.tier === 'GRAND' || winRacer.tier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Chariot Race completed (+${fmtNum(total)} Dn)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 

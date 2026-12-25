@@ -275,3 +275,113 @@ test('No ES module mutates an imported live binding directly', () => {
   }
   assert.deepEqual(violations, [], `Illegal mutations of imported bindings:\n${violations.join('\n')}`);
 });
+
+test('src/ module import graph has zero circular dependencies', () => {
+  const files = listSrcJs(path.join(ROOT, 'src')).map((f) => path.relative(ROOT, f).replace(/\\/g, '/')).sort();
+  const adj = new Map();
+  for (const rel of files) {
+    const txt = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    const deps = [];
+    for (const m of txt.matchAll(/import\s+(?:[\s\S]*?from\s+)?["'](\.[^"']+)["']/g)) {
+      deps.push(path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1])));
+    }
+    adj.set(rel, [...new Set(deps)]);
+  }
+
+  let idx = 0;
+  const index = new Map();
+  const low = new Map();
+  const stack = [];
+  const onStack = new Set();
+  const cycles = [];
+
+  function strongconnect(v) {
+    index.set(v, idx);
+    low.set(v, idx);
+    idx++;
+    stack.push(v);
+    onStack.add(v);
+    for (const w of (adj.get(v) || [])) {
+      if (!index.has(w)) {
+        strongconnect(w);
+        low.set(v, Math.min(low.get(v), low.get(w)));
+      } else if (onStack.has(w)) {
+        low.set(v, Math.min(low.get(v), index.get(w)));
+      }
+    }
+    if (low.get(v) === index.get(v)) {
+      const comp = [];
+      while (true) {
+        const w = stack.pop();
+        onStack.delete(w);
+        comp.push(w);
+        if (w === v) break;
+      }
+      if (comp.length > 1) cycles.push(comp.sort());
+    }
+  }
+
+  for (const rel of files) {
+    if (!index.has(rel)) strongconnect(rel);
+  }
+  assert.deepEqual(cycles, [], `Circular import cycles detected:\n${cycles.map((c) => c.join(' <-> ')).join('\n')}`);
+});
+
+test('Only intentional read-only live state bindings are exported as let', () => {
+  const allowed = new Set([
+    'src/core/state.js::rootState',
+    'src/core/state.js::state',
+    'src/core/economy.js::LIVE_BASE_STRIPS',
+    'src/core/economy.js::LIVE_FS_STRIPS',
+    'src/core/economy.js::LIVE_MATH',
+  ]);
+  const found = [];
+  for (const full of listSrcJs(path.join(ROOT, 'src'))) {
+    const rel = path.relative(ROOT, full).replace(/\\/g, '/');
+    const txt = fs.readFileSync(full, 'utf8');
+    const lets = new Set();
+    for (const m of txt.matchAll(/^(?:export\s+)?let\s+([A-Za-z0-9_$]+)/gm)) lets.add(m[1]);
+    const exported = new Set();
+    for (const m of txt.matchAll(/^export\s+let\s+([A-Za-z0-9_$]+)/gm)) exported.add(m[1]);
+    for (const m of txt.matchAll(/export\s*\{([\s\S]*?)\}/g)) {
+      for (const part of m[1].split(',')) {
+        const name = part.trim().split(/\s+as\s+/)[0].trim();
+        if (lets.has(name)) exported.add(name);
+      }
+    }
+    for (const name of exported) found.push(`${rel}::${name}`);
+  }
+  assert.deepEqual(new Set(found), allowed, `Unexpected exported let bindings: ${found.join(', ')}`);
+});
+
+test('uiHooks registry matches all call sites and is fully wired in src/main.js', () => {
+  const hooksCode = fs.readFileSync(path.join(ROOT, 'src/core/hooks.js'), 'utf8');
+  const blockM = hooksCode.match(/const uiHooks = \{([\s\S]*?)\n\};/);
+  assert.ok(blockM, 'uiHooks object not found in src/core/hooks.js');
+  const declared = new Set([...blockM[1].matchAll(/^\s*([A-Za-z0-9_$]+)\s*:/gm)].map((m) => m[1]));
+  assert.ok(declared.size >= 20, 'uiHooks unexpectedly small');
+
+  const unknown = [];
+  for (const full of listSrcJs(path.join(ROOT, 'src'))) {
+    const rel = path.relative(ROOT, full).replace(/\\/g, '/');
+    if (rel === 'src/core/hooks.js') continue;
+    const txt = fs.readFileSync(full, 'utf8');
+    for (const m of txt.matchAll(/\buiHooks\.([A-Za-z0-9_$]+)/g)) {
+      if (!declared.has(m[1])) unknown.push(`${rel}: uiHooks.${m[1]}`);
+    }
+  }
+  assert.deepEqual(unknown, [], `Unknown uiHooks references:\n${unknown.join('\n')}`);
+
+  const mainCode = fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8');
+  const regM = mainCode.match(/registerUiHooks\(\{([\s\S]*?)\}\);/);
+  assert.ok(regM, 'registerUiHooks({...}) missing in src/main.js');
+  const registered = new Set([...regM[1].matchAll(/\b([A-Za-z0-9_$]+)\b/g)].map((m) => m[1]));
+  const unwired = [...declared].filter((k) => !registered.has(k));
+  assert.deepEqual(unwired, [], `Unregistered uiHooks in src/main.js: ${unwired.join(', ')}`);
+});
+
+test('sw.js uses cache reload on install and network-first for code/style/manifest assets', () => {
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.match(sw, /cache:\s*'reload'/);
+  assert.match(sw, /\\.\(\?:js\|mjs\|css\|json\)\$/i);
+});

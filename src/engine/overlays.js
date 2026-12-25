@@ -1,12 +1,45 @@
-import { bjRuntime } from '../casino/blackjack-ui.js';
 import { sfx, triggerHaptic } from '../core/audio.js';
-import { $, dom, runtime } from '../core/dom.js';
-import { eraCfg, eraId, eraMeta, getActiveSpinSpeed, getBonusSpeed, getPrestigeWinPct, hasMastery, scaleBonusMs } from '../core/economy.js';
+import { $, dom, runtime, setText } from '../core/dom.js';
+import { activeVolatility, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActiveSpinSpeed, getBonusSpeed, getPrestigeWinPct, hasMastery, scaleBonusMs } from '../core/economy.js';
+import { uiHooks } from '../core/hooks.js';
 import { fmtNum, rootState, saveState, state } from '../core/state.js';
 import { playCelebration } from './celebrations.js';
-import { abortablePromise, advanceBounty, getBonusMode, setText, showToast, sleep, spawnCoinShower, spawnParticleBurst, triggerCabinetShake } from './fx-bounties.js';
+import { abortablePromise, advanceBounty, getBonusMode, showToast, sleep, spawnCoinShower, spawnParticleBurst, triggerCabinetShake } from './fx-bounties.js';
 import { FEATURE_INFO, csprngInt, drawMysteryJackpotTier } from '../math/index.js';
-import { renderCraftTab, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderSessionChartAndHistory, renderStats, renderTrophies, renderUpgrades, updateSpinDeckUI } from '../ui/panels.js';
+
+function resetBaseModeHeader() {
+  const vol = activeVolatility();
+  const id = eraId();
+  const h = eraHelpers();
+  const vm = eraVolModes();
+  const curVm = vm[vol] || vm.medium;
+  const waysLabel = eraMeta().waysLabel;
+  dom.modeBadge.className = vol === 'extreme' ? 'mode-pill extreme-pill' : (vol === 'high' ? 'mode-pill high-pill' : 'mode-pill');
+  dom.modeBadge.textContent = `${curVm.name.toUpperCase()} · ${curVm.tag}`;
+  dom.modeInfo.textContent = curVm.short;
+
+  if (vol === 'extreme') {
+    dom.modeRight.textContent = '2.2× BONUS PAYS';
+  } else if (id === 'greece') {
+    dom.modeRight.textContent = `+${h.cascadeStep.toFixed(2)}× CASCADE · 4,096 WAYS`;
+  } else if (id === 'rome') {
+    dom.modeRight.textContent = `DUEL +${h.duelBonusAdd}× · 1,024 WAYS`;
+  } else if (id === 'norse') {
+    dom.modeRight.textContent = `RUNES ×${(h.runeSpotScale || 1).toFixed(2)} · CLUSTERS`;
+  } else if (id === 'camelot') {
+    dom.modeRight.textContent = vol === 'high' ? `EXCALIBUR +2× · 1,024 WAYS` : `EXCALIBUR · 1,024 WAYS`;
+  } else if (id === 'industrial') {
+    dom.modeRight.textContent = vol === 'high' ? `GEARS ×1.45 · PAY ANYWHERE` : `GEAR MULTS · PAY ANYWHERE`;
+  } else if (id === 'wwii') {
+    dom.modeRight.textContent = vol === 'high' ? `RADAR 65% · 2× PARADROPS` : `RADAR LOCK · 1,024 WAYS`;
+  } else if (id === 'apollo') {
+    dom.modeRight.textContent = vol === 'high' ? `LASER 56% · +2 SPLITS` : `SPLIT WAYS · 1,024+`;
+  } else if (id === 'modern') {
+    dom.modeRight.textContent = vol === 'high' ? `OVERCLOCK WILDS · 42% NUDGE` : `5 LINES · AUTO-NUDGE`;
+  } else {
+    dom.modeRight.textContent = `${h.wildMult}× WILD · ${waysLabel}`;
+  }
+}
 
 /* =========================================================================
    7. OVERLAYS, PRESTIGE-GOAL BIG WIN TIERS & EGYPT PICK-A-RELIC
@@ -59,7 +92,7 @@ function syncMobileScrollLock() {
   }
   let activePane;
   if (rootState.inBlackjack) {
-    activePane = (bjRuntime.activeMobView || 'table') === 'table'
+    activePane = (runtime.bjActiveMobView || 'table') === 'table'
       ? (dom.bjWorkspace && dom.bjWorkspace.querySelector('.bj-left-pane'))
       : (dom.bjWorkspace && dom.bjWorkspace.querySelector('.bj-right-pane'));
   } else {
@@ -89,12 +122,12 @@ function activateShopPane(paneId) {
   runtime.activeTab = paneId;
   document.querySelectorAll('.shop-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.pane === paneId));
   document.querySelectorAll('.shop-pane').forEach((p) => p.classList.toggle('active', p.id === paneId));
-  if (paneId === 'paneUpgrades') renderUpgrades();
-  else if (paneId === 'paneCraft') renderCraftTab();
-  else if (paneId === 'panePrestige') renderPrestigeTab();
-  else if (paneId === 'panePantheon') renderPantheonTab();
-  else if (paneId === 'paneMath') renderLiveMathTab();
-  else if (paneId === 'paneStats') { renderStats(); renderTrophies(); }
+  if (paneId === 'paneUpgrades') uiHooks.renderUpgrades();
+  else if (paneId === 'paneCraft') uiHooks.renderCraftTab();
+  else if (paneId === 'panePrestige') uiHooks.renderPrestigeTab();
+  else if (paneId === 'panePantheon') uiHooks.renderPantheonTab();
+  else if (paneId === 'paneMath') uiHooks.renderLiveMathTab();
+  else if (paneId === 'paneStats') { uiHooks.renderStats(); uiHooks.renderTrophies(); }
   scheduleMobileScrollLock();
 }
 
@@ -407,7 +440,7 @@ function recordBigHit(kind, title, amount) {
   if (!Array.isArray(rootState.bigHits)) rootState.bigHits = [];
   rootState.bigHits.unshift(entry);
   if (rootState.bigHits.length > 20) rootState.bigHits.length = 20;
-  if (runtime.activeTab === 'paneStats' && runtime.statsSubTab === 'stats') renderSessionChartAndHistory();
+  if (runtime.activeTab === 'paneStats' && runtime.statsSubTab === 'stats') uiHooks.renderSessionChartAndHistory();
 }
 
 function sampleSessionPoint(force = false) {
@@ -428,7 +461,7 @@ function updateSmartStopsUI() {
 function checkAutoSmartStop(key, reasonText) {
   if (!state.autoPlayOn || !rootState.autoStops || !rootState.autoStops[key]) return;
   state.autoPlayOn = false;
-  updateSpinDeckUI();
+  uiHooks.updateSpinDeckUI();
   saveState();
   showToast('Auto-Play Smart Stop', reasonText);
 }
@@ -888,17 +921,16 @@ export {
   playHoldSpecialSfx,
   recordBigHit,
   recordPrestigeTierWin,
+  resetBaseModeHeader,
   runMobileSwipeTransition,
   runPickARelicMiniGame,
   sampleSessionPoint,
   scheduleMobileScrollLock,
-  scrollLockRaf,
   setMobileView,
   showBonusCurtain,
   showBonusTallyCard,
   showCabinetOverlay,
   spawnHoldValuePopup,
-  swipeAnimTimer,
   syncMobileBonusBanner,
   syncMobileScrollLock,
   updateSmartStopsUI,

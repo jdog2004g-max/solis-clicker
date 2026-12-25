@@ -4,12 +4,11 @@ import { $, dom, runtime } from '../core/dom.js';
 import { LIVE_FS_STRIPS, eraHelpers, eraId, getBonusSpeed, getEffectiveHoldHitPermille, getMotorMult, getPrestigeWinPct, hasMastery, hasP1, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, state } from '../core/state.js';
 import { advanceBounty, animateWinCountUp, awardCredits, getCellHeight, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
-import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
+import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, resetBaseModeHeader, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
 import { animateCamelotReveal, animateReelsToTarget, buildGrid, formatWaysCallout, getOrbCreditValue, hideCascadeMultPill, playCamelotSiegeTrigger, playDragonHoardTrigger, playDragonLairTrigger, playJoustTrigger, renderStaticGrid, sampleStops, showCascadeMultPill } from '../engine/reels.js';
-import { resetBaseModeHeader } from '../engine/spin.js';
 import { SolisEras as E } from '../eras/index.js';
 import { BIT_B, csprngInt } from '../math/index.js';
-import { updateHud, updateVesselsUI } from '../ui/panels.js';
+import { uiHooks } from '../core/hooks.js';
 
 /* =========================================================================
    9E. MEDIEVAL ENGLAND BONUSES: DRAGON HOARD, CAMELOT SIEGE, JOUST, LAIR
@@ -34,7 +33,7 @@ async function runDragonHoardBonus(initCoords, stake) {
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Dragon’s Hoard won +${fmtNum(res.total)} Sv!`);
     checkAutoSmartStop('onBonus', `Dragon’s Hoard completed (+${fmtNum(res.total)} Sv)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -201,7 +200,7 @@ async function runDragonHoardBonus(initCoords, stake) {
   });
   dom.vaultOverlay.classList.remove('active');
   checkAutoSmartStop('onBonus', `Dragon’s Hoard completed (+${fmtNum(total)} Sv)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -219,7 +218,7 @@ async function runCamelotSiegeFreeSpins(stake, bonusSpins = 0, startExpandBonus 
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak); spawnCoinShower(38);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Siege of Camelot won +${fmtNum(res.total)} Sv!`);
     checkAutoSmartStop('onBonus', `Siege of Camelot FS completed (+${fmtNum(res.total)} Sv)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -229,7 +228,7 @@ async function runCamelotSiegeFreeSpins(stake, bonusSpins = 0, startExpandBonus 
   const stickyFrames = h.volatility === 'extreme' ? new Set(['1,1', '3,2']) : new Set();
   let expandBonus = startExpandBonus;
   runtime.activeFeatureMask = BIT_B;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
 
   sfx.vesselPop(); triggerCabinetShake();
   await showCabinetOverlay({
@@ -283,7 +282,7 @@ async function runCamelotSiegeFreeSpins(stake, bonusSpins = 0, startExpandBonus 
       bonusTotal += await runDragonHoardBonus(ev.sovereignCoords, stake);
     }
     dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · +${fmtNum(bonusTotal)}`;
-    updateHud();
+    uiHooks.updateHud();
     await sleep(Math.round(310 / (getMotorMult() * getBonusSpeed())));
   }
   hideCascadeMultPill();
@@ -291,7 +290,7 @@ async function runCamelotSiegeFreeSpins(stake, bonusSpins = 0, startExpandBonus 
   state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
   advanceBounty('freeSpins', 1);
   runtime.activeFeatureMask = 0;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
 
   const hit = recordPrestigeTierWin(bonusTotal, { skipHistory: true });
   recordBigHit('bonus', 'Siege of Camelot FS', bonusTotal);
@@ -323,7 +322,7 @@ async function runJoustTournamentBonus(stake) {
     animateWinCountUp(res.total, 600);
     sfx.win(2, 4);
     checkAutoSmartStop('onBonus', `Royal Joust completed (+${fmtNum(res.total)} Sv)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -473,7 +472,7 @@ async function runJoustTournamentBonus(stake) {
     tierCls: tier === 'GRAND' || tier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Royal Joust completed (+${fmtNum(total)} Sv)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -492,7 +491,7 @@ async function runDragonLairBonus(stake) {
     animateWinCountUp(res.total, 620);
     sfx.win(2, 5);
     checkAutoSmartStop('onBonus', `Dragon’s Lair completed (+${fmtNum(res.total)} Sv)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -582,7 +581,7 @@ async function runDragonLairBonus(stake) {
     tierCls: wonChestTier === 'GRAND' || wonChestTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Dragon’s Lair completed (+${fmtNum(total)} Sv)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 

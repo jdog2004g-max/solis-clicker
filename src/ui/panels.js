@@ -1,15 +1,14 @@
-import { applyAstralTripleChain, applyFeatureTransformsToGrid } from '../bonuses/egypt.js';
+import { applyAstralTripleChain, applyFeatureTransformsToGrid } from '../bonuses/egypt-helpers.js';
 import { SolisBlackjack as BJ } from '../casino/blackjack-engine.js';
-import { enterBlackjack, exitBlackjack, syncBlackjackMasteryChips } from '../casino/blackjack-ui.js';
 import { sfx, syncWakeLock, triggerHaptic } from '../core/audio.js';
-import { dom, makeInitialGridForEra, runtime } from '../core/dom.js';
+import { dom, makeInitialGridForEra, runtime, setText } from '../core/dom.js';
 import { CABINET_SKINS, LIVE_BASE_STRIPS, LIVE_FS_STRIPS, LIVE_MATH, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActiveChallenge, getActivePatron, getAstralCost, getAutoIntervalMs, getBonusSpeed, getEffAutoLevel, getEffectivePopPermille, getEffectiveStake, getEraMasteryBonusMult, getEraMilestone, getEraThreshold, getGlobalPermMult, getHotStreakMult, getLiveActiveMult, getMasteredEraCount, getMeta, getPB, getPassiveRateForEra, getPendingPantheonPts, getPendingShards, getRegularSpinSpeed, getStakeBase, getTotalMasteryRanks, getTributeBonusPct, getTrophyCount, getUnspentCraftTokens, getVipBonuses, hasMastery, hasP1, hasP2, hasP3, isAutoBuyUnlocked, isAutoClaimUnlocked, isCabinetSkinUnlocked, isPrestigeReady, rebuildLiveStripsAndMath, unlockedVesselKeys } from '../core/economy.js';
+import { uiHooks } from '../core/hooks.js';
 import { fmtNum, rootState, saveState, scheduleSaveState, setActiveEraState, state } from '../core/state.js';
 import { playCelebration } from '../engine/celebrations.js';
-import { abortActiveSpinOrBonus, applyFxModeUI, checkTrophies, getActiveBountyDef, getBonusMode, getBountyCreditReward, getViewportCenter, renderBountyCard, requestRollingCreditsUpdate, setText, showToast, spawnCoinShower, spawnParticleBurst, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
-import { showCabinetOverlay, syncMobileBonusBanner, updateSmartStopsUI } from '../engine/overlays.js';
+import { abortActiveSpinOrBonus, applyFxModeUI, checkTrophies, getActiveBountyDef, getBonusMode, getBountyCreditReward, getViewportCenter, renderBountyCard, requestRollingCreditsUpdate, showToast, spawnCoinShower, spawnParticleBurst, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
+import { resetBaseModeHeader, showCabinetOverlay, syncMobileBonusBanner, updateSmartStopsUI } from '../engine/overlays.js';
 import { buildGrid, clearFxOverlay, drawActiveOrbPrize, hideCascadeMultPill, hideSymbolPopover, rebuildEraAmbience, renderStaticGrid, sampleStops, setAmbienceIntensity } from '../engine/reels.js';
-import { resetBaseModeHeader } from '../engine/spin.js';
 import { SolisEras as E } from '../eras/index.js';
 import { ASTRAL_PERKS, BIT_B, BIT_G, BIT_R, ERA_META, ERA_ORDER, ERA_WONDERS, FEATURE_INFO, JACKPOTS, MASTERY_CHALLENGES, MID_POP_EXTRA_SPINS, PANTHEON_NODES, PATRON_GODS, POP_INIT_FS, SCATTER_FS_INIT, SCATTER_FS_RETRIG, SOLAR_RELIC_DEFS, TROPHY_DEFS, VOLATILITY_MODES, computeBulkBuy, csprngInt, drawOrbPrize, evaluateWaysGrid, getHelpers, getMasteryChallenge, getSanctumCost } from '../math/index.js';
 
@@ -264,7 +263,7 @@ function applyEraLayoutAndTheme() {
 function switchEra(targetId) {
   closeEraPicker();
   if (rootState.inBlackjack) {
-    if (!exitBlackjack()) return;
+    if (!uiHooks.exitBlackjack()) return;
     if (targetId === eraId()) return;
   }
   if (targetId === eraId()) return;
@@ -347,7 +346,7 @@ function switchEra(targetId) {
   resetBaseModeHeader();
   centerActiveEraTab(true);
   if (state.ascensions >= 5 && rootState.blackjack?.unlocked) {
-    syncBlackjackMasteryChips(true);
+    uiHooks.syncBlackjackMasteryChips(true);
   }
   saveState();
   showToast(`Entered Era ${eraMeta().roman}: ${eraMeta().name}!`, `${eraMeta().title} (${cols}×${rows} ${eraMeta().waysLabel})`);
@@ -1412,7 +1411,7 @@ async function buildWonder(id) {
   let bjCompNote = '';
   if (id === 'modern' && BJ) {
     rootState.blackjack.unlocked = true;
-    const awarded = syncBlackjackMasteryChips(false);
+    const awarded = uiHooks.syncBlackjackMasteryChips(false);
     bjCompNote = awarded > 0 ? ` · +${fmtNum(awarded, 0)} VIP Blackjack Chips awarded!` : '';
   }
 
@@ -1436,7 +1435,7 @@ async function buildWonder(id) {
     autoMs: 0, tierCls: 'tier-jackpot', forceShow: true,
   });
   if (nextId && runtime.phase === 'IDLE') switchEra(nextId);
-  else if (isBjUnlock && runtime.phase === 'IDLE') enterBlackjack();
+  else if (isBjUnlock && runtime.phase === 'IDLE') uiHooks.enterBlackjack();
 }
 
 function buyPantheonNode(nodeId) {
@@ -1553,7 +1552,7 @@ async function performAscension() {
   resetBaseModeHeader();
   centerActiveEraTab(true);
   if (state.ascensions >= 5 && rootState.blackjack?.unlocked) {
-    syncBlackjackMasteryChips(true);
+    uiHooks.syncBlackjackMasteryChips(true);
   }
   if (challengeToast && completedCh) {
     showToast(`TRIAL CLEARED: ${completedCh.name}!`, challengeToast);
@@ -1999,9 +1998,6 @@ export {
   centerActiveEraTab,
   checkOfflineProgress,
   closeEraPicker,
-  lastBigHitsHtml,
-  lastHofHtml,
-  lastSessionChartSvg,
   patchPantheonTabInPlace,
   patchPrestigeTabInPlace,
   patchUpgradeCardsInPlace,
@@ -2029,5 +2025,4 @@ export {
   updateSpinDeckUI,
   updateTabNotificationDots,
   updateVesselsUI,
-  upgradesRenderedKey,
 };

@@ -4,12 +4,11 @@ import { $, dom, runtime } from '../core/dom.js';
 import { LIVE_FS_STRIPS, buildWheelLabelsSVG, eraHelpers, eraId, getBonusSpeed, getEffectiveHoldHitPermille, getMotorMult, getPrestigeWinPct, hasMastery, hasP1, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, state } from '../core/state.js';
 import { abortablePromise, advanceBounty, animateWinCountUp, awardCredits, getCellHeight, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
-import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
+import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, resetBaseModeHeader, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
 import { animateGreeceCascadeStep, animateReelsToTarget, buildGrid, getOrbCreditValue, hideCascadeMultPill, playOlympusLightningStorm, playPoseidonWaveSurge, renderStaticGrid, sampleStops, showCascadeMultPill } from '../engine/reels.js';
-import { resetBaseModeHeader } from '../engine/spin.js';
 import { SolisEras as E } from '../eras/index.js';
 import { BIT_B, csprngInt } from '../math/index.js';
-import { updateHud, updateVesselsUI } from '../ui/panels.js';
+import { uiHooks } from '../core/hooks.js';
 
 /* =========================================================================
    9B. ANCIENT GREECE BONUSES: POSEIDON COLLECTOR, OLYMPUS FS, WHEEL, MAZE
@@ -34,7 +33,7 @@ async function runPoseidonCollectorBonus(initPearlCoords, stake) {
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Poseidon Collector won +${fmtNum(res.total)} Dr!`);
     checkAutoSmartStop('onBonus', `Poseidon Collector completed (+${fmtNum(res.total)} Dr)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -200,7 +199,7 @@ async function runPoseidonCollectorBonus(initPearlCoords, stake) {
   });
   dom.vaultOverlay.classList.remove('active');
   checkAutoSmartStop('onBonus', `Poseidon Collector completed (+${fmtNum(total)} Dr)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -218,7 +217,7 @@ async function runOlympusFreeSpins(stake, startMult = 1.0, title = 'MOUNT OLYMPU
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak); spawnCoinShower(36);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Olympus Free Spins won +${fmtNum(res.total)} Dr!`);
     checkAutoSmartStop('onBonus', `Olympus Free Spins completed (+${fmtNum(res.total)} Dr)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -227,7 +226,7 @@ async function runOlympusFreeSpins(stake, startMult = 1.0, title = 'MOUNT OLYMPU
   let spinsPlayed = 0, bonusTotal = 0;
   let globalMult = Math.max(h.volatility === 'extreme' ? 3.0 : 1.0, startMult);
   runtime.activeFeatureMask = BIT_B;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
 
   sfx.vesselPop(); triggerCabinetShake();
   await showCabinetOverlay({
@@ -275,7 +274,7 @@ async function runOlympusFreeSpins(stake, startMult = 1.0, title = 'MOUNT OLYMPU
       bonusTotal += await runPoseidonCollectorBonus(casc.pearlCoords, stake);
     }
     dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · ${globalMult.toFixed(1)}×`;
-    updateHud();
+    uiHooks.updateHud();
     await sleep(Math.round(320 / (getMotorMult() * getBonusSpeed())));
   }
   hideCascadeMultPill();
@@ -283,7 +282,7 @@ async function runOlympusFreeSpins(stake, startMult = 1.0, title = 'MOUNT OLYMPU
   state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
   advanceBounty('freeSpins', 1);
   runtime.activeFeatureMask = 0;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
 
   const hit = recordPrestigeTierWin(bonusTotal, { skipHistory: true });
   recordBigHit('bonus', `Olympus FS (${globalMult.toFixed(1)}× Peak)`, bonusTotal);
@@ -441,7 +440,7 @@ async function runOracleWheelBonus(stake) {
     }
     state.runFeats.wheels = (state.runFeats.wheels || 0) + 1;
     advanceBounty('wheelBonus', 1);
-    updateHud();
+    uiHooks.updateHud();
     return won;
   }
 
@@ -477,7 +476,7 @@ async function runOracleWheelBonus(stake) {
     tierCls: chosen.tier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Delphi Wheel completed (+${fmtNum(won)} Dr)!`);
-  updateHud();
+  uiHooks.updateHud();
   return won;
 }
 
@@ -494,7 +493,7 @@ async function runLabyrinthBonus(stake) {
     animateWinCountUp(res.total, 580);
     sfx.win(2, 3);
     checkAutoSmartStop('onBonus', `Labyrinth completed (+${fmtNum(res.total)} Dr)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -609,7 +608,7 @@ async function runLabyrinthBonus(stake) {
     tierCls: wonChestTier === 'GRAND' || wonChestTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Labyrinth completed (+${fmtNum(total)} Dr)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 

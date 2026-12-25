@@ -1,9 +1,9 @@
 /* =========================================================================
-   Solis Clicker v43 — Offline-First Service Worker
+   Solis Clicker v47 — Offline-First Service Worker
    Relative ./ paths ensure full compatibility with GitHub Pages subpaths
    (/solis-clicker/) as well as root localhost hosting.
    ========================================================================= */
-const CACHE_NAME = 'solis-clicker-v46';
+const CACHE_NAME = 'solis-clicker-v47';
 
 const PRECACHE_ASSETS = [
   './',
@@ -14,6 +14,7 @@ const PRECACHE_ASSETS = [
   './icon-512.png',
   './src/bonuses/apollo.js',
   './src/bonuses/camelot.js',
+  './src/bonuses/egypt-helpers.js',
   './src/bonuses/egypt.js',
   './src/bonuses/greece.js',
   './src/bonuses/industrial.js',
@@ -27,6 +28,7 @@ const PRECACHE_ASSETS = [
   './src/core/audio.js',
   './src/core/dom.js',
   './src/core/economy.js',
+  './src/core/hooks.js',
   './src/core/pwa.js',
   './src/core/state.js',
   './src/engine/celebrations.js',
@@ -91,6 +93,21 @@ self.addEventListener('fetch', (event) => {
           return res;
         })
         .catch(() => caches.match('./index.html').then((cached) => cached || caches.match('./')))
+    );
+    return;
+  }
+
+  if (/\.(?:js|mjs|css|json)$/i.test(url.pathname)) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
     );
     return;
   }

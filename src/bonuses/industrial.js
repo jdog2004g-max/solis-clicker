@@ -4,12 +4,11 @@ import { $, dom, runtime } from '../core/dom.js';
 import { LIVE_FS_STRIPS, eraHelpers, eraId, getBonusSpeed, getEffectiveHoldHitPermille, getMotorMult, hasMastery, hasP1, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, state } from '../core/state.js';
 import { advanceBounty, animateWinCountUp, awardCredits, getCellHeight, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
-import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
-import { animateReelsToTarget, getOrbCreditValue, hideCascadeMultPill, renderStaticGrid, sampleStops, showCascadeMultPill, spawnGridWinPopup } from '../engine/reels.js';
-import { animateIndustrialGearReveal, animateIndustrialTumbleStep, resetBaseModeHeader } from '../engine/spin.js';
+import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, recordBigHit, recordPrestigeTierWin, resetBaseModeHeader, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
+import { animateIndustrialGearReveal, animateIndustrialTumbleStep, animateReelsToTarget, getOrbCreditValue, hideCascadeMultPill, renderStaticGrid, sampleStops, showCascadeMultPill, spawnGridWinPopup } from '../engine/reels.js';
 import { SolisEras as E } from '../eras/index.js';
 import { BIT_B, csprngInt } from '../math/index.js';
-import { updateHud, updateVesselsUI } from '../ui/panels.js';
+import { uiHooks } from '../core/hooks.js';
 
 /* =========================================================================
    9F. INDUSTRIAL AGE TRIGGERS & BONUSES: IRON FOUNDRY, STEAMWORKS FS, RAIL RACE, VAULT HEIST
@@ -77,7 +76,7 @@ async function runIronFoundryBonus(initCoords, stake) {
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Iron Foundry won +${fmtNum(res.total)} Bn!`);
     checkAutoSmartStop('onBonus', `Iron Foundry completed (+${fmtNum(res.total)} Bn)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -241,7 +240,7 @@ async function runIronFoundryBonus(initCoords, stake) {
   });
   dom.vaultOverlay.classList.remove('active');
   checkAutoSmartStop('onBonus', `Iron Foundry completed (+${fmtNum(total)} Bn)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -260,7 +259,7 @@ async function runSteamworksFreeSpins(stake, bonusSpins = 0, startMult = 3, titl
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Steamworks FS won +${fmtNum(res.total)} Bn!`);
     checkAutoSmartStop('onBonus', `Steamworks FS completed (+${fmtNum(res.total)} Bn)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -269,7 +268,7 @@ async function runSteamworksFreeSpins(stake, bonusSpins = 0, startMult = 3, titl
   let factoryMult = Math.max(h.volatility === 'extreme' ? 5 : 3, startMult);
   let totalBonusWin = 0;
   runtime.activeFeatureMask = BIT_B;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
 
   await showCabinetOverlay({
     kicker: 'STEAMWORKS BOILER IGNITED!', title,
@@ -341,7 +340,7 @@ async function runSteamworksFreeSpins(stake, bonusSpins = 0, startMult = 3, titl
 
   runtime.activeFeatureMask = 0;
   hideCascadeMultPill();
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
   resetBaseModeHeader();
   state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
   advanceBounty('freeSpins', 1);
@@ -355,7 +354,7 @@ async function runSteamworksFreeSpins(stake, bonusSpins = 0, startMult = 3, titl
     btnText: 'COLLECT', autoMs: 2400, tierCls: hit?.tier === 'jackpot' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Steamworks FS completed (+${fmtNum(totalBonusWin)} Bn)!`);
-  updateHud();
+  uiHooks.updateHud();
   return totalBonusWin;
 }
 
@@ -374,7 +373,7 @@ async function runRailRaceBonus(stake) {
     animateWinCountUp(res.total, 520);
     sfx.win(2, 3);
     checkAutoSmartStop('onBonus', `Rail Race completed (+${fmtNum(res.total)} Bn)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -490,7 +489,7 @@ async function runRailRaceBonus(stake) {
     tierCls: winTier === 'GRAND' || winTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Rail Race completed (+${fmtNum(total)} Bn)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -508,7 +507,7 @@ async function runVaultHeistBonus(stake) {
     animateWinCountUp(res.total, 520);
     sfx.win(2, 3);
     checkAutoSmartStop('onBonus', `Tycoon Vault Heist completed (+${fmtNum(res.total)} Bn)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -594,7 +593,7 @@ async function runVaultHeistBonus(stake) {
     tierCls: wonTier === 'GRAND' || wonTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Tycoon Vault Heist completed (+${fmtNum(total)} Bn)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 

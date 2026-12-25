@@ -5,12 +5,11 @@ import { dom, runtime } from '../core/dom.js';
 import { LIVE_FS_STRIPS, eraHelpers, eraId, getBonusSpeed, getEffectiveHoldHitPermille, getMotorMult, getPrestigeWinPct, hasMastery, hasP1 } from '../core/economy.js';
 import { fmtNum, state } from '../core/state.js';
 import { advanceBounty, animateWinCountUp, awardCredits, getCellHeight, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
-import { animateHoldPostFx, checkAutoSmartStop, recordBigHit, recordPrestigeTierWin, showBonusTallyCard, showCabinetOverlay } from '../engine/overlays.js';
+import { animateHoldPostFx, checkAutoSmartStop, recordBigHit, recordPrestigeTierWin, showBonusTallyCard, resetBaseModeHeader, showCabinetOverlay } from '../engine/overlays.js';
 import { animateNorseClusterStep, animateReelsToTarget, buildGrid, getOrbCreditValue, hideCascadeMultPill, playNineRealmsYggdrasilTrigger, playRagnarokAuroraTrigger, playValhallaBifrostTrigger, renderStaticGrid, sampleStops, showCascadeMultPill } from '../engine/reels.js';
-import { resetBaseModeHeader } from '../engine/spin.js';
 import { SolisEras as E } from '../eras/index.js';
 import { BIT_B, csprngInt } from '../math/index.js';
-import { updateHud, updateVesselsUI } from '../ui/panels.js';
+import { uiHooks } from '../core/hooks.js';
 
 /* =========================================================================
    9D. NORSE MYTHOLOGY BONUSES: VALHALLA HOARD, RAGNAROK FS, NINE REALMS WHEEL
@@ -35,7 +34,7 @@ async function runValhallaHoardBonus(initCoords, stake) {
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Valhalla Hoard won +${fmtNum(res.total)} Rn!`);
     checkAutoSmartStop('onBonus', `Valhalla Hoard completed (+${fmtNum(res.total)} Rn)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -201,7 +200,7 @@ async function runValhallaHoardBonus(initCoords, stake) {
   });
   dom.vaultOverlay.classList.remove('active');
   checkAutoSmartStop('onBonus', `Valhalla Hoard completed (+${fmtNum(total)} Rn)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -219,7 +218,7 @@ async function runRagnarokFreeSpins(stake, bonusSpins = 0, title = 'RAGNAROK RUN
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak); spawnCoinShower(38);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Ragnarok Free Spins won +${fmtNum(res.total)} Rn!`);
     checkAutoSmartStop('onBonus', `Ragnarok Free Spins completed (+${fmtNum(res.total)} Rn)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -237,7 +236,7 @@ async function runRagnarokFreeSpins(stake, bonusSpins = 0, title = 'RAGNAROK RUN
   }
   runtime.activeRuneSpots = runeSpots;
   runtime.activeFeatureMask = BIT_B;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
 
   sfx.vesselPop(); triggerCabinetShake();
   await showCabinetOverlay({
@@ -295,7 +294,7 @@ async function runRagnarokFreeSpins(stake, bonusSpins = 0, title = 'RAGNAROK RUN
       bonusTotal += await runValhallaHoardBonus(res.orbCoords, stake);
     }
     dom.modeRight.textContent = `${spinsPlayed} of ${totalSpins} Spins · +${fmtNum(bonusTotal)}`;
-    updateHud();
+    uiHooks.updateHud();
     await sleep(Math.round(310 / (getMotorMult() * getBonusSpeed())));
   }
   hideCascadeMultPill();
@@ -304,7 +303,7 @@ async function runRagnarokFreeSpins(stake, bonusSpins = 0, title = 'RAGNAROK RUN
   advanceBounty('freeSpins', 1);
   runtime.activeRuneSpots = null;
   runtime.activeFeatureMask = 0;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
 
   const hit = recordPrestigeTierWin(bonusTotal, { skipHistory: true });
   recordBigHit('bonus', 'Ragnarok Free Spins', bonusTotal);
@@ -353,7 +352,7 @@ async function runNineRealmsWheelBonus(stake) {
     }
     state.runFeats.wheels = (state.runFeats.wheels || 0) + 1;
     advanceBounty('wheelBonus', 1);
-    updateHud();
+    uiHooks.updateHud();
     return won;
   }
 
@@ -389,7 +388,7 @@ async function runNineRealmsWheelBonus(stake) {
     tierCls: chosen.tier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Nine Realms Wheel completed (+${fmtNum(won)} Rn)!`);
-  updateHud();
+  uiHooks.updateHud();
   return won;
 }
 

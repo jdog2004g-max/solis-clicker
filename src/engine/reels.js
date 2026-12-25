@@ -3,7 +3,7 @@ import { sfx, triggerHaptic } from '../core/audio.js';
 import { dom, runtime } from '../core/dom.js';
 import { eraCfg, eraHelpers, eraId, eraMeta, getActivePatron, getActiveSpinSpeed, getBonusSpeed, getEffectiveStake, getMotorMult, hasMastery, hasP1, hasP2, isPatronActiveKind, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, state } from '../core/state.js';
-import { abortablePromise, activeFxParticles, adjustActiveFxParticles, getCellHeight, getParticleBudget, getViewportCenter, sleep, spawnParticleBurst, triggerCabinetShake } from './fx-bounties.js';
+import { abortablePromise, adjustActiveFxParticles, getActiveFxParticles, getCellHeight, getParticleBudget, getViewportCenter, sleep, spawnParticleBurst, triggerCabinetShake } from './fx-bounties.js';
 import { ensureMobilePlayForBonus } from './overlays.js';
 import { SolisEras as E } from '../eras/index.js';
 import { BASE_STAKE, FEATURE_INFO, ORB_TABLE, SolisMath as M, csprngInt, drawOrbPrize } from '../math/index.js';
@@ -249,7 +249,7 @@ function spawnGridWinPopup(coords, text, extraCls = '') {
 
 function spawnElectricSparks(vpX, vpY, count = 5) {
   if (document.hidden || rootState.lowFx || !dom.reelsViewport) return;
-  const cap = Math.min(count, Math.max(0, getParticleBudget() - activeFxParticles));
+  const cap = Math.min(count, Math.max(0, getParticleBudget() - getActiveFxParticles()));
   if (cap <= 0) return;
   const vr = dom.reelsViewport.getBoundingClientRect();
   const gx = vr.left + vpX, gy = vr.top + vpY;
@@ -1076,6 +1076,9 @@ async function animateCamelotReveal(ev, rawGrid, orbPrizes, wildMult, stake, opt
 
 /* ----- Interactive Hover / Tap Symbol Paytable Popover ----- */
 let pinnedPopoverCell = null;
+function getPinnedPopoverCell() {
+  return pinnedPopoverCell;
+}
 function setPinnedPopoverCell(cell) {
   pinnedPopoverCell = cell;
 }
@@ -1456,6 +1459,205 @@ async function animateReelsToTarget(strips, stops, grid, orbPrizes, wildMult, st
 }
 
 
+async function animateIndustrialGearReveal(grid, gearValGrid, gearCoords, orbMap, wildMult, stake) {
+  const gears = [];
+  if (Array.isArray(gearCoords) && gearCoords.length) {
+    for (const pt of gearCoords) {
+      const val = gearValGrid?.[pt.col]?.[pt.row];
+      if (val) gears.push({ c: pt.col, r: pt.row, key: `${pt.col},${pt.row}`, val });
+    }
+  } else {
+    for (let c = 0; c < 6; c++) {
+      for (let r = 0; r < 5; r++) {
+        if (grid[c][r] === 'GEAR_MULT' && gearValGrid?.[c]?.[r]) {
+          gears.push({ c, r, key: `${c},${r}`, val: gearValGrid[c][r] });
+        }
+      }
+    }
+  }
+  if (!gears.length) return;
+
+  const spinSet = new Set(gears.map((g) => g.key));
+  renderStaticGrid(grid, orbMap, wildMult, stake, { gearValGrid, gearSpinSet: spinSet });
+
+  if (!document.hidden) {
+    const rollPool = [2, 3, 5, 8, 10, 15, 25, 50];
+    const tickMs = Math.max(42, Math.round(76 / getActiveSpinSpeed()));
+    for (let t = 0; t < 4; t++) {
+      for (let gi = 0; gi < gears.length; gi++) {
+        const g = gears[gi];
+        const txtEl = dom.reelTracks[g.c]?.children[g.r]?.querySelector('.gear-mult-text');
+        if (txtEl) {
+          const sample = rollPool[(t * 2 + gi * 3 + csprngInt(rollPool.length)) % rollPool.length];
+          txtEl.textContent = `${sample}×`;
+        }
+      }
+      sfx.safeDialClick();
+      await sleep(tickMs);
+    }
+  }
+
+  let peakVal = 0;
+  for (const g of gears) if (g.val > peakVal) peakVal = g.val;
+  renderStaticGrid(grid, orbMap, wildMult, stake, { gearValGrid, gearRevealSet: spinSet });
+  sfx.win(0, peakVal >= 15 ? 3 : 1);
+  if (!document.hidden) {
+    await sleep(Math.max(85, Math.round(170 / getActiveSpinSpeed())));
+  }
+}
+
+async function animateIndustrialTumbleStep(step, orbMap, wildMult, stake, factoryMult = 1, stepIdx = 0) {
+  renderStaticGrid(step.grid, orbMap, wildMult, stake, { winCellMask: step.winCellMask, anyWin: true, gearHideVal: true });
+  const winPts = [];
+  for (let c = 0; c < 6; c++) for (let r = 0; r < 5; r++) if (step.shatterMask[c][r]) winPts.push({ col: c, row: r });
+  sfx.cascadePop(stepIdx + 1);
+  if (winPts.length) spawnGridWinPopup(winPts, `+${fmtNum(step.stepRawWin * factoryMult)} Bn`);
+  await sleep(Math.round(310 / getActiveSpinSpeed()));
+
+  for (const pt of winPts) {
+    const cellEl = dom.reelTracks[pt.col]?.children[pt.row];
+    if (cellEl) cellEl.classList.add('steam-shatter');
+  }
+  await sleep(Math.round(240 / getActiveSpinSpeed()));
+
+  const nextOrbs = {};
+  for (let c = 0; c < 6; c++) {
+    for (let r = 0; r < 5; r++) {
+      if (step.nextGrid[c][r] === 'BULLION') {
+        const srcRow = r - step.dropRows[c][r];
+        const prevKey = `${c},${srcRow}`;
+        nextOrbs[`${c},${r}`] = (srcRow >= 0 && orbMap[prevKey]) ? orbMap[prevKey] : E.drawEraOrbPrize('industrial', hasMastery());
+      }
+    }
+  }
+  Object.keys(orbMap).forEach((k) => delete orbMap[k]);
+  Object.assign(orbMap, nextOrbs);
+
+  renderStaticGrid(step.nextGrid, orbMap, wildMult, stake, { gearHideVal: true });
+  const cellH = getCellHeight();
+  const fallMs = Math.round(290 / getActiveSpinSpeed());
+  for (let c = 0; c < 6; c++) {
+    const track = dom.reelTracks[c];
+    for (let r = 0; r < 5; r++) {
+      const drop = step.dropRows[c][r];
+      if (drop > 0 && track.children[r]) {
+        const cell = track.children[r];
+        cell.style.transition = 'none';
+        cell.style.transform = `translateY(${Math.round(-drop * cellH)}px)`;
+      }
+    }
+  }
+  void dom.reelsViewport.offsetHeight;
+  for (let c = 0; c < 6; c++) {
+    const track = dom.reelTracks[c];
+    for (let r = 0; r < 5; r++) {
+      const drop = step.dropRows[c][r];
+      if (drop > 0 && track.children[r]) {
+        const cell = track.children[r];
+        cell.style.transition = `transform ${fallMs}ms cubic-bezier(0.22, 0.9, 0.34, 1)`;
+        cell.style.transform = 'translateY(0px)';
+      }
+    }
+  }
+  await sleep(fallMs + 30);
+  sfx.cascadeLand();
+  for (let c = 0; c < 6; c++) {
+    const track = dom.reelTracks[c];
+    for (let r = 0; r < 5; r++) {
+      if (track.children[r]) { track.children[r].style.transition = ''; track.children[r].style.transform = ''; }
+    }
+  }
+}
+
+async function animateWwiiTacticalReveal(ev, orbPrizes, wildMult, stake) {
+  const paraSet = new Set(ev.paraDrops.map((pt) => `${pt.col},${pt.row}`));
+  const newRadarSet = new Set(ev.newRadarCells.map((pt) => `${pt.col},${pt.row}`));
+  if (paraSet.size > 0 || newRadarSet.size > 0) {
+    if (newRadarSet.size > 0 && !document.hidden && dom.reelsViewport) {
+      const beam = document.createElement('div');
+      beam.className = 'radar-scan-sweep-line';
+      dom.reelsViewport.appendChild(beam);
+      sfx.radarPing(); triggerHaptic(14);
+      setTimeout(() => beam.remove(), 580);
+    }
+    if (paraSet.size > 0 && !document.hidden && dom.reelsViewport) {
+      for (const pt of ev.paraDrops) {
+        const { cx, cy } = getCellCenterInViewport(pt.col, pt.row);
+        const chute = document.createElement('div');
+        chute.className = 'paratrooper-canopy-fx';
+        chute.style.left = `${cx.toFixed(1)}px`;
+        chute.style.top = `${cy.toFixed(1)}px`;
+        chute.innerHTML = `<svg viewBox="0 0 60 60" width="46" height="46"><path d="M6,28 A24,20 0 0,1 54,28 Z" fill="#eef6ea" stroke="#5cf59b" stroke-width="2.5"/><line x1="12" y1="28" x2="30" y2="48" stroke="#ffe484" stroke-width="2"/><line x1="30" y1="28" x2="30" y2="48" stroke="#ffe484" stroke-width="2"/><line x1="48" y1="28" x2="30" y2="48" stroke="#ffe484" stroke-width="2"/><circle cx="30" cy="49" r="5" fill="#ffe484"/></svg>`;
+        dom.reelsViewport.appendChild(chute);
+        setTimeout(() => chute.remove(), 600);
+      }
+    }
+    renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+      radarLocks: ev.radarLocks, newRadarSet, paraDropSet: paraSet,
+    });
+    if (paraSet.size > 0) {
+      sfx.mysteryFlip();
+      spawnGridWinPopup(ev.paraDrops, `PARATROOPER WILD${paraSet.size > 1 ? 'S' : ''} DROPPED!`);
+    }
+    if (newRadarSet.size > 0) {
+      const upg = ev.newRadarCells.some((c) => c.upgraded);
+      spawnGridWinPopup(ev.newRadarCells, upg ? `RADAR UPGRADE ${Math.max(...ev.newRadarCells.map((x) => x.mult))}×!` : `RADAR LOCK-ON!`);
+    }
+    await sleep(Math.round(480 / getActiveSpinSpeed()));
+  }
+  if (ev.totalWin > 0) {
+    renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+      winCellMask: ev.winCellMask, anyWin: true, radarLocks: ev.radarLocks,
+    });
+  } else if (Object.keys(ev.radarLocks).length > 0) {
+    renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, { radarLocks: ev.radarLocks });
+  }
+}
+
+async function animateApolloReveal(ev, orbPrizes, wildMult, stake, lockedSplits = null, rawGrid = null, prevLockedSplits = null) {
+  const splitPopSet = new Set(ev.splitEvents.map((s) => `${s.col},${s.row}`));
+  const animateCols = new Set(ev.splitEvents.map((s) => s.col));
+  const preLaserGrid = (rawGrid && ev.laserEvents.length > 0)
+    ? rawGrid.map((col, c) => col.map((s, r) => (ev.splitMap[`${c},${r}`] ? ev.splitMap[`${c},${r}`].sym : s)))
+    : ev.resolvedGrid;
+  if (ev.splitEvents.length > 0 && !document.hidden) {
+    sfx.telemetryBeep();
+    if (rawGrid) {
+      renderStaticGrid(rawGrid, orbPrizes, wildMult, stake, { splitChargeSet: splitPopSet, lockedSplits: prevLockedSplits });
+      await sleep(Math.round(145 / getActiveSpinSpeed()));
+    }
+    renderStaticGrid(preLaserGrid, orbPrizes, wildMult, stake, {
+      splitMap: ev.splitMap, splitPopSet, lockedSplits, splitAnimate: true, animateCols,
+    });
+    spawnGridWinPopup(ev.splitEvents.map((s) => ({ col: s.col, row: s.row })), `${ev.totalWays.toLocaleString()} WAYS!`);
+    await sleep(Math.round(440 / getActiveSpinSpeed()));
+  }
+  if (ev.laserEvents.length > 0 && !document.hidden && dom.fxOverlaySvg) {
+    sfx.laserZap();
+    renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+      duelMults: ev.laserMap, revealDuelSet: new Set(ev.laserEvents.map((l) => `${l.col},${l.row}`)),
+      splitMap: ev.splitMap, lockedSplits,
+    });
+    const vpW = dom.reelsViewport.clientWidth || 420;
+    const lines = ev.laserEvents.map((le) => {
+      const pt = getCellCenterInViewport(le.col, le.row);
+      return `<line class="apollo-laser-line" x1="${(vpW * 0.5).toFixed(1)}" y1="-6" x2="${pt.cx.toFixed(1)}" y2="${pt.cy.toFixed(1)}"/>
+              <line class="apollo-laser-core" x1="${(vpW * 0.5).toFixed(1)}" y1="-6" x2="${pt.cx.toFixed(1)}" y2="${pt.cy.toFixed(1)}"/>`;
+    }).join('');
+    dom.fxOverlaySvg.innerHTML = lines;
+    spawnGridWinPopup(ev.laserEvents.map((l) => ({ col: l.col, row: l.row })), `LASER WILD ${ev.laserEvents.map((l) => `${l.mult}×`).join(' + ')}!`);
+    await sleep(Math.round(380 / getActiveSpinSpeed()));
+    clearFxOverlay();
+  }
+  renderStaticGrid(ev.resolvedGrid, orbPrizes, wildMult, stake, {
+    winCellMask: ev.totalWin > 0 ? ev.winCellMask : null,
+    anyWin: ev.totalWin > 0,
+    duelMults: ev.laserMap,
+    splitMap: ev.splitMap,
+    lockedSplits,
+  });
+}
+
 export {
   animateCamelotReveal,
   animateGreeceCascadeStep,
@@ -1478,7 +1680,6 @@ export {
   hideCascadeMultPill,
   hideSymbolPopover,
   makeCellHTML,
-  pinnedPopoverCell,
   playCaesarTriumphTrigger,
   playCamelotSiegeTrigger,
   playChariotRaceTrigger,
@@ -1498,9 +1699,14 @@ export {
   runCabinetEventFx,
   sampleStops,
   setAmbienceIntensity,
+  getPinnedPopoverCell,
   setPinnedPopoverCell,
   showCascadeMultPill,
   showSymbolPopover,
   spawnElectricSparks,
   spawnGridWinPopup,
+  animateApolloReveal,
+  animateIndustrialGearReveal,
+  animateIndustrialTumbleStep,
+  animateWwiiTacticalReveal,
 };

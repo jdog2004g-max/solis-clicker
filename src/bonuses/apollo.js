@@ -5,11 +5,10 @@ import { LIVE_FS_STRIPS, eraHelpers, getBonusSpeed, getMotorMult, hasMastery, ha
 import { fmtNum, rootState, state } from '../core/state.js';
 import { advanceBounty, animateWinCountUp, awardCredits, getCellHeight, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, maybeCelebrateTieredWin, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
-import { animateReelsToTarget, getOrbCreditValue, hideCascadeMultPill, sampleStops, showCascadeMultPill } from '../engine/reels.js';
-import { animateApolloReveal } from '../engine/spin.js';
+import { animateApolloReveal, animateReelsToTarget, getOrbCreditValue, hideCascadeMultPill, sampleStops, showCascadeMultPill } from '../engine/reels.js';
 import { SolisEras as E } from '../eras/index.js';
 import { BIT_B, csprngInt } from '../math/index.js';
-import { updateHud, updateVesselsUI } from '../ui/panels.js';
+import { uiHooks } from '../core/hooks.js';
 
 /* =========================================================================
    9G. ERA VIII: SPACE AGE BONUSES (LUNAR LANDING, ORBITAL FS, ASCENT & DESCENT)
@@ -55,7 +54,7 @@ async function runLunarLandingBonus(initCoords, stake) {
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Lunar Landing won +${fmtNum(res.total)} Lc!`);
     checkAutoSmartStop('onBonus', `Lunar Landing completed (+${fmtNum(res.total)} Lc)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -234,7 +233,7 @@ async function runLunarLandingBonus(initCoords, stake) {
   });
   dom.vaultOverlay.classList.remove('active');
   checkAutoSmartStop('onBonus', `Lunar Landing completed (+${fmtNum(total)} Lc)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -253,7 +252,7 @@ async function runApolloOrbitalFreeSpins(stake, bonusSpins = 0, seedSplits = nul
     triggerCabinetShake(); sfx.win(2, runtime.hotStreak);
     if (hit) showToast(`${hit.label} (${hit.pct.toFixed(1)}% Goal)`, `Apollo Orbital FS won +${fmtNum(res.total)} Lc!`);
     checkAutoSmartStop('onBonus', `Apollo Orbital FS completed (+${fmtNum(res.total)} Lc)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -263,7 +262,7 @@ async function runApolloOrbitalFreeSpins(stake, bonusSpins = 0, seedSplits = nul
   let missionMult = Math.max(h.volatility === 'extreme' ? 3 : 1, startMult);
   let totalBonusWin = 0;
   runtime.activeFeatureMask = BIT_B;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
 
   await showCabinetOverlay({
     kicker: 'TRANSLUNAR ORBIT ACHIEVED!', title,
@@ -341,7 +340,7 @@ async function runApolloOrbitalFreeSpins(stake, bonusSpins = 0, seedSplits = nul
   runtime.currentGrid = runtime.currentGrid.map((col) => col.slice(0, 4));
   hideCascadeMultPill();
   runtime.activeFeatureMask = 0;
-  updateVesselsUI();
+  uiHooks.updateVesselsUI();
   state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
   advanceBounty('freeSpins', 1);
   recordBigHit('bonus', `${title} (${missionMult}× Mission)`, totalBonusWin);
@@ -355,7 +354,7 @@ async function runApolloOrbitalFreeSpins(stake, bonusSpins = 0, seedSplits = nul
   });
   await maybeCelebrateTieredWin(totalBonusWin);
   checkAutoSmartStop('onBonus', `Apollo Orbital FS completed (+${fmtNum(totalBonusWin)} Lc)!`);
-  updateHud();
+  uiHooks.updateHud();
   return totalBonusWin;
 }
 
@@ -374,7 +373,7 @@ async function runRocketAscentBonus(stake) {
     animateWinCountUp(res.total, 520);
     sfx.win(2, 3);
     checkAutoSmartStop('onBonus', `3-Stage Rocket Ascent completed (+${fmtNum(res.total)} Lc)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -493,7 +492,7 @@ async function runRocketAscentBonus(stake) {
     tierCls: tier === 'GRAND' || tier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `3-Stage Rocket Ascent completed (+${fmtNum(total)} Lc)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 
@@ -511,7 +510,7 @@ async function runEagleDescentBonus(stake) {
     animateWinCountUp(res.total, 520);
     sfx.win(2, 3);
     checkAutoSmartStop('onBonus', `Eagle Lunar Descent completed (+${fmtNum(res.total)} Lc)!`);
-    updateHud();
+    uiHooks.updateHud();
     return res.total;
   }
 
@@ -641,7 +640,7 @@ async function runEagleDescentBonus(stake) {
     tierCls: wonTier === 'GRAND' || wonTier === 'MAJOR' ? 'tier-jackpot' : 'tier-mega',
   });
   checkAutoSmartStop('onBonus', `Eagle Lunar Descent completed (+${fmtNum(total)} Lc)!`);
-  updateHud();
+  uiHooks.updateHud();
   return total;
 }
 

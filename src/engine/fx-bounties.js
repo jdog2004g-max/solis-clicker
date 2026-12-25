@@ -1,12 +1,10 @@
 import { sfx } from '../core/audio.js';
-import { dom, runtime } from '../core/dom.js';
+import { dom, runtime, setText } from '../core/dom.js';
 import { LIVE_MATH, eraCfg, eraId, eraMeta, getActiveSpinSpeed, getGlobalPermMult, getStakeBase, isFastBonusUnlocked } from '../core/economy.js';
+import { uiHooks } from '../core/hooks.js';
 import { fmtNum, rootState, saveState, state } from '../core/state.js';
 import { playCelebration, stopCelebration } from './celebrations.js';
-import { clearMobileBonusBanner } from './overlays.js';
-import { clearFxOverlay, clearSuspenseVisuals, hideCascadeMultPill } from './reels.js';
 import { TROPHY_DEFS, csprngInt } from '../math/index.js';
-import { refreshShopAffordability, renderDesktopTelemetryRail, renderTrophies, updateHud, updateSpinDeckUI, updateTabNotificationDots } from '../ui/panels.js';
 
 /* =========================================================================
    5. ROLLING BALANCE HUD, VISUAL FX, TROPHIES & TEMPLE BOUNTIES
@@ -92,10 +90,10 @@ function abortActiveSpinOrBonus() {
     dom.cabinetEventFx.innerHTML = '';
   }
   cleanupTransientFx();
-  clearSuspenseVisuals();
-  clearFxOverlay();
-  hideCascadeMultPill();
-  clearMobileBonusBanner();
+  uiHooks.clearSuspenseVisuals();
+  uiHooks.clearFxOverlay();
+  uiHooks.hideCascadeMultPill();
+  uiHooks.clearMobileBonusBanner();
   runtime.activeFeatureMask = 0;
   runtime.activeRuneSpots = null;
   runtime.pendingVolatility = null;
@@ -124,10 +122,6 @@ function getCellHeight() {
 function getViewportCenter() {
   const r = dom.reelsViewport.getBoundingClientRect();
   return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.45 };
-}
-
-function setText(el, str) {
-  if (el && el.textContent !== str) el.textContent = str;
 }
 
 let rollingCreditsRaf = 0;
@@ -173,6 +167,9 @@ function applyFxModeUI() {
 }
 
 let activeFxParticles = 0;
+function getActiveFxParticles() {
+  return activeFxParticles;
+}
 function adjustActiveFxParticles(delta) {
   activeFxParticles = Math.max(0, activeFxParticles + delta);
 }
@@ -317,7 +314,7 @@ function checkTrophies() {
       sfx.upgrade();
     }
   }
-  if (unlockedAny) { renderTrophies(); updateHud(); }
+  if (unlockedAny) { uiHooks.renderTrophies(); uiHooks.updateHud(); }
 }
 
 /* =========================================================================
@@ -350,7 +347,7 @@ function advanceBounty(type, amt = 1) {
     sfx.upgrade();
   }
   renderBountyCard();
-  updateTabNotificationDots();
+  uiHooks.updateTabNotificationDots();
 }
 
 function claimBounty() {
@@ -368,9 +365,9 @@ function claimBounty() {
   showToast('Bounty Claimed!', `+${fmtNum(rewardCr)} ${eraMeta().currencyShort} & 1.5× Blessing for 15s!`);
   checkTrophies();
   renderBountyCard();
-  updateHud();
-  updateSpinDeckUI();
-  refreshShopAffordability();
+  uiHooks.updateHud();
+  uiHooks.updateSpinDeckUI();
+  uiHooks.refreshShopAffordability();
   saveState();
 }
 
@@ -391,13 +388,12 @@ function renderBountyCard() {
       setText(dom.playBountyReward, `CLAIM +${fmtNum(rewardCr, 0)}`);
     }
   }
-  renderDesktopTelemetryRail();
+  uiHooks.renderDesktopTelemetryRail();
 }
 
 export {
   abortActiveSpinOrBonus,
   abortablePromise,
-  activeFxParticles,
   adjustActiveFxParticles,
   advanceBounty,
   animateWinCountUp,
@@ -407,6 +403,7 @@ export {
   claimBounty,
   cleanupTransientFx,
   getActiveBountyDef,
+  getActiveFxParticles,
   getBonusMode,
   getBountyCreditReward,
   getCellHeight,
@@ -415,8 +412,6 @@ export {
   makeRunAbortedError,
   renderBountyCard,
   requestRollingCreditsUpdate,
-  rollingCreditsRaf,
-  setText,
   showToast,
   sleep,
   spawnCoinShower,
