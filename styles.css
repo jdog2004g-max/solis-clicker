@@ -3876,3 +3876,69 @@ html, body {
   .bj-bet-actions .bj-deal-btn { grid-column: 1 / -1; padding: 9px 12px; }
   .bj-mob-btn { padding: 11px 2px; font-size: 10px; }
 }
+
+/* =========================================================================
+   PWA UPDATE NOTIFICATION BANNER (v43)
+   ========================================================================= */
+.pwa-update-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(246, 211, 120, 0.55);
+  background: linear-gradient(180deg, rgba(28, 22, 14, 0.96), rgba(14, 11, 7, 0.98));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(246, 211, 120, 0.14);
+  color: #f6e7be;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pwa-update-banner[hidden] {
+  display: none !important;
+}
+.pwa-update-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pwa-update-btn {
+  appearance: none;
+  border: 1px solid #f6d378;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f6d378, #c7902a);
+  color: #161006;
+  font-weight: 800;
+  font-size: 12px;
+  padding: 6px 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pwa-update-btn:hover {
+  filter: brightness(1.08);
+}
+.pwa-update-dismiss {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #cdb88a;
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.pwa-update-dismiss:hover {
+  color: #fff4d2;
+}
+@media (max-width: 900px) {
+  .pwa-update-banner {
+    bottom: calc(var(--mob-bar-h, 74px) + env(safe-area-inset-bottom, 0px) + 12px);
+    padding: 9px 12px;
+    font-size: 12px;
+  }
+}

@@ -1,0 +1,388 @@
+import { runtime } from './dom.js';
+import { rootState, state } from './state.js';
+import { SolisEras as E } from '../eras/index.js';
+import { AUTO_INTERVALS_MS, BASE_STAKE, ERA_META, ERA_ORDER, ERA_WONDERS, MOTOR_STEPS, PATRON_GODS, buildLiveStrips, computeLiveExactMath, getEffectiveVolatility, getEraVolatilityModes, getHelpers, getPantheonBonuses, getPrestigeMilestone, getPrestigeThreshold } from '../math/index.js';
+
+let onAsyncMathReady = null;
+function setOnAsyncMathReady(fn) { onAsyncMathReady = fn; }
+
+/* =========================================================================
+   2. ERA-AWARE ECONOMY, PANTHEON BONUSES, PASSIVE TRIBUTE & STRIPS
+   ========================================================================= */
+const eraId = () => rootState.activeEra;
+const eraMeta = () => ERA_META[rootState.activeEra];
+const eraCfg = () => E.getEraConfig(rootState.activeEra);
+const eraVolModes = () => getEraVolatilityModes(eraId());
+const getMeta = () => ({ pantheonNodes: rootState.pantheon.nodes, wonders: rootState.wonders });
+const getPB = () => getPantheonBonuses(rootState.pantheon.nodes, rootState.wonders);
+function getActivePatron(id = eraId(), erSt = state) {
+  const list = PATRON_GODS[id] || PATRON_GODS.egypt;
+  return list.find((g) => g.id === erSt?.patronGod) || list[0];
+}
+function isPatronActiveKind(kind) {
+  return typeof runtime !== 'undefined' && runtime.patronActiveUntil > performance.now() && runtime.patronActiveKind === kind;
+}
+function getEffectivePopPermille(h) {
+  const now = performance.now();
+  const patron = getActivePatron();
+  const passivePop = patron.passive?.popScale || 1;
+  const activePop = isPatronActiveKind('popBoost') ? 2.5 : 1;
+  const surgeMult = (typeof runtime !== 'undefined' && runtime.resonanceBuffUntil > now) ? 3.0 : 1.0;
+  return Math.min(600, Math.round(h.basePopPermille * passivePop * activePop * surgeMult));
+}
+function getEffectiveHoldHitPermille(h) {
+  return Math.min(280, h.holdHitPermille + (isPatronActiveKind('holdBoost') ? 20 : 0));
+}
+const eraHelpers = () => {
+  const id = eraId();
+  const h = id === 'egypt' ? getHelpers(state, getMeta()) : E.getEraHelpers(id, state, getMeta());
+  const p = getActivePatron(id, state).passive || {};
+  if (p.duelAdd && typeof h.duelBonusAdd === 'number') h.duelBonusAdd += p.duelAdd;
+  if (p.streakScale && typeof h.cascadeStep === 'number') h.cascadeStep *= p.streakScale;
+  if (p.streakScale && typeof h.runeSpotScale === 'number') h.runeSpotScale *= p.streakScale;
+  return h;
+};
+
+const hasP1 = () => state.ascensions >= 1;
+const hasP2 = () => state.ascensions >= 2;
+const hasP3 = () => state.ascensions >= 3;
+const hasP4 = () => state.ascensions >= 4;
+const hasMastery = () => state.ascensions >= 5;
+const hasSunVault = hasP1;
+const hasSapphire = hasP2;
+const hasEmerald = hasP3;
+const hasRuby = hasP4;
+
+const unlockedVesselKeys = () => {
+  const k = [];
+  if (hasP2()) k.push('B');
+  if (hasP3()) k.push('G');
+  if (hasP4()) k.push('R');
+  return k;
+};
+
+const activeVolatility = () => getEffectiveVolatility(state);
+
+function getAstralCost(def) { return Math.round(def.baseCost * Math.pow(def.growth, state.astral[def.id] || 0)); }
+function getEffAutoLevel(erSt = state) {
+  const base = (erSt.upg.autoSpin || 0) + (erSt.astral.aSpark || 0) + (getPB().eternalQol ? 1 : 0);
+  return Math.min(5, base);
+}
+function getEffMotorLevel(erSt = state) { return Math.min(4, (erSt.upg.reelMotor || 0) + (erSt.astral.aSpark || 0)); }
+const SPEED_STEPS = [0.5, 0.75, 1.0, 1.5, 2.25];
+function getRegularSpinSpeed() { return SPEED_STEPS[rootState.spinSpeedIdx ?? 2] || 1.0; }
+function getBonusSpeed() { return SPEED_STEPS[rootState.bonusSpeedIdx ?? 2] || 1.0; }
+function getActiveSpinSpeed() { return runtime.phase === 'BONUS' ? getBonusSpeed() : getRegularSpinSpeed(); }
+function scaleBonusMs(ms, minMs = 90) { return Math.max(minMs, Math.round(ms / getBonusSpeed())); }
+
+
+function buildWheelLabelsSVG(segments) {
+  const cx = 110, cy = 110;
+  const spokes = [0, 60, 120, 180, 240, 300].map((deg) => {
+    const rad = (deg * Math.PI) / 180;
+    const x2 = (cx + 108 * Math.sin(rad)).toFixed(1);
+    const y2 = (cy - 108 * Math.cos(rad)).toFixed(1);
+    return `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="rgba(255,228,140,0.65)" stroke-width="1.8"/>`;
+  }).join('');
+  const labels = segments.map((s) => `
+    <g transform="rotate(${s.angle} ${cx} ${cy})">
+      <text x="${cx}" y="35" text-anchor="middle" fill="#fff8d6" stroke="rgba(0,0,0,0.85)" stroke-width="3" paint-order="stroke" font-family="Georgia,serif" font-weight="800" font-size="13">${s.shortTop}</text>
+      <text x="${cx}" y="49" text-anchor="middle" fill="#ffe082" stroke="rgba(0,0,0,0.85)" stroke-width="2.4" paint-order="stroke" font-family="monospace" font-weight="800" font-size="9">${s.shortSub}</text>
+    </g>`).join('');
+  return `<svg class="wheel-labels-svg" viewBox="0 0 220 220" aria-hidden="true">${spokes}${labels}</svg>`;
+}
+
+function getMasteredEraCount() {
+  let cnt = 0;
+  for (const id of ERA_ORDER) if ((rootState.eras[id]?.ascensions || 0) >= 4) cnt++;
+  return cnt;
+}
+function getTotalMasteryRanks() {
+  let ranks = 0;
+  for (const id of ERA_ORDER) {
+    const asc = rootState.eras[id]?.ascensions || 0;
+    if (asc >= 5) ranks += asc - 4;
+  }
+  return ranks;
+}
+function getEraMasteryBonusMult() { return 1 + getMasteredEraCount() * 0.05 + getTotalMasteryRanks() * 0.04; }
+function getEraMasterySpeedMult() { return 1 + getMasteredEraCount() * 0.04; }
+
+const CABINET_SKINS = [
+  { id: 'default',   name: 'Default Era Frame',  reqEra: null,         reqText: 'Always unlocked' },
+  { id: 'gold',      name: 'Sun-Forged Gold',    reqEra: 'egypt',      reqText: 'Egypt P4' },
+  { id: 'marble',    name: 'Olympian Marble',    reqEra: 'greece',     reqText: 'Greece P4' },
+  { id: 'crimson',   name: 'Imperial Crimson',   reqEra: 'rome',       reqText: 'Rome P4' },
+  { id: 'aurora',    name: 'Frost Aurora',       reqEra: 'norse',      reqText: 'Norse P4' },
+  { id: 'emerald',   name: 'Royal Emerald',      reqEra: 'camelot',    reqText: 'England P4' },
+  { id: 'brass',     name: 'Victorian Brass',    reqEra: 'industrial', reqText: 'Industrial P4' },
+  { id: 'starlight', name: 'Allied Starlight',   reqEra: 'wwii',       reqText: 'WWII P4' },
+  { id: 'apollo',    name: 'Apollo Gold Foil',       reqEra: 'apollo',     reqText: 'Space Age P4' },
+  { id: 'modern',    name: 'Silicon Glass-Aluminum', reqEra: 'modern',     reqText: 'Modern Age P4' },
+];
+function isCabinetSkinUnlocked(sk) {
+  if (!sk || !sk.reqEra) return true;
+  return (rootState.eras[sk.reqEra]?.ascensions || 0) >= 4;
+}
+
+function getAutoIntervalMs(erSt = state) { return AUTO_INTERVALS_MS[getEffAutoLevel(erSt)]; }
+function getMotorMult(erSt = state) {
+  const speedBoost = (erSt === state ? (getActivePatron().passive?.speedMult || 1) : 1);
+  return MOTOR_STEPS[getEffMotorLevel(erSt)] * speedBoost * getEraMasterySpeedMult();
+}
+function isFastBonusUnlocked() { return (hasP2() && (state.upg.fastBonus || 0) >= 1) || getPB().eternalQol; }
+function isAutoClaimUnlocked() { return hasP1() && (state.upg.autoClaim || 0) >= 1; }
+function isAutoBuyUnlocked()   { return hasP1() && (state.upg.autoBuy || 0) >= 1; }
+
+function getHotStreakMult(streak) {
+  const lv = state.upg.hotStreak || 0;
+  const patronStreak = getActivePatron().passive?.streakScale || 1;
+  const streakPerk = (1 + (state.astral.aStreak || 0) * 0.15) * getPB().streakCascadeScale * patronStreak;
+  const volScale = activeVolatility() === 'medium' ? (eraId() === 'egypt' ? 1.25 : 1.15) : 1.0;
+  if (streak <= 1) return 1;
+  if (streak === 2) return 1 + (0.12 + lv * 0.03) * volScale * streakPerk;
+  if (streak === 3) return 1 + (0.26 + lv * 0.06) * volScale * streakPerk;
+  if (streak === 4) return 1 + (0.44 + lv * 0.10) * volScale * streakPerk;
+  return 1 + (0.65 + lv * 0.16) * volScale * streakPerk;
+}
+
+function getTrophyCount() { return Object.keys(rootState.trophies).length; }
+function getTrophyMult() { return 1 + getTrophyCount() * 0.04; }
+
+function getTributeBonusPct() {
+  const pb = getPB();
+  let inactiveUnlocked = 0;
+  for (const id of ERA_ORDER) {
+    if (id !== eraId() && rootState.unlockedEras[id]) inactiveUnlocked++;
+  }
+  let wondersBuilt = 0;
+  for (const id of ERA_ORDER) if (rootState.wonders[id]) wondersBuilt++;
+  const rawPct = inactiveUnlocked * 15 + wondersBuilt * 10;
+  return Math.round(rawPct * pb.tributeScale);
+}
+function getTributeMult() { return 1 + getTributeBonusPct() / 100; }
+
+function getShardMult(erSt = state) { return 1 + (erSt.totalShardsEarned || 0) * 0.15; }
+function getSanctumMult(id = eraId(), erSt = state) {
+  const list = E.getEraConfig(id).sanctums;
+  return list[erSt.activeSanctum]?.mult || 1;
+}
+function getPrestigeStakeMult(erSt = state) {
+  const asc = erSt.ascensions || 0;
+  return asc <= 4 ? Math.pow(1.85, asc) : Math.pow(1.85, 4) * Math.pow(2.45, asc - 4);
+}
+function getStakeBase(erSt = state) {
+  const pb = getPB();
+  const sundialBoost = erSt.solarRelics?.rSunDial ? 1.25 : 1.0;
+  return BASE_STAKE * getPrestigeStakeMult(erSt) * Math.pow(1.26, erSt.upg?.lever || 0) * sundialBoost * pb.stakeMult;
+}
+function getGlobalPermMult(id = eraId(), erSt = state) {
+  const momentumMult = 1 + (erSt.astral?.aStreak || 0) * 0.15;
+  const masterySigilMult = Math.pow(1.35, erSt.astral?.aMastery || 0);
+  return getSanctumMult(id, erSt) * getShardMult(erSt) * getTrophyMult() * momentumMult * masterySigilMult * getTributeMult() * getEraMasteryBonusMult();
+}
+function getLiveActiveMult() {
+  const now = performance.now();
+  let m = getGlobalPermMult();
+  if (runtime.bountyBuffUntil > now) m *= 1.5;
+  if (runtime.goldenBuffUntil > now) m *= 2.5;
+  if (isPatronActiveKind('waysBoost')) m *= 2.0;
+  return m;
+}
+function getEffectiveStake() { return getStakeBase() * getLiveActiveMult(); }
+
+function getEraThreshold(id = eraId(), asc = state.ascensions) {
+  return id === 'egypt' ? getPrestigeThreshold(asc) : E.getEraPrestigeThreshold(id, asc);
+}
+function getEraMilestone(id = eraId(), asc = state.ascensions, feats = state.runFeats) {
+  return id === 'egypt' ? getPrestigeMilestone(asc, feats) : E.getEraPrestigeMilestone(id, asc, feats);
+}
+function getPrestigeWinPct(amount) {
+  return (amount / Math.max(1, getEraThreshold())) * 100;
+}
+function getPendingShards() {
+  const thresh = getEraThreshold();
+  if (state.runCredits < thresh) return 0;
+  return Math.max(3, Math.floor(3 * Math.pow(state.runCredits / thresh, 0.42) * (1 + state.ascensions * 0.45)));
+}
+function getPendingPantheonPts() {
+  return 2 + state.ascensions;
+}
+function isPrestigeReady() {
+  const thresh = getEraThreshold();
+  const gate = getEraMilestone();
+  return state.runCredits >= thresh && gate.cur >= gate.req;
+}
+function canBuildWonder(id) {
+  return !rootState.wonders[id] && rootState.unlockedEras[id] && (rootState.eras[id].ascensions || 0) >= ERA_WONDERS[id].reqAsc;
+}
+
+function getUnspentCraftTokens() {
+  const wildLeft = Math.max(0, (state.upg.addWilds || 0) - state.craft.wilds.length);
+  const orbLeft = hasP1() ? Math.max(0, (state.upg.addOrbs || 0) - state.craft.orbs.length) : 0;
+  const relLeft = hasP2() ? Math.max(0, (state.upg.addRelics || 0) - state.craft.relics.length) : 0;
+  return { wildLeft, orbLeft, relLeft, total: wildLeft + orbLeft + relLeft };
+}
+
+let LIVE_BASE_STRIPS = [];
+let LIVE_FS_STRIPS = [];
+let LIVE_MATH = null;
+const ERA_EV_CACHE = { egypt: 0.3835, greece: 0.56, rome: 0.65, norse: 0.54, camelot: 0.62, industrial: 0.62, wwii: 0.62, apollo: 0.64, modern: 0.65 };
+let eraMathJobSeq = 0;
+let eraMathDebounceTimer = null;
+
+function scheduleAsyncEraMath(targetEraId, immediate = false) {
+  eraMathJobSeq++;
+  const jobId = eraMathJobSeq;
+  if (eraMathDebounceTimer) { clearTimeout(eraMathDebounceTimer); eraMathDebounceTimer = null; }
+
+  const startSampling = () => {
+    eraMathDebounceTimer = null;
+    if (jobId !== eraMathJobSeq || eraId() !== targetEraId) return;
+    const stripsB = LIVE_BASE_STRIPS;
+    const stripsF = LIVE_FS_STRIPS;
+    const stSnap = state;
+    const metaSnap = getMeta();
+    const TOTAL = 1200, CHUNK = 200;
+    let done = 0, sumRet = 0, hrHits = 0, fsHits = 0, spHits = 0;
+
+    function runChunk() {
+      if (jobId !== eraMathJobSeq || eraId() !== targetEraId) return;
+      const n = Math.min(CHUNK, TOTAL - done);
+      const res = E.runEraSample(targetEraId, stSnap, stripsB, stripsF, metaSnap, n);
+      done += n;
+      sumRet += (res.rawRtp || 0) * n;
+      hrHits += res.hrHits || 0;
+      fsHits += res.fsHits || 0;
+      spHits += res.spHits || 0;
+
+      if (done < TOTAL) {
+        setTimeout(runChunk, 0);
+        return;
+      }
+      const rawRtp = sumRet / TOTAL;
+      LIVE_MATH = {
+        rawRtp,
+        refBaseWays: rawRtp * 0.6,
+        hrOneIn: hrHits > 0 ? TOTAL / hrHits : Infinity,
+        fsOneIn: fsHits > 0 ? TOTAL / fsHits : Infinity,
+        spOneIn: spHits > 0 ? TOTAL / spHits : Infinity,
+      };
+      ERA_EV_CACHE[targetEraId] = rawRtp || ERA_EV_CACHE[targetEraId];
+      if (typeof onAsyncMathReady === 'function') onAsyncMathReady();
+    }
+    setTimeout(runChunk, 0);
+  };
+
+  eraMathDebounceTimer = setTimeout(startSampling, immediate ? 16 : 240);
+}
+
+function rebuildLiveStripsAndMath(opts = {}) {
+  const id = eraId();
+  const meta = getMeta();
+  if (id === 'egypt') {
+    eraMathJobSeq++;
+    if (eraMathDebounceTimer) { clearTimeout(eraMathDebounceTimer); eraMathDebounceTimer = null; }
+    const built = buildLiveStrips(state, meta);
+    LIVE_BASE_STRIPS = built.base;
+    LIVE_FS_STRIPS = built.fs;
+    LIVE_MATH = computeLiveExactMath(state, LIVE_BASE_STRIPS, LIVE_FS_STRIPS, meta);
+    ERA_EV_CACHE[id] = LIVE_MATH.rawRtp || 0.4;
+  } else {
+    const built = E.buildEraStrips(id, state, meta);
+    LIVE_BASE_STRIPS = built.base;
+    LIVE_FS_STRIPS = built.fs;
+    if (!LIVE_MATH || opts.eraSwitch) {
+      const cached = ERA_EV_CACHE[id] || 0.56;
+      LIVE_MATH = { rawRtp: cached, refBaseWays: cached * 0.6, hrOneIn: Infinity, fsOneIn: Infinity, spOneIn: Infinity };
+    }
+    scheduleAsyncEraMath(id, Boolean(opts.immediate));
+  }
+}
+
+function getPassiveRateForEra(id) {
+  if (!rootState.unlockedEras[id] || id === eraId()) return 0;
+  const erSt = rootState.eras[id];
+  const pb = getPB();
+  const interval = getAutoIntervalMs(erSt);
+  const spinsPerSec = Math.max(0.28, interval ? (1000 / interval) * 0.55 : 0.28);
+  const ev = ERA_EV_CACHE[id] || 0.45;
+  return spinsPerSec * getStakeBase(erSt) * getGlobalPermMult(id, erSt) * ev * 0.5 * pb.tributeScale;
+}
+
+
+export {
+  CABINET_SKINS,
+  ERA_EV_CACHE,
+  LIVE_BASE_STRIPS,
+  LIVE_FS_STRIPS,
+  LIVE_MATH,
+  SPEED_STEPS,
+  activeVolatility,
+  buildWheelLabelsSVG,
+  canBuildWonder,
+  eraCfg,
+  eraHelpers,
+  eraId,
+  eraMathDebounceTimer,
+  eraMathJobSeq,
+  eraMeta,
+  eraVolModes,
+  getActivePatron,
+  getActiveSpinSpeed,
+  getAstralCost,
+  getAutoIntervalMs,
+  getBonusSpeed,
+  getEffAutoLevel,
+  getEffMotorLevel,
+  getEffectiveHoldHitPermille,
+  getEffectivePopPermille,
+  getEffectiveStake,
+  getEraMasteryBonusMult,
+  getEraMasterySpeedMult,
+  getEraMilestone,
+  getEraThreshold,
+  getGlobalPermMult,
+  getHotStreakMult,
+  getLiveActiveMult,
+  getMasteredEraCount,
+  getMeta,
+  getMotorMult,
+  getPB,
+  getPassiveRateForEra,
+  getPendingPantheonPts,
+  getPendingShards,
+  getPrestigeStakeMult,
+  getPrestigeWinPct,
+  getRegularSpinSpeed,
+  getSanctumMult,
+  getShardMult,
+  getStakeBase,
+  getTotalMasteryRanks,
+  getTributeBonusPct,
+  getTributeMult,
+  getTrophyCount,
+  getTrophyMult,
+  getUnspentCraftTokens,
+  hasEmerald,
+  hasMastery,
+  hasP1,
+  hasP2,
+  hasP3,
+  hasP4,
+  hasRuby,
+  hasSapphire,
+  hasSunVault,
+  isAutoBuyUnlocked,
+  isAutoClaimUnlocked,
+  isCabinetSkinUnlocked,
+  isFastBonusUnlocked,
+  isPatronActiveKind,
+  isPrestigeReady,
+  onAsyncMathReady,
+  rebuildLiveStripsAndMath,
+  scaleBonusMs,
+  scheduleAsyncEraMath,
+  setOnAsyncMathReady,
+  unlockedVesselKeys,
+};

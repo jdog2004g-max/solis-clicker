@@ -1,7 +1,7 @@
 {
-  "name": "Solis Clicker — 4-Era Slot Incremental",
+  "name": "Solis Clicker — 10-Era Slot & VIP Casino Incremental",
   "short_name": "Solis Clicker",
-  "description": "Authentic multi-era CSPRNG slot incremental across Ancient Egypt, Greece, Rome, and Norse Valhalla.",
+  "description": "Authentic Web Crypto CSPRNG incremental slot game across 9 historical eras (Ancient Egypt through Modern Silicon Valley) plus X. Grand VIP Blackjack.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
