@@ -886,6 +886,9 @@ const TROPHY_DEFS = [
   { id: 'tVipPerk1',   name: 'High-Roller Privilege', desc: 'Unlock any VIP Crown Perk in Blackjack.',    check: (s, rs) => Object.values(rs?.blackjack?.perks || {}).some((v) => v > 0) },
   { id: 'tVipResort1', name: 'Solis Resort Mogul', desc: 'Build 5 total VIP Resort Wing levels.',         check: (s, rs) => Object.values(rs?.blackjack?.resort || {}).reduce((a, b) => a + b, 0) >= 5 },
   { id: 'tMasteryTrial1', name: 'Mastery Challenger', desc: 'Complete any Era Mastery Challenge (Prestige V+).', check: (s, rs) => Object.values(s?.completedChallenges || {}).some((v) => v > 0) || Object.values(rs?.eras || {}).some((e) => Object.values(e?.completedChallenges || {}).some((v) => v > 0)) },
+  { id: 'tVpHand1',       name: 'Video Poker Debut',  desc: 'Complete your first Grand VIP Video Poker hand.',   check: (s, rs) => (rs?.videopoker?.stats?.hands || 0) >= 1 },
+  { id: 'tVpQuad1',       name: 'Four of a Kind',     desc: 'Hit Four of a Kind (or better) in Video Poker.',    check: (s, rs) => (rs?.videopoker?.stats?.quads || 0) >= 1 },
+  { id: 'tVpRoyal1',      name: 'Royal Flush Legend', desc: 'Hit a Royal Flush in Grand VIP Video Poker!',       check: (s, rs) => (rs?.videopoker?.stats?.royals || 0) >= 1 },
 ];
 
 const MASTERY_CHALLENGES = [

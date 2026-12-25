@@ -5,6 +5,7 @@ import { fmtNum, rootState, saveState } from '../core/state.js';
 import { playCelebration } from '../engine/celebrations.js';
 import { abortActiveSpinOrBonus, checkTrophies, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { clearMobileBonusBanner, scheduleMobileScrollLock } from '../engine/overlays.js';
+import { uiHooks } from '../core/hooks.js';
 import { hideSymbolPopover } from '../engine/reels.js';
 import { ERA_META, ERA_ORDER } from '../math/index.js';
 import { applyEraLayoutAndTheme, closeEraPicker, switchEra, updateEraSwitcherUI, updateHud } from '../ui/panels.js';
@@ -110,9 +111,20 @@ function enterBlackjack(opts = {}) {
   if (!bjRuntime.shoe.length) bjRuntime.shoe = BJ.createShoe();
 
   rootState.inBlackjack = true;
+  rootState.casinoGame = 'blackjack';
   closeEraPicker();
   dom.app.classList.add('mode-blackjack');
+  if (dom.bjWorkspace) dom.bjWorkspace.setAttribute('data-casino-game', 'blackjack');
   dom.app.setAttribute('data-bj-mob', bjRuntime.activeMobView || 'table');
+  if (dom.btnCasinoFloorBj) dom.btnCasinoFloorBj.classList.add('active');
+  if (dom.btnCasinoFloorVp) dom.btnCasinoFloorVp.classList.remove('active');
+  if (dom.bjWorkspace?.querySelector('#vpPaneMachines.active')) {
+    dom.bjWorkspace.querySelectorAll('.bj-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.bjPane === 'bjPaneTables'));
+    dom.bjWorkspace.querySelectorAll('.bj-pane').forEach((p) => p.classList.toggle('active', p.id === 'bjPaneTables'));
+    bjRuntime.activePane = 'bjPaneTables';
+  }
+  const mobTblSpan = dom.bjMobileNav?.querySelector('[data-bj-mob="bjPaneTables"] span');
+  if (mobTblSpan) mobTblSpan.textContent = 'Tables';
   hideSymbolPopover();
   if (!opts.silent) { sfx.unlock(); sfx.chipClink(); }
   saveState();
@@ -126,9 +138,14 @@ function exitBlackjack() {
     showToast('Finish Current Hand', 'Complete your active Blackjack hand before leaving the table!');
     return false;
   }
+  if (uiHooks.isVideoPokerBusy()) {
+    showToast('Finish Current Hand', 'Complete your active Video Poker hand before leaving the VIP floor!');
+    return false;
+  }
   bjRefundPendingBets();
   rootState.inBlackjack = false;
   dom.app.classList.remove('mode-blackjack');
+  if (dom.bjWorkspace) dom.bjWorkspace.removeAttribute('data-casino-game');
   dom.app.removeAttribute('data-bj-mob');
   saveState();
   applyEraLayoutAndTheme();
@@ -768,6 +785,7 @@ async function bjFinishRound() {
   checkTrophies();
   saveState();
   renderBlackjackAll();
+  uiHooks.renderVideoPokerAll();
 }
 
 function bjRebetAndDeal() {
@@ -797,6 +815,7 @@ function bjBreakBank() {
   updateHud();
   saveState();
   renderBlackjackAll();
+  uiHooks.renderVideoPokerAll();
 }
 
 
@@ -937,10 +956,12 @@ function bindBlackjackEvents() {
       dom.app.setAttribute('data-bj-mob', view);
       dom.bjMobileNav.querySelectorAll('.bj-mob-btn').forEach((b) => b.classList.toggle('active', b === btn));
       if (view !== 'table') {
-        bjRuntime.activePane = view;
-        dom.bjWorkspace.querySelectorAll('.bj-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.bjPane === view));
-        dom.bjWorkspace.querySelectorAll('.bj-pane').forEach((p) => p.classList.toggle('active', p.id === view));
+        const mapped = (view === 'bjPaneTables' && rootState.casinoGame === 'videopoker') ? 'vpPaneMachines' : view;
+        bjRuntime.activePane = mapped;
+        dom.bjWorkspace.querySelectorAll('.bj-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.bjPane === mapped));
+        dom.bjWorkspace.querySelectorAll('.bj-pane').forEach((p) => p.classList.toggle('active', p.id === mapped));
         renderBlackjackSidePanels();
+        if (rootState.casinoGame === 'videopoker') uiHooks.renderVideoPokerAll();
       }
       window.scrollTo({ top: 0, behavior: 'instant' });
       scheduleMobileScrollLock();

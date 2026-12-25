@@ -166,7 +166,7 @@ function updateEraSwitcherUI() {
   if (dom.eraBtnBlackjack && dom.eraSubBlackjack) {
     const bj = rootState.blackjack;
     const unlocked = Boolean(bj && bj.unlocked);
-    const active = Boolean(rootState.inBlackjack && unlocked);
+    const active = Boolean(rootState.inBlackjack && rootState.casinoGame !== 'videopoker' && unlocked);
     dom.eraBtnBlackjack.classList.toggle('active', active);
     dom.eraBtnBlackjack.classList.toggle('locked', !unlocked);
     const tEl = dom.eraBtnBlackjack.querySelector('.era-tab-title');
@@ -175,9 +175,21 @@ function updateEraSwitcherUI() {
     else if (active) setText(dom.eraSubBlackjack, 'VIP Active');
     else setText(dom.eraSubBlackjack, `${fmtNum(bj.chips, 0)} Chips`);
   }
+  if (dom.eraBtnVideoPoker && dom.eraSubVideoPoker) {
+    const bj = rootState.blackjack;
+    const unlocked = Boolean(bj && bj.unlocked);
+    const active = Boolean(rootState.inBlackjack && rootState.casinoGame === 'videopoker' && unlocked);
+    dom.eraBtnVideoPoker.classList.toggle('active', active);
+    dom.eraBtnVideoPoker.classList.toggle('locked', !unlocked);
+    const tEl = dom.eraBtnVideoPoker.querySelector('.era-tab-title');
+    if (tEl) setText(tEl, unlocked ? 'XI. Video Poker' : 'XI. Video Poker 🔒');
+    if (!unlocked) setText(dom.eraSubVideoPoker, 'Modern P4');
+    else if (active) setText(dom.eraSubVideoPoker, 'VP Active');
+    else setText(dom.eraSubVideoPoker, `${fmtNum(bj.chips, 0)} Chips`);
+  }
   if (dom.eraPickerTitle && dom.eraPickerSub) {
     if (rootState.inBlackjack) {
-      setText(dom.eraPickerTitle, 'X. Blackjack');
+      setText(dom.eraPickerTitle, rootState.casinoGame === 'videopoker' ? 'XI. Video Poker' : 'X. Blackjack');
       setText(dom.eraPickerSub, `${fmtNum(rootState.blackjack?.chips || 0, 0)} Chips`);
     } else {
       const curId = eraId();

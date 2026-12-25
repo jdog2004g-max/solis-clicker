@@ -33,10 +33,14 @@ const uiHooks = {
   renderTrophies: noop,
   renderSessionChartAndHistory: noop,
 
-  // Blackjack controller (implemented in src/casino/blackjack-ui.js)
+  // Blackjack & Video Poker controllers (implemented in src/casino/*-ui.js)
   enterBlackjack: noop,
   exitBlackjack: () => true,
   syncBlackjackMasteryChips: () => 0,
+  enterVideoPoker: noop,
+  renderVideoPokerAll: noop,
+  isVideoPokerBusy: () => false,
+  refreshCasinoSidePanels: noop,
 };
 
 function registerUiHooks(partial) {

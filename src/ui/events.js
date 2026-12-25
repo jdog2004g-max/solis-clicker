@@ -1,4 +1,5 @@
 import { bjDealHand, bjDouble, bjHit, bjRebetAndDeal, bjRuntime, bjSplit, bjStand, enterBlackjack } from '../casino/blackjack-ui.js';
+import { enterVideoPoker, vpDealOrDraw, vpStartDoubleUp, vpToggleAutoHold, vpToggleHold } from '../casino/videopoker-ui.js';
 import { sfx, syncWakeLock, triggerHaptic } from '../core/audio.js';
 import { $, dom, makeInitialGridForEra, runtime } from '../core/dom.js';
 import { CABINET_SKINS, LIVE_BASE_STRIPS, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, getAstralCost, getEffAutoLevel, getEffectiveStake, getUnspentCraftTokens, hasMastery, hasP1, isAutoBuyUnlocked, isAutoClaimUnlocked, isCabinetSkinUnlocked, isFastBonusUnlocked, isPrestigeReady, rebuildLiveStripsAndMath } from '../core/economy.js';
@@ -22,15 +23,19 @@ function bindAllEvents() {
   if (dom.eraBtnBlackjack) {
     dom.eraBtnBlackjack.addEventListener('click', () => enterBlackjack());
   }
+  if (dom.eraBtnVideoPoker) {
+    dom.eraBtnVideoPoker.addEventListener('click', () => enterVideoPoker());
+  }
 
   const stepUnlockedWing = (dir) => {
     const wings = ERA_ORDER.filter((id) => rootState.unlockedEras[id]);
-    if (rootState.blackjack?.unlocked) wings.push('blackjack');
+    if (rootState.blackjack?.unlocked) wings.push('blackjack', 'videopoker');
     if (wings.length <= 1) return;
-    const curKey = rootState.inBlackjack ? 'blackjack' : eraId();
+    const curKey = rootState.inBlackjack ? (rootState.casinoGame === 'videopoker' ? 'videopoker' : 'blackjack') : eraId();
     const curIdx = Math.max(0, wings.indexOf(curKey));
     const nextKey = wings[(curIdx + dir + wings.length) % wings.length];
     if (nextKey === 'blackjack') enterBlackjack();
+    else if (nextKey === 'videopoker') enterVideoPoker();
     else switchEra(nextKey);
   };
   if (dom.btnEraPrev) dom.btnEraPrev.addEventListener('click', () => { closeEraPicker(); stepUnlockedWing(-1); });
@@ -811,6 +816,18 @@ function bindAllEvents() {
     const tag = document.activeElement && document.activeElement.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
     if (rootState.inBlackjack) {
+      if (rootState.casinoGame === 'videopoker') {
+        if ((ev.code === 'Space' || ev.code === 'Enter') && !ev.repeat) {
+          ev.preventDefault();
+          vpDealOrDraw();
+        } else if (!ev.repeat) {
+          const k = (ev.key || '').toLowerCase();
+          if (k >= '1' && k <= '5') vpToggleHold(Number(k) - 1);
+          else if (k === 'h') vpToggleAutoHold();
+          else if (k === 'd') vpStartDoubleUp();
+        }
+        return;
+      }
       if (ev.code === 'Space' && !ev.repeat) {
         ev.preventDefault();
         if (bjRuntime.phase === 'BETTING') bjDealHand();

@@ -170,5 +170,5 @@ test('index.html exposes all Wave 3 Empire & Mastery Challenge DOM hooks', () =>
   ]) {
     assert.ok(html.includes(`id="${id}"`), `index.html missing #${id}`);
   }
-  assert.ok(html.includes('0 / 30'));
+  assert.ok(html.includes(`0 / ${TROPHY_DEFS.length}`));
 });

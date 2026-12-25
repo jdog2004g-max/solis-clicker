@@ -116,6 +116,10 @@
           <span class="era-tab-title">X. Blackjack 🔒</span>
           <span id="eraSubBlackjack" class="era-tab-sub">Modern P4</span>
         </button>
+        <button id="eraBtnVideoPoker" class="era-tab locked era-tab-vp" data-era="videopoker" type="button">
+          <span class="era-tab-title">XI. Video Poker 🔒</span>
+          <span id="eraSubVideoPoker" class="era-tab-sub">Modern P4</span>
+        </button>
         </div>
       </div>
 
@@ -162,7 +166,7 @@
         <button id="btnWakeLock" class="pill-btn mobile-only-reload" type="button" title="Keep screen awake while Auto-Play is running">Wake Lock: On</button>
         <button id="btnMobileSwipes" class="pill-btn mobile-only-reload active" type="button" title="Top swipe switches Era; bottom swipe switches page tab">Swipes: On</button>
         <button id="btnReloadApp" class="pill-btn mobile-only-reload" type="button" title="Save progress and reload latest version">↻ Refresh App</button>
-        <div id="appVersionBadge" class="app-version-tag" title="Solis Clicker Build Version">Version v47</div>
+        <div id="appVersionBadge" class="app-version-tag" title="Solis Clicker Build Version">Version v48</div>
       </div>
     </header>
 
@@ -671,7 +675,7 @@
               <div id="cabinetSkinsGrid" class="skins-grid"></div>
               <div class="section-h">Temple Trophies</div>
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;">
-                <span>Unlocked: <strong id="trophyCount" style="color:#ffe484;">0 / 30</strong></span>
+                <span>Unlocked: <strong id="trophyCount" style="color:#ffe484;">0 / 33</strong></span>
                 <span>Permanent Bonus: <strong id="trophyBonusVal" style="color:#52e3a4;">+0%</strong></span>
               </div>
               <div id="trophyGrid" class="trophy-grid"></div>
@@ -681,9 +685,15 @@
       </aside>
     </main>
 
-    <!-- X. GRAND VIP BLACKJACK WORKSPACE (Hidden while playing Slots I–IX) -->
-    <main id="blackjackWorkspace" class="bj-workspace" aria-label="Grand VIP Blackjack Salon">
+    <!-- X. GRAND VIP BLACKJACK & XI. VIDEO POKER WORKSPACE (Hidden while playing Slots I–IX) -->
+    <main id="blackjackWorkspace" class="bj-workspace" data-casino-game="blackjack" aria-label="Grand VIP Casino Salon">
       <section class="bj-left-pane">
+        <div id="casinoFloorTabs" class="casino-floor-tabs" role="tablist" aria-label="VIP Casino Floor Games">
+          <button id="btnCasinoFloorBj" class="casino-floor-btn active" type="button">♠ BLACKJACK</button>
+          <button id="btnCasinoFloorVp" class="casino-floor-btn" type="button">♦ VIDEO POKER</button>
+        </div>
+
+        <div id="bjLeftStage" class="casino-stage bj-stage">
         <div class="resource-hud bj-hud">
           <div class="res-box primary">
             <span class="res-label">Blackjack Chips</span>
@@ -783,11 +793,86 @@
             <button id="bjNewBetBtn" class="bj-util-btn" type="button">CHANGE BET</button>
           </div>
         </div>
+        </div><!-- /bjLeftStage -->
+
+        <div id="vpLeftStage" class="casino-stage vp-stage">
+          <div class="resource-hud bj-hud">
+            <div class="res-box primary">
+              <span class="res-label">VIP Chips</span>
+              <span id="vpChipsVal" class="res-val" style="color:#fde047;">0</span>
+              <span id="vpChipsSub" class="res-sub">Crowns: 👑 0</span>
+            </div>
+            <div class="res-box">
+              <span class="res-label">Machine</span>
+              <span id="vpMachineNameVal" class="res-val">9/6 JoB</span>
+              <span id="vpMachineModeLbl" style="font-size:11px;color:#b8a68a;">1-Play · Classic</span>
+            </div>
+            <div class="res-box">
+              <span class="res-label">Denom · Bet</span>
+              <span id="vpDenomVal" class="res-val" style="color:#7dd3fc;">1 / coin</span>
+              <span id="vpBetTotalLbl" style="font-size:11px;color:#b8a68a;">Total Bet: 5</span>
+            </div>
+            <div class="res-box">
+              <span class="res-label">Feature · Bank</span>
+              <span id="vpMultStatusVal" class="res-val" style="color:#52e3a4;">1× Base</span>
+              <span id="vpCrownVal" style="font-size:11px;color:#b8a68a;">Bank Breaks: 0</span>
+            </div>
+          </div>
+
+          <div id="vpCabinet" class="vp-cabinet">
+            <div class="bj-table-top-row">
+              <span id="vpHeaderTag" class="bj-table-tag">9/6 JACKS OR BETTER · 1-PLAY</span>
+              <span id="vpModeBadge" class="vp-mode-badge mode-classic">5-COIN CLASSIC</span>
+            </div>
+
+            <div id="vpPaytable" class="vp-paytable" aria-label="Video Poker Paytable"></div>
+
+            <div id="vpMultiGrid" class="vp-multi-grid" style="display:none;" aria-label="Multi-Play Hands"></div>
+
+            <div class="vp-status-bar">
+              <div id="vpBannerMsg" class="vp-banner-msg">Select your machine &amp; press DEAL</div>
+              <div id="vpHintMsg" class="vp-hint-msg">Tap cards (or press 1–5) to HOLD, then press DRAW!</div>
+            </div>
+
+            <div id="vpCardsRow" class="vp-cards-row" aria-label="Main 5 Cards"></div>
+
+            <div id="vpDoublePanel" class="vp-double-panel" style="display:none;" aria-label="Hi-Lo Double Up Gamble">
+              <div class="vp-double-head">DOUBLE UP — BEAT THE DEALER CARD</div>
+              <div class="vp-double-stage">
+                <div class="vp-double-dealer">
+                  <span class="vp-double-lbl">DEALER</span>
+                  <div id="vpDoubleDealerSlot" class="vp-double-card static"></div>
+                </div>
+                <div id="vpDoublePickRow" class="vp-double-pick-row"></div>
+              </div>
+              <div id="vpDoubleInfo" class="vp-double-info"></div>
+              <button id="vpDoubleCollectBtn" class="bj-util-btn vp-collect-btn" type="button">COLLECT</button>
+            </div>
+
+            <div class="vp-controls-bar">
+              <div class="vp-denom-wrap">
+                <span class="vp-ctrl-lbl">COIN</span>
+                <div id="vpDenomRack" class="vp-denom-rack"></div>
+              </div>
+              <div class="vp-action-row">
+                <button id="vpAutoHoldBtn" class="bj-util-btn vp-autohold-btn" type="button">Auto-Hold: OFF</button>
+                <button id="vpDoubleBtn" class="bj-act-btn bj-btn-gold vp-double-btn" type="button" style="display:none;">DOUBLE UP</button>
+                <button id="vpDealDrawBtn" class="vp-deal-btn" type="button">DEAL</button>
+              </div>
+            </div>
+
+            <div id="vpRebuyBar" class="bj-rebuy-bar" style="display:none;">
+              <span>Running low on VIP Chips?</span>
+              <button id="vpRebuyBtn" class="bj-util-btn" type="button">Lounge Comp (+100 Chips)</button>
+            </div>
+          </div>
+        </div><!-- /vpLeftStage -->
       </section>
 
-      <aside class="right-pane bj-right-pane" aria-label="VIP Tables, Salon Cosmetics, Mastery Chips and Casino Stats">
+      <aside class="right-pane bj-right-pane" aria-label="VIP Tables, Video Poker Machines, Salon Cosmetics, Mastery Chips and Casino Stats">
         <nav class="shop-tabs bj-shop-tabs" role="tablist">
-          <button class="bj-tab-btn active" data-bj-pane="bjPaneTables" type="button">Tables</button>
+          <button id="bjTablesTabBtn" class="bj-tab-btn bj-only-tab active" data-bj-pane="bjPaneTables" type="button">Tables</button>
+          <button id="vpMachinesTabBtn" class="bj-tab-btn vp-only-tab" data-bj-pane="vpPaneMachines" type="button">Machines</button>
           <button class="bj-tab-btn" data-bj-pane="bjPaneEmpire" type="button">Empire</button>
           <button class="bj-tab-btn" data-bj-pane="bjPaneCosmetics" type="button">Salon</button>
           <button class="bj-tab-btn" data-bj-pane="bjPaneMastery" type="button">Mastery</button>
@@ -810,6 +895,27 @@
             </div>
             <div class="section-h">5 Escalating VIP Tables</div>
             <div id="bjTablesList" class="bj-tables-list"></div>
+          </div>
+
+          <div id="vpPaneMachines" class="bj-pane">
+            <div class="bj-bank-card">
+              <div class="bj-bank-top">
+                <span class="bj-bank-kicker">GRAND MASTERY · BREAK THE BANK</span>
+                <span id="vpBankCount" class="bj-bank-badge">×0</span>
+              </div>
+              <div id="vpBankDesc" class="bj-bank-desc">Reach 25.0M Chips to Break the Bank — scales all VIP tables &amp; Video Poker denoms!</div>
+              <div class="bounty-bar-row">
+                <div class="bounty-track"><div id="vpBankFill" class="bounty-fill"></div></div>
+                <span id="vpBankProgTxt" style="font-family:var(--font-mono);font-size:11px;color:#d6c3a1;">0%</span>
+                <button id="vpBankBreakBtn" class="buy-btn" type="button" disabled style="min-width:82px;padding:4px 8px;">BREAK</button>
+              </div>
+            </div>
+            <div class="section-h">Paytable Variants</div>
+            <div id="vpVariantsList" class="bj-tables-list"></div>
+            <div class="section-h">Multi-Hand Cabinets</div>
+            <div id="vpPlayCountsList" class="bj-tables-list"></div>
+            <div class="section-h">Feature Engines (STP · Ultimate X · Dream Card)</div>
+            <div id="vpModesList" class="bj-tables-list"></div>
           </div>
 
           <div id="bjPaneEmpire" class="bj-pane">
@@ -850,6 +956,10 @@
             <div id="bjStatsGrid" class="kpi-grid"></div>
             <div class="section-h">High-Roller Hall of Fame (Last 20)</div>
             <div id="bjHallOfFame" class="big-hits-list"></div>
+            <div class="section-h">Grand Video Poker Stats</div>
+            <div id="vpStatsGrid" class="kpi-grid"></div>
+            <div class="section-h">Video Poker Hall of Fame (Last 20)</div>
+            <div id="vpHallOfFame" class="big-hits-list"></div>
           </div>
         </div>
       </aside>

@@ -1,6 +1,8 @@
 import { registerUiHooks } from './core/hooks.js';
 import { SolisBlackjack } from './casino/blackjack-engine.js';
-import { bindBlackjackEvents, enterBlackjack, exitBlackjack, syncBlackjackMasteryChips } from './casino/blackjack-ui.js';
+import { bindBlackjackEvents, enterBlackjack, exitBlackjack, renderBlackjackSidePanels, syncBlackjackMasteryChips } from './casino/blackjack-ui.js';
+import { SolisVideoPoker } from './casino/videopoker-engine.js';
+import { bindVideoPokerEvents, enterVideoPoker, isVideoPokerBusy, renderVideoPokerAll } from './casino/videopoker-ui.js';
 import { dom, runtime } from './core/dom.js';
 import { LIVE_BASE_STRIPS, activeVolatility, eraCfg, eraHelpers, eraMeta, getEffectiveStake, hasP1, isPrestigeReady, rebuildLiveStripsAndMath, setOnAsyncMathReady } from './core/economy.js';
 import { initPWA } from './core/pwa.js';
@@ -43,12 +45,17 @@ registerUiHooks({
   enterBlackjack,
   exitBlackjack,
   syncBlackjackMasteryChips,
+  enterVideoPoker,
+  renderVideoPokerAll,
+  isVideoPokerBusy,
+  refreshCasinoSidePanels: renderBlackjackSidePanels,
 });
 
 // Expose pure engines for debugging & console inspection
 window.SolisMath = SolisMath;
 window.SolisEras = SolisEras;
 window.SolisBlackjack = SolisBlackjack;
+window.SolisVideoPoker = SolisVideoPoker;
 window.SolisFX = { playCelebration, stopCelebration, getCelebrationConfig };
 
 // Break economy -> UI circular call for async era Monte Carlo math completion
@@ -57,9 +64,10 @@ setOnAsyncMathReady(() => {
   if (runtime.activeTab === 'paneMath') renderLiveMathTab();
 });
 
-// Wire UI & Blackjack event listeners before boot sequence
+// Wire UI & Casino event listeners before boot sequence
 bindAllEvents();
 bindBlackjackEvents();
+bindVideoPokerEvents();
 
 // Boot Sequence
 applyFxModeUI();
@@ -117,7 +125,8 @@ checkOfflineProgress();
 startRollingCreditsLoop();
 syncBlackjackMasteryChips(false);
 if (rootState.inBlackjack && rootState.blackjack?.unlocked) {
-  enterBlackjack({ silent: true });
+  if (rootState.casinoGame === 'videopoker') enterVideoPoker({ silent: true });
+  else enterBlackjack({ silent: true });
 } else {
   updateEraSwitcherUI();
 }

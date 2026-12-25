@@ -1,6 +1,7 @@
 import { SolisEras as E } from '../eras/index.js';
 import { ASTRAL_PERKS, ERA_ORDER, MASTERY_CHALLENGES, PATRON_GODS, SOLAR_RELIC_DEFS } from '../math/index.js';
 import { RESORT_WINGS, VIP_PERKS } from '../casino/blackjack-engine.js';
+import { VP_MODES, VP_PLAY_COUNTS, VP_VARIANTS } from '../casino/videopoker-engine.js';
 
 /* =========================================================================
    1. MULTI-ERA STATE PERSISTENCE, V3 MIGRATION & FORMATTING
@@ -209,14 +210,101 @@ function hydrateBlackjackState(raw, modernWonderBuilt) {
   };
 }
 
+function defaultVideoPokerState() {
+  return {
+    activeVariant: 'job',
+    unlockedVariants: { job: true },
+    activeMode: 'classic',
+    unlockedModes: { classic: true },
+    activePlayCount: 1,
+    unlockedPlayCounts: { 1: true },
+    denomIdx: 0,
+    autoHold: false,
+    uxMults: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    stats: {
+      hands: 0,
+      deals: 0,
+      wins: 0,
+      quads: 0,
+      royals: 0,
+      dreamCards: 0,
+      stpHits: 0,
+      doubleWins: 0,
+      biggestWin: 0,
+      netProfit: 0,
+    },
+    bigHands: [],
+  };
+}
+
+function hydrateVideoPokerState(raw) {
+  const def = defaultVideoPokerState();
+  const p = (raw && typeof raw === 'object') ? raw : {};
+  const validVarIds = new Set(VP_VARIANTS.map((v) => v.id));
+  const validModeIds = new Set(VP_MODES.map((m) => m.id));
+  const validCounts = new Set(VP_PLAY_COUNTS.map((c) => c.count));
+
+  const unlockedVariants = { job: true };
+  if (p.unlockedVariants && typeof p.unlockedVariants === 'object') {
+    for (const [k, v] of Object.entries(p.unlockedVariants)) {
+      if (v && validVarIds.has(k)) unlockedVariants[k] = true;
+    }
+  }
+  const activeVariant = unlockedVariants[p.activeVariant] ? p.activeVariant : 'job';
+
+  const unlockedModes = { classic: true };
+  if (p.unlockedModes && typeof p.unlockedModes === 'object') {
+    for (const [k, v] of Object.entries(p.unlockedModes)) {
+      if (v && validModeIds.has(k)) unlockedModes[k] = true;
+    }
+  }
+  const activeMode = unlockedModes[p.activeMode] ? p.activeMode : 'classic';
+
+  const unlockedPlayCounts = { 1: true };
+  if (p.unlockedPlayCounts && typeof p.unlockedPlayCounts === 'object') {
+    for (const [k, v] of Object.entries(p.unlockedPlayCounts)) {
+      const n = Number(k);
+      if (v && validCounts.has(n)) unlockedPlayCounts[n] = true;
+    }
+  }
+  const reqCount = Number(p.activePlayCount);
+  const activePlayCount = unlockedPlayCounts[reqCount] ? reqCount : 1;
+
+  const denomIdx = (typeof p.denomIdx === 'number' && Number.isFinite(p.denomIdx))
+    ? Math.max(0, Math.min(5, Math.floor(p.denomIdx)))
+    : 0;
+
+  const uxMults = Array.from({ length: 10 }, (_, i) => {
+    const v = Number(Array.isArray(p.uxMults) ? p.uxMults[i] : 1);
+    return (Number.isFinite(v) && v >= 1 && v <= 12) ? Math.floor(v) : 1;
+  });
+
+  return {
+    ...def,
+    activeVariant,
+    unlockedVariants,
+    activeMode,
+    unlockedModes,
+    activePlayCount,
+    unlockedPlayCounts,
+    denomIdx,
+    autoHold: Boolean(p.autoHold),
+    uxMults,
+    stats: { ...def.stats, ...(p.stats && typeof p.stats === 'object' ? p.stats : {}) },
+    bigHands: Array.isArray(p.bigHands) ? p.bigHands.slice(0, 20) : [],
+  };
+}
+
 function defaultRootState() {
   return {
     version: 5,
     activeEra: 'egypt',
     inBlackjack: false,
+    casinoGame: 'blackjack',
     unlockedEras: { egypt: true, greece: false, rome: false, norse: false, camelot: false, industrial: false, wwii: false, apollo: false, modern: false },
     wonders: { egypt: false, greece: false, rome: false, norse: false, camelot: false, industrial: false, wwii: false, apollo: false, modern: false },
     blackjack: defaultBlackjackState(),
+    videopoker: defaultVideoPokerState(),
     pantheon: { points: 0, totalPoints: 0, nodes: {} },
     trophies: {},
     autoStops: { onBonus: false, onBigWin: false, onPrestige: false },
@@ -358,7 +446,9 @@ function hydrateRootState(p) {
       : (eras[activeEra]?.fastBonusOn ? 'fast' : 'interactive'),
     buyMode: (p.buyMode === '5' || p.buyMode === 'all') ? p.buyMode : '1',
     blackjack: hydrateBlackjackState(p.blackjack, wonders.modern),
-    inBlackjack: Boolean((p.inBlackjack || p.activeEra === 'blackjack') && (p.blackjack?.unlocked || wonders.modern)),
+    videopoker: hydrateVideoPokerState(p.videopoker),
+    casinoGame: p.casinoGame === 'videopoker' ? 'videopoker' : 'blackjack',
+    inBlackjack: Boolean((p.inBlackjack || p.activeEra === 'blackjack' || p.activeEra === 'videopoker') && (p.blackjack?.unlocked || wonders.modern)),
     eras,
     lastSavedAt: p.lastSavedAt || Date.now(),
   };
@@ -450,11 +540,13 @@ export {
   SUFFIXES,
   decodeSaveCodeOrJson,
   defaultBlackjackState,
+  defaultVideoPokerState,
   defaultEraState,
   defaultRootState,
   encodeSaveCode,
   fmtNum,
   hydrateBlackjackState,
+  hydrateVideoPokerState,
   hydrateEraState,
   hydrateRootState,
   loadRootState,
