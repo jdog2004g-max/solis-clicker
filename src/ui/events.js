@@ -5,7 +5,7 @@ import { $, dom, makeInitialGridForEra, runtime } from '../core/dom.js';
 import { CABINET_SKINS, LIVE_BASE_STRIPS, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, getAstralCost, getEffAutoLevel, getEffectiveStake, getUnspentCraftTokens, hasMastery, hasP1, isAutoBuyUnlocked, isAutoClaimUnlocked, isCabinetSkinUnlocked, isFastBonusUnlocked, isPrestigeReady, rebuildLiveStripsAndMath } from '../core/economy.js';
 import { forceRefreshApp } from '../core/pwa.js';
 import { STORAGE_KEY, decodeSaveCodeOrJson, defaultRootState, encodeSaveCode, fmtNum, hydrateRootState, rootState, saveState, scheduleSaveState, setRootState, state } from '../core/state.js';
-import { applyFxModeUI, awardCredits, checkTrophies, claimBounty, getBonusMode, showToast, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
+import { abortActiveSpinOrBonus, applyFxModeUI, awardCredits, checkTrophies, claimBounty, getBonusMode, showToast, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { activateShopPane, applyMobileControlsUI, applyMobileSwipesUI, clearWorkspaceSwipeStyles, dismissCabinetOverlay, runMobileSwipeTransition, scheduleMobileScrollLock, setMobileView, updateSmartStopsUI } from '../engine/overlays.js';
 import { buildGrid, drawActiveOrbPrize, getPinnedPopoverCell, hideSymbolPopover, renderStaticGrid, sampleStops, setPinnedPopoverCell, showSymbolPopover } from '../engine/reels.js';
 import { resetBaseModeHeader } from '../engine/overlays.js';
@@ -615,11 +615,20 @@ function bindAllEvents() {
         showToast('Invalid Save JSON', 'Save must be a valid Solis Clicker JSON object.');
         return;
       }
+      abortActiveSpinOrBonus();
       setRootState(hydrateRootState(parsed));
+      const wantCasino = Boolean(rootState.inBlackjack && rootState.blackjack?.unlocked);
+      const wantVp = rootState.casinoGame === 'videopoker';
+      rootState.inBlackjack = false;
+      dom.app.classList.remove('mode-blackjack');
       runtime.displayCredits = state.credits;
+      runtime.hotStreak = 0; runtime.recentEarnings = [];
+      runtime.bountyBuffUntil = 0; runtime.goldenBuffUntil = 0; runtime.resonanceBuffUntil = 0;
+      runtime.patronActiveUntil = 0; runtime.patronCooldownUntil = 0; runtime.patronActiveKind = null;
+      runtime.pendingVolatility = null; runtime.activeFeatureMask = 0;
+      runtime.activeRuneSpots = null; runtime.activeRadarLocks = null; runtime.activeLockedSplits = null;
       runtime.wasPrestigeReady = isPrestigeReady();
       runtime.sessionPoints = [state.runCredits];
-      runtime.activeRuneSpots = null;
       runtime.currentGrid = makeInitialGridForEra(eraId());
       importModalEl.classList.remove('open');
 
@@ -640,7 +649,11 @@ function bindAllEvents() {
       renderUpgrades(); renderCraftTab(); renderPrestigeTab(); renderPantheonTab(); renderLiveMathTab(); renderTrophies(); renderStats();
       updateVesselsUI(); updateSpinDeckUI(); updateHud(); updateTabNotificationDots(); resetBaseModeHeader();
       saveState();
-      showToast('Save Imported!', `Restored ${eraMeta().name} & Pantheon progress cleanly.`);
+      if (wantCasino) {
+        if (wantVp) enterVideoPoker({ silent: true });
+        else enterBlackjack({ silent: true });
+      }
+      showToast('Save Imported!', wantCasino ? `Restored Wing X ${wantVp ? 'Video Poker' : 'Blackjack'} cleanly.` : `Restored ${eraMeta().name} & Pantheon progress cleanly.`);
     } catch {
       showToast('Invalid Save JSON', 'Could not parse JSON — check for missing braces.');
     }
@@ -654,11 +667,16 @@ function bindAllEvents() {
       setTimeout(() => { if (performance.now() >= runtime.resetConfirmUntil) dom.btnHardReset.textContent = 'Hard Reset All Progress'; }, 5100);
       return;
     }
+    abortActiveSpinOrBonus();
     window.localStorage.removeItem(STORAGE_KEY);
     setRootState(defaultRootState());
+    dom.app.classList.remove('mode-blackjack');
     runtime.displayCredits = 0; runtime.hotStreak = 0; runtime.recentEarnings = []; runtime.resetConfirmUntil = 0;
+    runtime.bountyBuffUntil = 0; runtime.goldenBuffUntil = 0; runtime.resonanceBuffUntil = 0;
     runtime.patronActiveUntil = 0; runtime.patronCooldownUntil = 0; runtime.patronActiveKind = null;
-    runtime.wasPrestigeReady = false; runtime.sessionPoints = [0]; runtime.activeRuneSpots = null;
+    runtime.pendingVolatility = null; runtime.activeFeatureMask = 0;
+    runtime.wasPrestigeReady = false; runtime.sessionPoints = [0];
+    runtime.activeRuneSpots = null; runtime.activeRadarLocks = null; runtime.activeLockedSplits = null;
     runtime.currentGrid = makeInitialGridForEra('egypt');
     dom.btnHardReset.textContent = 'Hard Reset All Progress';
     rebuildLiveStripsAndMath(); applyEraLayoutAndTheme(); applyProgressiveRevealUI(); updateSpeedDialsUI();

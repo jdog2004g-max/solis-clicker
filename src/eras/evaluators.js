@@ -888,10 +888,11 @@ function evaluateApolloGrid(rawGrid, h, globalMult = 1, stake = 1, opts = {}) {
 }
 
 function rollModernWildMult(h, isGolden = false, minMult = 2) {
+  const lv = Math.max(0, (h && h.upg && h.upg.wildMult) || 0);
+  const patronAdd = (h && h.patronWildAdd) || 0;
   const r = csprngInt(100);
-  const hasWM = ((h && h.upg && h.upg.wildMult) || 0) > 0;
-  const base = r < (hasWM ? 42 : 55) ? 2 : (r < (hasWM ? 78 : 86) ? 3 : 5);
-  const m = Math.max(minMult, base);
+  const base = r < (lv > 0 ? 42 : 55) ? 2 : (r < (lv > 0 ? 78 : 86) ? 3 : 5);
+  const m = Math.max(minMult, base + lv) + patronAdd;
   return isGolden ? m * 2 : m;
 }
 

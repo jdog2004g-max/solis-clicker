@@ -1,12 +1,12 @@
 import { getSymbolSVG } from '../core/artwork-egypt.js';
 import { sfx, triggerHaptic } from '../core/audio.js';
 import { dom, runtime } from '../core/dom.js';
-import { eraCfg, eraHelpers, eraId, eraMeta, getActivePatron, getActiveSpinSpeed, getBonusSpeed, getEffectiveStake, getMotorMult, hasMastery, hasP1, hasP2, isPatronActiveKind, scaleBonusMs } from '../core/economy.js';
+import { eraCfg, eraHelpers, eraId, eraMeta, getActiveSpinSpeed, getBonusSpeed, getEffectiveStake, getMotorMult, hasMastery, hasP1, hasP2, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, state } from '../core/state.js';
 import { abortablePromise, adjustActiveFxParticles, getActiveFxParticles, getCellHeight, getParticleBudget, getViewportCenter, sleep, spawnParticleBurst, triggerCabinetShake } from './fx-bounties.js';
 import { ensureMobilePlayForBonus } from './overlays.js';
 import { SolisEras as E } from '../eras/index.js';
-import { BASE_STAKE, FEATURE_INFO, ORB_TABLE, SolisMath as M, csprngInt, drawOrbPrize } from '../math/index.js';
+import { FEATURE_INFO, ORB_TABLE, SolisMath as M, csprngInt, drawOrbPrize } from '../math/index.js';
 
 /* =========================================================================
    8. DYNAMIC 5×3 / 6×4 / 5×4 REEL RENDERING & CLOSE-CALL SUSPENSE
@@ -35,7 +35,7 @@ function getOrbCreditValue(prize, stake) {
   const jpTable = eraCfg().jackpots;
   const hsScale = E.getHoldOrbScale(id);
   const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
-  const patronOrbMult = (getActivePatron().passive?.orbMult || 1) * (isPatronActiveKind('holdBoost') ? 1.3 : 1);
+  const patronOrbMult = h.patronOrbMult || 1;
   if (prize.tier) {
     const baseSeed = jpTable[prize.tier].seed * (prize.tier === 'GRAND' || prize.tier === 'SUPER' ? superSeedBoost : 1.0);
     return (baseSeed + (state.progMults[prize.tier] || 0)) * h.jackpotMult * hsScale * stake * patronOrbMult;
@@ -734,7 +734,7 @@ async function animateNorseClusterStep(stp, orbMap, wildMult, stake, streakMult,
   spawnGridWinPopup(struck, `+${fmtNum(stepDisplayWin)} Rn${peakSpot >= 2 ? ` · ${peakSpot}× RUNE` : ''}`);
   const symMeta = eraCfg().symMeta;
   const topW = [...stp.wins].sort((a, b) => b.payout - a.payout).slice(0, 2);
-  const msg = topW.map((w) => `${w.size}× ${(symMeta[w.sym] || w.sym).toUpperCase()}${w.spotMultSum > 1 ? ` (${w.spotMultSum}× RUNES)` : ''}`).join('  ·  ');
+  const msg = topW.map((w) => `${w.count}× ${(symMeta[w.sym] || w.sym).toUpperCase()}${w.spotMult > 1 ? ` (${w.spotMult}× RUNES)` : ''}`).join('  ·  ');
   dom.winTickerMsg.textContent = `${msg}  [CLUSTER ×${stepIdx + 1}${streakMult > 1.001 ? ` + Streak ${streakMult.toFixed(2)}×` : ''}]`;
 
   await sleep(Math.round(165 / speedFactor));
@@ -1213,14 +1213,13 @@ function showSymbolPopover(sym, anchorEl) {
     const counts = Object.keys(pays).map(Number).sort((a, b) => b - a);
     rowsHtml = `<div class="sym-pop-rows">${counts.map((cnt) => {
       const boost = isNorse
-        ? (cnt >= 10 ? h.fiveKindBoost : cnt >= 7 ? h.fourKindBoost : h.lowKindBoost)
+        ? (cnt >= 9 ? h.fiveKindBoost : cnt >= 7 ? h.fourKindBoost : h.lowKindBoost)
         : isInd
           ? (cnt >= 12 ? h.fiveKindBoost : cnt >= 10 ? h.fourKindBoost : h.lowKindBoost)
           : (cnt >= 5 ? h.fiveKindBoost : cnt === 4 ? h.fourKindBoost : h.lowKindBoost);
-      const denom = (isNorse || isInd) ? M.BASE_COST : BASE_STAKE;
       const mult = isModern
-        ? pays[cnt] * (h.baseEraMult || 1) * h.payMult
-        : (pays[cnt] / denom) * h.payMult * boost;
+        ? pays[cnt] * h.baseEraMult * h.payMult
+        : (pays[cnt] / M.BASE_COST) * h.baseEraMult * h.payMult * boost;
       const amt = mult * stake;
       const lbl = isNorse ? `${cnt}+ cluster` : isInd ? `${cnt}+ anywhere` : isModern ? `${cnt}× payline` : `${cnt}× of a kind`;
       return `<div class="sym-pop-row"><span>${lbl}</span><strong>${fmtNum(amt)} ${meta.currencyShort} (${mult.toFixed(2)}×)</strong></div>`;

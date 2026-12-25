@@ -121,7 +121,7 @@ async function runSunVaultBonus(grid, orbPrizes, stake) {
         if (didHit) {
           if (csprngInt(1000) < specialPermille) {
             const sp = E.drawEraHoldSpecial('egypt', livesState.maxLives < 5);
-            const res = E.resolveEraHoldSpecial('egypt', sp, c, r, 5, 3, locked, stake, h, livesState, JACKPOTS, state.progMults);
+            const res = E.resolveEraHoldSpecial('egypt', sp, c, r, 5, 3, locked, stake * (h.patronOrbMult || 1), h, livesState, JACKPOTS, state.progMults);
             item = res.item;
             if (item.tier) hitTiers.add(item.tier);
             for (const tk of res.targets) boostedSet.add(tk);

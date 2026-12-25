@@ -620,7 +620,7 @@ function resolveMultiHandDraw(initialCards, holdMask, baseDeckRemaining, opts = 
   const usesUx = modeId === 'ultimatex' || modeId === 'uxDreamGold';
 
   const hands = [];
-  const nextUxMults = Array(10).fill(1);
+  const nextUxMults = Array.from({ length: 10 }, (_, idx) => Math.max(1, Number(activeMults[idx]) || 1));
   let totalPayout = 0;
   let winCount = 0;
   let bestHand = null;

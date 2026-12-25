@@ -283,7 +283,7 @@ async function runDataVaultBonus(initCoords, stake) {
           if (didHit) {
             if (csprngInt(1000) < specialPermille) {
               const sp = E.drawEraHoldSpecial('modern', livesState.maxLives < 5);
-              const res = E.resolveEraHoldSpecial('modern', sp, c, r, 3, 3, locked, stake * layerMult, h, livesState, jp, state.progMults);
+              const res = E.resolveEraHoldSpecial('modern', sp, c, r, 3, 3, locked, stake * layerMult * (h.patronOrbMult || 1), h, livesState, jp, state.progMults);
               item = res.item;
               if (item.tier) hitTiers.add(item.tier);
               if (res.targets && res.targets.length) for (const tk of res.targets) boostedSet.add(tk);
@@ -516,6 +516,7 @@ async function runPenthouseElevatorBonus(stake) {
   if (state.fastBonusOn) {
     const res = E.simPenthouseElevatorFast(LIVE_FS_STRIPS, h, stake, state.progMults);
     state.runFeats.elevators = (state.runFeats.elevators || 0) + 1;
+    advanceBounty('elevators', 1);
     if (res.tier !== 'SUPER_FS' && jp[res.tier]) state.progMults[res.tier] = 0;
     const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
     recordBigHit(res.tier === 'GRAND' ? 'jackpot' : 'bonus', `Penthouse Elevator (${res.tier})`, res.total);
@@ -625,6 +626,7 @@ async function runPenthouseElevatorBonus(stake) {
     });
   }
   state.runFeats.elevators = (state.runFeats.elevators || 0) + 1;
+  advanceBounty('elevators', 1);
   recordBigHit(resTier === 'GRAND' ? 'jackpot' : 'bonus', `Penthouse Elevator (${resTier})`, total);
   checkAutoSmartStop('onBonus', `Penthouse Elevator completed (+${fmtNum(total)} Dc)!`);
   uiHooks.updateHud();

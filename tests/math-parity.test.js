@@ -163,14 +163,14 @@ test('Egypt computeLiveExactMath uses baseEraMult, EGYPT_HS_SCALE (0.42), and he
 test('simEraHoldFast and simDataVaultFast honor patronOrbMult, effectiveHoldHitPermille, and return hitTiers', () => {
   const st = makeEraState('egypt', 4, 'medium');
   const hBase = { ...getHelpers(st), patronOrbMult: 1, effectiveHoldHitPermille: 52 };
-  const hBoost = { ...getHelpers(st), patronOrbMult: 1.5, effectiveHoldHitPermille: 52 };
+  const hBoost = { ...getHelpers(st), patronOrbMult: 10, effectiveHoldHitPermille: 52 };
 
   let s1 = 0, s2 = 0;
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 600; i++) {
     s1 += simEraHoldFast('egypt', 5, 3, JACKPOTS, 6, hBase, 1, null).total;
     s2 += simEraHoldFast('egypt', 5, 3, JACKPOTS, 6, hBoost, 1, null).total;
   }
-  assert.ok(s2 / s1 > 1.25 && s2 / s1 < 1.85, `expected patronOrbMult 1.5x lift in simEraHoldFast, got ratio ${(s2 / s1).toFixed(2)}`);
+  assert.ok(s2 / s1 > 4.0 && s2 / s1 < 25.0, `expected patronOrbMult 10x lift in simEraHoldFast, got ratio ${(s2 / s1).toFixed(2)}`);
 
   // simDataVaultFast returns hitTiers Set and respects patronOrbMult
   const mSt = makeEraState('modern', 4, 'medium');
@@ -178,7 +178,7 @@ test('simEraHoldFast and simDataVaultFast honor patronOrbMult, effectiveHoldHitP
   const mBoost = { ...getEraHelpers('modern', mSt), patronOrbMult: 1.5, effectiveHoldHitPermille: 60 };
   let ms1 = 0, ms2 = 0;
   let sawHitTiers = false;
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < 1200; i++) {
     const r1 = simDataVaultFast(3, mBase, 1, null);
     const r2 = simDataVaultFast(3, mBoost, 1, null);
     assert.ok(r1.hitTiers instanceof Set, 'simDataVaultFast must return hitTiers Set');

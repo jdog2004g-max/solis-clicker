@@ -115,7 +115,7 @@ async function runPoseidonCollectorBonus(initPearlCoords, stake) {
         if (didHit) {
           if (csprngInt(1000) < specialPermille) {
             const sp = E.drawEraHoldSpecial('greece', livesState.maxLives < 5);
-            const res = E.resolveEraHoldSpecial('greece', sp, c, r, 6, 4, locked, stake, h, livesState, jp, state.progMults);
+            const res = E.resolveEraHoldSpecial('greece', sp, c, r, 6, 4, locked, stake * (h.patronOrbMult || 1), h, livesState, jp, state.progMults);
             item = res.item;
             if (item.tier) hitTiers.add(item.tier);
             for (const tk of res.targets) boostedSet.add(tk);

@@ -1,8 +1,8 @@
 import { registerUiHooks } from './core/hooks.js';
 import { SolisBlackjack } from './casino/blackjack-engine.js';
-import { bindBlackjackEvents, enterBlackjack, exitBlackjack, renderBlackjackSidePanels, syncBlackjackMasteryChips } from './casino/blackjack-ui.js';
+import { bindBlackjackEvents, bjRefundPendingBets, enterBlackjack, exitBlackjack, isBlackjackBusy, renderBlackjackSidePanels, syncBlackjackMasteryChips } from './casino/blackjack-ui.js';
 import { SolisVideoPoker } from './casino/videopoker-engine.js';
-import { bindVideoPokerEvents, enterVideoPoker, isVideoPokerBusy, renderVideoPokerAll } from './casino/videopoker-ui.js';
+import { bindVideoPokerEvents, enterVideoPoker, isVideoPokerBusy, refreshVideoPokerTick, renderVideoPokerAll } from './casino/videopoker-ui.js';
 import { dom, runtime } from './core/dom.js';
 import { LIVE_BASE_STRIPS, activeVolatility, eraCfg, eraHelpers, eraMeta, getEffectiveStake, hasP1, isPrestigeReady, rebuildLiveStripsAndMath, setOnAsyncMathReady } from './core/economy.js';
 import { initPWA } from './core/pwa.js';
@@ -44,10 +44,13 @@ registerUiHooks({
   renderSessionChartAndHistory,
   enterBlackjack,
   exitBlackjack,
+  isBlackjackBusy,
+  refundBlackjackPendingBets: bjRefundPendingBets,
   syncBlackjackMasteryChips,
   enterVideoPoker,
   renderVideoPokerAll,
   isVideoPokerBusy,
+  refreshVideoPokerTick,
   refreshCasinoSidePanels: renderBlackjackSidePanels,
 });
 

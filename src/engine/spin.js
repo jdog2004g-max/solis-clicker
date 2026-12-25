@@ -865,12 +865,16 @@ function gameTick() {
   if (rootState.inBlackjack) {
     if (!document.hidden) {
       uiHooks.updateEraSwitcherUI();
-      if (dom.bjChipsVal) dom.bjChipsVal.textContent = fmtNum(rootState.blackjack.chips, 0);
-      if (dom.bjChipsSub) {
-        const pChips = getVipBonuses().passiveChipsPerSec;
-        dom.bjChipsSub.textContent = pChips > 0
-          ? `Mastery: +${fmtNum(rootState.blackjack.totalMasteryChipsEarned, 0)} · +${fmtNum(pChips, 0)}/s`
-          : `Mastery: +${fmtNum(rootState.blackjack.totalMasteryChipsEarned, 0)}`;
+      if (rootState.casinoGame === 'videopoker') {
+        uiHooks.refreshVideoPokerTick();
+      } else {
+        if (dom.bjChipsVal) dom.bjChipsVal.textContent = fmtNum(rootState.blackjack.chips, 0);
+        if (dom.bjChipsSub) {
+          const pChips = getVipBonuses().passiveChipsPerSec;
+          dom.bjChipsSub.textContent = pChips > 0
+            ? `Mastery: +${fmtNum(rootState.blackjack.totalMasteryChipsEarned, 0)} · +${fmtNum(pChips, 0)}/s`
+            : `Mastery: +${fmtNum(rootState.blackjack.totalMasteryChipsEarned, 0)}`;
+        }
       }
     }
     if (now - runtime.lastSaveAt >= 5000) { runtime.lastSaveAt = now; saveState(); }

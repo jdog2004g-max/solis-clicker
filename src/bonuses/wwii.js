@@ -139,7 +139,7 @@ async function runBattleshipStrikeBonus(initCoords, stake) {
         if (didHit) {
           if (csprngInt(1000) < specialPermille) {
             const sp = E.drawEraHoldSpecial('wwii', livesState.maxLives < 5);
-            const res = E.resolveEraHoldSpecial('wwii', sp, c, r, 5, 4, locked, stake, h, livesState, jp, state.progMults);
+            const res = E.resolveEraHoldSpecial('wwii', sp, c, r, 5, 4, locked, stake * (h.patronOrbMult || 1), h, livesState, jp, state.progMults);
             item = res.item;
             if (item.tier) hitTiers.add(item.tier);
             for (const tk of res.targets) boostedSet.add(tk);

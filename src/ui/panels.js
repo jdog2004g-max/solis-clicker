@@ -505,8 +505,9 @@ function updateSpinDeckUI() {
     dom.chipPatronActive.style.display = inPatron ? 'inline-block' : 'none';
     if (inPatron) {
       const rem = Math.max(1, Math.ceil((runtime.patronActiveUntil - now) / 1000));
-      const lbl = runtime.patronActiveKind === 'waysBoost' ? '2× Patron'
-        : runtime.patronActiveKind === 'popBoost' ? '2.5× Pop'
+      const actPatron = getActivePatron();
+      const lbl = runtime.patronActiveKind === 'waysBoost' ? `${actPatron.active?.mult || 2}× Patron`
+        : runtime.patronActiveKind === 'popBoost' ? `${actPatron.active?.mult || 2.5}× Pop`
         : 'Hold Boost';
       dom.chipPatronActive.className = 'buff-chip hot';
       dom.chipPatronActive.textContent = `${lbl} (${rem}s)`;

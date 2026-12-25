@@ -75,7 +75,12 @@ function bjTotalPendingBet() {
   return bjRuntime.mainBet + bjRuntime.ppBet + bjRuntime.t213Bet;
 }
 
+function isBlackjackBusy() {
+  return bjRuntime.phase === 'DEALING' || bjRuntime.phase === 'INSURANCE' || bjRuntime.phase === 'PLAYING' || bjRuntime.phase === 'DEALER';
+}
+
 function bjRefundPendingBets() {
+  if (isBlackjackBusy()) return;
   const bj = rootState.blackjack;
   const sum = bjTotalPendingBet();
   if (sum > 0) {
@@ -102,6 +107,10 @@ function enterBlackjack(opts = {}) {
   const bj = rootState.blackjack;
   if (!bj.unlocked) {
     showToast('Grand VIP Blackjack Locked', 'Reach Modern Age Prestige IV and build The Quantum Spire in the Pantheon tab!');
+    return;
+  }
+  if (uiHooks.isVideoPokerBusy()) {
+    showToast('Finish Current Hand', 'Complete your active Video Poker hand before switching tables!');
     return;
   }
   if (runtime.phase !== 'IDLE') abortActiveSpinOrBonus();
@@ -134,7 +143,7 @@ function enterBlackjack(opts = {}) {
 }
 
 function exitBlackjack() {
-  if (bjRuntime.phase === 'DEALING' || bjRuntime.phase === 'INSURANCE' || bjRuntime.phase === 'PLAYING' || bjRuntime.phase === 'DEALER') {
+  if (isBlackjackBusy()) {
     showToast('Finish Current Hand', 'Complete your active Blackjack hand before leaving the table!');
     return false;
   }
@@ -308,8 +317,10 @@ function renderBlackjackSidePanels() {
   setText(dom.bjBankDesc, `Reach ${fmtNum(target, 0)} Chips to Break the Bank — scales all VIP Table limits & crowns your Salon!`);
   if (dom.bjBankFill) dom.bjBankFill.style.width = `${pct.toFixed(1)}%`;
   setText(dom.bjBankProgTxt, `${pct.toFixed(1)}%`);
+  const bjBusy = isBlackjackBusy();
+  const vpBusy = uiHooks.isVideoPokerBusy();
   if (dom.bjBankBreakBtn) {
-    const canBreak = bj.chips >= target && (bjRuntime.phase === 'BETTING' || bjRuntime.phase === 'RESULT');
+    const canBreak = bj.chips >= target && !bjBusy && !vpBusy;
     dom.bjBankBreakBtn.disabled = !canBreak;
     dom.bjBankBreakBtn.classList.toggle('can-buy', canBreak);
   }
@@ -319,11 +330,11 @@ function renderBlackjackSidePanels() {
       const lim = BJ.getTableLimits(t.id, bj.bankBreaks);
       const owned = Boolean(bj.unlockedTables[t.id]);
       const active = bj.activeTable === t.id;
-      const canBuy = !owned && bj.chips >= t.unlockCost && (bjRuntime.phase === 'BETTING' || bjRuntime.phase === 'RESULT');
+      const canBuy = !owned && bj.chips >= t.unlockCost && !bjBusy;
       const btn = active
         ? `<button class="buy-btn" type="button" disabled>SEATED</button>`
         : owned
-          ? `<button class="buy-btn can-buy" data-bj-table="${t.id}" type="button">SIT DOWN</button>`
+          ? `<button class="buy-btn${bjBusy ? '' : ' can-buy'}" data-bj-table="${t.id}" type="button"${bjBusy ? ' disabled' : ''}>SIT DOWN</button>`
           : `<button class="buy-btn${canBuy ? ' can-buy' : ''}" data-bj-unlock-table="${t.id}" type="button" ${canBuy ? '' : 'disabled'}>${fmtNum(t.unlockCost, 0)}</button>`;
       return `<div class="bj-table-card${active ? ' active' : ''}">
         <div class="bj-table-info">
@@ -533,6 +544,7 @@ async function bjDealHand() {
   bjRuntime.bannerCls = '';
   bjRuntime.sideBetMsg = '';
   renderBlackjackHudAndTable();
+  renderBlackjackSidePanels();
 
   const p = bjRuntime.hands[0];
   p.cards.push(BJ.drawCard(bjRuntime.shoe)); sfx.cardSlide(); triggerHaptic('card'); renderBlackjackHudAndTable(99, -1, 0, 0); await sleep(150);
@@ -798,9 +810,17 @@ function bjRebetAndDeal() {
 }
 
 function bjBreakBank() {
+  if (isBlackjackBusy() || uiHooks.isVideoPokerBusy()) {
+    showToast('Finish Current Hand', 'Complete your active casino hand before Breaking the Bank!');
+    return;
+  }
   const bj = rootState.blackjack;
   const target = BJ.getBankBreakTarget(bj.bankBreaks);
   if (bj.chips < target) return;
+  bjRuntime.mainBet = 0;
+  bjRuntime.ppBet = 0;
+  bjRuntime.t213Bet = 0;
+  bjRuntime.insuranceBet = 0;
   bj.bankBreaks++;
   bj.crownTokens = (bj.crownTokens || 0) + 1;
   bj.totalCrownTokensEarned = (bj.totalCrownTokensEarned || 0) + 1;
@@ -837,6 +857,10 @@ function bindBlackjackEvents() {
       }
       const unlTbl = ev.target.closest('[data-bj-unlock-table]');
       if (unlTbl && !unlTbl.disabled) {
+        if (isBlackjackBusy()) {
+          showToast('Finish Current Hand', 'Complete your active Blackjack hand before switching tables!');
+          return;
+        }
         const t = BJ.getTableById(unlTbl.dataset.bjUnlockTable);
         if (bj.chips >= t.unlockCost) {
           bj.chips -= t.unlockCost;
@@ -851,6 +875,10 @@ function bindBlackjackEvents() {
       }
       const sitTbl = ev.target.closest('[data-bj-table]');
       if (sitTbl) {
+        if (isBlackjackBusy()) {
+          showToast('Finish Current Hand', 'Complete your active Blackjack hand before switching tables!');
+          return;
+        }
         bj.activeTable = sitTbl.dataset.bjTable;
         bjRefundPendingBets();
         sfx.chipClink();
@@ -993,6 +1021,7 @@ export {
   bjTotalPendingBet,
   enterBlackjack,
   exitBlackjack,
+  isBlackjackBusy,
   renderBlackjackAll,
   renderBlackjackHudAndTable,
   renderBlackjackSidePanels,

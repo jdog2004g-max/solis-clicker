@@ -29,29 +29,37 @@ function getEffectivePopPermille(h) {
   const now = performance.now();
   const patron = getActivePatron();
   const passivePop = patron.passive?.popScale || 1;
-  const activePop = isPatronActiveKind('popBoost') ? 2.5 : 1;
+  const activePop = isPatronActiveKind('popBoost') ? (patron.active?.mult || 2.5) : 1;
   const surgeMult = (typeof runtime !== 'undefined' && runtime.resonanceBuffUntil > now) ? 3.0 : 1.0;
   const vipPop = getVipBonuses().popScale;
   const chPop = getActiveChallenge().popMult;
   return Math.min(600, Math.round(h.basePopPermille * passivePop * activePop * surgeMult * vipPop * chPop));
 }
 function getEffectiveHoldHitPermille(h) {
-  return Math.min(280, h.holdHitPermille + (isPatronActiveKind('holdBoost') ? 20 : 0));
+  const lockAdd = isPatronActiveKind('holdBoost') ? (getActivePatron().active?.lockAdd || 20) : 0;
+  return Math.min(280, h.holdHitPermille + lockAdd);
 }
 const eraHelpers = () => {
   const id = eraId();
   const h = id === 'egypt' ? getHelpers(state, getMeta()) : E.getEraHelpers(id, state, getMeta());
-  const p = getActivePatron(id, state).passive || {};
+  const patron = getActivePatron(id, state);
+  const p = patron.passive || {};
   if (p.duelAdd && typeof h.duelBonusAdd === 'number') h.duelBonusAdd += p.duelAdd;
   if (p.streakScale && typeof h.cascadeStep === 'number') h.cascadeStep *= p.streakScale;
   if (p.streakScale && typeof h.runeSpotScale === 'number') h.runeSpotScale *= p.streakScale;
+  if (p.wildAdd) {
+    if (typeof h.wildMult === 'number') h.wildMult += p.wildAdd;
+    h.patronWildAdd = (h.patronWildAdd || 0) + p.wildAdd;
+  }
   const ch = getActiveChallenge(state);
-  if (ch.basePayMult !== 1) h.payMult *= ch.basePayMult;
+  if (ch.basePayMult !== 1) h.baseEraMult *= ch.basePayMult;
   if (ch.bonusPayMult !== 1) {
     if (typeof h.bonusPayMult === 'number') h.bonusPayMult *= ch.bonusPayMult;
+    if (typeof h.fsWaysBonusMult === 'number') h.fsWaysBonusMult *= ch.bonusPayMult;
     if (typeof h.orbCrownMult === 'number') h.orbCrownMult *= ch.bonusPayMult;
+    if (typeof h.jackpotMult === 'number') h.jackpotMult *= ch.bonusPayMult;
   }
-  h.patronOrbMult = (getActivePatron(id, state).passive?.orbMult || 1) * (isPatronActiveKind('holdBoost') ? 1.3 : 1);
+  h.patronOrbMult = (p.orbMult || 1) * (isPatronActiveKind('holdBoost') ? (patron.active?.orbMult || 1.3) : 1);
   h.effectiveHoldHitPermille = getEffectiveHoldHitPermille(h);
   h.effectivePopPermille = getEffectivePopPermille(h);
   return h;
@@ -200,7 +208,7 @@ function getLiveActiveMult() {
   let m = getGlobalPermMult();
   if (runtime.bountyBuffUntil > now) m *= 1.5;
   if (runtime.goldenBuffUntil > now) m *= 2.5;
-  if (isPatronActiveKind('waysBoost')) m *= 2.0;
+  if (isPatronActiveKind('waysBoost')) m *= (getActivePatron().active?.mult || 2.0);
   return m;
 }
 function getEffectiveStake() { return getStakeBase() * getLiveActiveMult(); }
