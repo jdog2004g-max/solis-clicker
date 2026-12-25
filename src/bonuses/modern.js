@@ -1,7 +1,7 @@
 import { animateVaultTasks } from './egypt.js';
 import { sfx, triggerHaptic } from '../core/audio.js';
 import { $, dom, runtime } from '../core/dom.js';
-import { LIVE_FS_STRIPS, eraHelpers, getActiveSpinSpeed, getBonusSpeed, getHotStreakMult, getMotorMult, getPrestigeWinPct, hasMastery, hasP1, hasP2, hasP3, hasP4, isPatronActiveKind, scaleBonusMs } from '../core/economy.js';
+import { LIVE_FS_STRIPS, eraHelpers, getActiveSpinSpeed, getBonusSpeed, getEffectivePopPermille, getHotStreakMult, getMotorMult, getPrestigeWinPct, hasMastery, hasP1, hasP2, hasP3, hasP4, isPatronActiveKind, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, state } from '../core/state.js';
 import { advanceBounty, animateWinCountUp, awardCredits, getCellHeight, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { animateHoldPostFx, animateRelicOrbsToVessels, checkAutoSmartStop, ensureMobilePlayForBonus, maybeCelebrateTieredWin, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
@@ -123,7 +123,7 @@ async function resolveModernSpin(strips, stops, orbPrizes, h, vol, stake) {
       : (nudgeRes.nudges.length > 0 ? 'Auto-Nudge locked! Try again for a Laser Payline.' : 'No line match — pull SPIN REELS!');
   }
 
-  const pPop = h.basePopPermille;
+  const pPop = getEffectivePopPermille(h);
   const neonPop = hasP2() && ev.neonCoords.length > 0 && (ev.neonCoords.length >= 3 || csprngInt(1000) < pPop * ev.neonCoords.length);
   const elevPop = hasP3() && ev.elevCoords.length > 0 && (ev.elevCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.85) * ev.elevCoords.length);
   const ipoPop = hasP4() && ev.ipoCoords.length > 0 && (ev.ipoCoords.length >= 3 || csprngInt(1000) < Math.round(pPop * 0.75) * ev.ipoCoords.length);

@@ -1,11 +1,11 @@
 import { bjRuntime } from '../casino/blackjack-ui.js';
 import { sfx, triggerHaptic } from '../core/audio.js';
 import { $, dom, runtime } from '../core/dom.js';
-import { eraCfg, eraId, eraMeta, getBonusSpeed, getPrestigeWinPct, hasMastery, scaleBonusMs } from '../core/economy.js';
+import { eraCfg, eraId, eraMeta, getActiveSpinSpeed, getBonusSpeed, getPrestigeWinPct, hasMastery, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, saveState, state } from '../core/state.js';
 import { playCelebration } from './celebrations.js';
-import { abortablePromise, getBonusMode, setText, showToast, sleep, spawnCoinShower, spawnParticleBurst, triggerCabinetShake } from './fx-bounties.js';
-import { csprngInt, drawMysteryJackpotTier } from '../math/index.js';
+import { abortablePromise, advanceBounty, getBonusMode, setText, showToast, sleep, spawnCoinShower, spawnParticleBurst, triggerCabinetShake } from './fx-bounties.js';
+import { FEATURE_INFO, csprngInt, drawMysteryJackpotTier } from '../math/index.js';
 import { renderCraftTab, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderSessionChartAndHistory, renderStats, renderTrophies, renderUpgrades, updateSpinDeckUI } from '../ui/panels.js';
 
 /* =========================================================================

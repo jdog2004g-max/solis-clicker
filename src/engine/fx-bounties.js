@@ -17,13 +17,19 @@ function makeRunAbortedError() {
   return err;
 }
 
-function abortablePromise(executor) {
+function abortablePromise(executor, onAbortCleanup = null) {
   return new Promise((resolve, reject) => {
     let settled = false;
+    let cleanupFn = null;
+    const runCleanup = () => {
+      if (typeof cleanupFn === 'function') { try { cleanupFn(); } catch {} cleanupFn = null; }
+      if (typeof onAbortCleanup === 'function') { try { onAbortCleanup(); } catch {} }
+    };
     const onAbort = (err) => {
       if (settled) return;
       settled = true;
       runtime.abortRejectors.delete(onAbort);
+      runCleanup();
       reject(err);
     };
     runtime.abortRejectors.add(onAbort);
@@ -37,9 +43,10 @@ function abortablePromise(executor) {
       if (settled) return;
       settled = true;
       runtime.abortRejectors.delete(onAbort);
+      runCleanup();
       reject(e);
     };
-    executor(safeResolve, safeReject, () => settled);
+    cleanupFn = executor(safeResolve, safeReject, () => settled);
   });
 }
 
@@ -166,6 +173,9 @@ function applyFxModeUI() {
 }
 
 let activeFxParticles = 0;
+function adjustActiveFxParticles(delta) {
+  activeFxParticles = Math.max(0, activeFxParticles + delta);
+}
 function getParticleBudget() {
   return rootState.lowFx ? 10 : 48;
 }
@@ -388,6 +398,7 @@ export {
   abortActiveSpinOrBonus,
   abortablePromise,
   activeFxParticles,
+  adjustActiveFxParticles,
   advanceBounty,
   animateWinCountUp,
   applyFxModeUI,

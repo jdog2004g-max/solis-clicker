@@ -6,7 +6,7 @@ import { forceRefreshApp } from '../core/pwa.js';
 import { STORAGE_KEY, decodeSaveCodeOrJson, defaultRootState, encodeSaveCode, fmtNum, hydrateRootState, rootState, saveState, scheduleSaveState, setRootState, state } from '../core/state.js';
 import { applyFxModeUI, awardCredits, checkTrophies, claimBounty, getBonusMode, showToast, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { activateShopPane, applyMobileControlsUI, applyMobileSwipesUI, clearWorkspaceSwipeStyles, dismissCabinetOverlay, runMobileSwipeTransition, scheduleMobileScrollLock, setMobileView, updateSmartStopsUI } from '../engine/overlays.js';
-import { buildGrid, drawActiveOrbPrize, hideSymbolPopover, pinnedPopoverCell, renderStaticGrid, sampleStops, showSymbolPopover } from '../engine/reels.js';
+import { buildGrid, drawActiveOrbPrize, hideSymbolPopover, pinnedPopoverCell, renderStaticGrid, sampleStops, setPinnedPopoverCell, showSymbolPopover } from '../engine/reels.js';
 import { handleSpinAction, resetBaseModeHeader } from '../engine/spin.js';
 import { ASTRAL_PERKS, ERA_ORDER, SOLAR_RELIC_DEFS, getSanctumCost } from '../math/index.js';
 import { activatePatronBlessing, applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyWidescreenLayoutUI, buildWonder, buyAllAffordableUpgrades, buyPantheonNode, buyUpgrade, closeEraPicker, performAscension, refreshShopAffordability, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderStats, renderTrophies, renderUpgrades, runLive25kVerifier, selectPatronGod, setVolatility, switchEra, updateEraSwitcherUI, updateHud, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './panels.js';
@@ -671,7 +671,7 @@ function bindAllEvents() {
     const cell = ev.target.closest('.sym-cell[data-sym]');
     if (!cell) { hideSymbolPopover(); return; }
     if (pinnedPopoverCell === cell) { hideSymbolPopover(); return; }
-    pinnedPopoverCell = cell;
+    setPinnedPopoverCell(cell);
     showSymbolPopover(cell.dataset.sym, cell);
   });
 

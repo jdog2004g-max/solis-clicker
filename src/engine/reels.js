@@ -3,7 +3,7 @@ import { sfx, triggerHaptic } from '../core/audio.js';
 import { dom, runtime } from '../core/dom.js';
 import { eraCfg, eraHelpers, eraId, eraMeta, getActivePatron, getActiveSpinSpeed, getBonusSpeed, getEffectiveStake, getMotorMult, hasMastery, hasP1, hasP2, isPatronActiveKind, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, state } from '../core/state.js';
-import { abortablePromise, activeFxParticles, getCellHeight, getParticleBudget, getViewportCenter, sleep, spawnParticleBurst, triggerCabinetShake } from './fx-bounties.js';
+import { abortablePromise, activeFxParticles, adjustActiveFxParticles, getCellHeight, getParticleBudget, getViewportCenter, sleep, spawnParticleBurst, triggerCabinetShake } from './fx-bounties.js';
 import { ensureMobilePlayForBonus } from './overlays.js';
 import { SolisEras as E } from '../eras/index.js';
 import { BASE_STAKE, FEATURE_INFO, ORB_TABLE, SolisMath as M, csprngInt, drawOrbPrize } from '../math/index.js';
@@ -254,7 +254,7 @@ function spawnElectricSparks(vpX, vpY, count = 5) {
   const vr = dom.reelsViewport.getBoundingClientRect();
   const gx = vr.left + vpX, gy = vr.top + vpY;
   for (let i = 0; i < cap; i++) {
-    activeFxParticles++;
+    adjustActiveFxParticles(1);
     const sp = document.createElement('div');
     sp.className = 'electric-spark';
     sp.style.left = `${gx}px`;
@@ -266,7 +266,7 @@ function spawnElectricSparks(vpX, vpY, count = 5) {
       sp.style.transform = `translate3d(${(Math.cos(ang) * dist).toFixed(1)}px, ${(Math.sin(ang) * dist).toFixed(1)}px, 0) scale(0.2)`;
       sp.style.opacity = '0';
     });
-    setTimeout(() => { sp.remove(); activeFxParticles = Math.max(0, activeFxParticles - 1); }, 390);
+    setTimeout(() => { sp.remove(); adjustActiveFxParticles(-1); }, 390);
   }
 }
 
@@ -1076,6 +1076,9 @@ async function animateCamelotReveal(ev, rawGrid, orbPrizes, wildMult, stake, opt
 
 /* ----- Interactive Hover / Tap Symbol Paytable Popover ----- */
 let pinnedPopoverCell = null;
+function setPinnedPopoverCell(cell) {
+  pinnedPopoverCell = cell;
+}
 
 function getSymbolPopoverMeta(sym) {
   const id = eraId();
@@ -1495,6 +1498,7 @@ export {
   runCabinetEventFx,
   sampleStops,
   setAmbienceIntensity,
+  setPinnedPopoverCell,
   showCascadeMultPill,
   showSymbolPopover,
   spawnElectricSparks,

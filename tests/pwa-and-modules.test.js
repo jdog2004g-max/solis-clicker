@@ -70,3 +70,208 @@ test('APP_VERSION matches sw.js CACHE_NAME and index.html #appVersionBadge', () 
   assert.match(html, /id="appVersionBadge"/);
   assert.ok(html.includes(`Version ${APP_VERSION}`), `index.html missing Version ${APP_VERSION}`);
 });
+
+test('All ES modules import every referenced cross-module export (bonus & big-win regression)', () => {
+  const overlays = fs.readFileSync(path.join(ROOT, 'src/engine/overlays.js'), 'utf8');
+  assert.match(overlays, /import\s*\{[^}]*\bgetActiveSpinSpeed\b[^}]*\}\s*from\s*'\.\.\/core\/economy\.js'/);
+  assert.match(overlays, /import\s*\{[^}]*\badvanceBounty\b[^}]*\}\s*from\s*'\.\/fx-bounties\.js'/);
+  assert.match(overlays, /import\s*\{[^}]*\bFEATURE_INFO\b[^}]*\}\s*from\s*'\.\.\/math\/index\.js'/);
+
+  const modern = fs.readFileSync(path.join(ROOT, 'src/bonuses/modern.js'), 'utf8');
+  assert.match(modern, /import\s*\{[^}]*\bgetEffectivePopPermille\b[^}]*\}\s*from\s*'\.\.\/core\/economy\.js'/);
+  assert.match(modern, /\bgetEffectivePopPermille\(h\)/);
+  assert.doesNotMatch(modern, /\bh\.basePopPermille\b/);
+
+  const coreModules = [
+    'src/core/economy.js',
+    'src/engine/fx-bounties.js',
+    'src/math/index.js',
+    'src/core/state.js',
+    'src/core/dom.js',
+  ];
+  const coreExports = new Map();
+  for (const rel of coreModules) {
+    const code = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    for (const m of code.matchAll(/export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z0-9_$]+)/g)) {
+      coreExports.set(m[1], rel);
+    }
+    for (const m of code.matchAll(/export\s*\{([\s\S]*?)\}/g)) {
+      for (const part of m[1].split(',')) {
+        const t = part.trim();
+        if (!t) continue;
+        const asM = t.match(/as\s+([A-Za-z0-9_$]+)/);
+        const name = asM ? asM[1] : t.split(/\s+/)[0];
+        if (!coreExports.has(name)) coreExports.set(name, rel);
+      }
+    }
+  }
+
+  function tokenize(code) {
+    const tokens = [];
+    let i = 0;
+    const n = code.length;
+    while (i < n) {
+      const ch = code[i];
+      if (/\s/.test(ch)) { i++; continue; }
+      if (ch === '/' && code[i + 1] === '/') { while (i < n && code[i] !== '\n') i++; continue; }
+      if (ch === '/' && code[i + 1] === '*') { i += 2; while (i < n && !(code[i] === '*' && code[i + 1] === '/')) i++; i += 2; continue; }
+      if (ch === '"' || ch === "'") {
+        const q = ch; i++;
+        while (i < n && code[i] !== q) { if (code[i] === '\\') i++; i++; }
+        i++;
+        tokens.push({ type: 'str', val: '' });
+        continue;
+      }
+      if (ch === '`') {
+        i++;
+        while (i < n) {
+          if (code[i] === '\\') { i += 2; continue; }
+          if (code[i] === '`') { i++; break; }
+          if (code[i] === '$' && code[i + 1] === '{') {
+            i += 2;
+            let expr = '';
+            let depth = 1;
+            while (i < n && depth > 0) {
+              if (code[i] === '\\') { expr += code[i] + (code[i + 1] || ''); i += 2; continue; }
+              if (code[i] === '{') depth++;
+              else if (code[i] === '}') { depth--; if (depth === 0) { i++; break; } }
+              expr += code[i++];
+            }
+            tokens.push({ type: 'punct', val: '(' }, ...tokenize(expr), { type: 'punct', val: ')' });
+            continue;
+          }
+          i++;
+        }
+        tokens.push({ type: 'str', val: '' });
+        continue;
+      }
+      if (ch === '/') {
+        const prev = tokens[tokens.length - 1];
+        const canBeRegex = !prev || (prev.type === 'punct' && !')]}\''.includes(prev.val)) || (prev.type === 'id' && ['return', 'case', 'throw', 'typeof', 'void', 'in', 'of', 'new'].includes(prev.val));
+        if (canBeRegex) {
+          i++;
+          let inClass = false;
+          while (i < n) {
+            if (code[i] === '\\') { i += 2; continue; }
+            if (code[i] === '[') inClass = true;
+            else if (code[i] === ']') inClass = false;
+            else if (code[i] === '/' && !inClass) { i++; break; }
+            i++;
+          }
+          while (i < n && /[a-z]/i.test(code[i])) i++;
+          tokens.push({ type: 'regex', val: '' });
+          continue;
+        }
+      }
+      if (/[A-Za-z_$]/.test(ch)) {
+        let s = '';
+        while (i < n && /[A-Za-z0-9_$]/.test(code[i])) s += code[i++];
+        tokens.push({ type: 'id', val: s });
+        continue;
+      }
+      if (/[0-9]/.test(ch)) {
+        while (i < n && /[0-9a-fA-FxXoObBn._]/.test(code[i])) i++;
+        tokens.push({ type: 'num', val: '' });
+        continue;
+      }
+      tokens.push({ type: 'punct', val: ch });
+      i++;
+    }
+    return tokens;
+  }
+
+  const missing = [];
+  for (const full of listSrcJs(path.join(ROOT, 'src'))) {
+    const rel = path.relative(ROOT, full).replace(/\\/g, '/');
+    const code = fs.readFileSync(full, 'utf8');
+    const declared = new Set();
+
+    for (const m of code.matchAll(/import\s*\{([\s\S]*?)\}\s*from/g)) {
+      for (const part of m[1].split(',')) {
+        const t = part.trim();
+        if (!t) continue;
+        const asM = t.match(/as\s+([A-Za-z0-9_$]+)/);
+        declared.add(asM ? asM[1] : t.split(/\s+/)[0]);
+      }
+    }
+    for (const m of code.matchAll(/import\s+([A-Za-z0-9_$]+)\s+from/g)) declared.add(m[1]);
+    for (const m of code.matchAll(/\b(?:function|class)\s+([A-Za-z0-9_$]+)/g)) declared.add(m[1]);
+    for (const m of code.matchAll(/\b(?:const|let|var)\s+([A-Za-z0-9_$]+)/g)) declared.add(m[1]);
+    for (const m of code.matchAll(/\b(?:const|let|var)\s*\{([^}]+)\}/g)) {
+      for (const p of m[1].split(',')) {
+        const t = p.trim();
+        if (!t) continue;
+        const noDef = t.split('=')[0].trim();
+        const rhs = noDef.includes(':') ? noDef.split(':')[1].trim() : noDef;
+        if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(rhs)) declared.add(rhs);
+      }
+    }
+    for (const m of code.matchAll(/\b(?:const|let|var)\s*\[([^\]]+)\]/g)) {
+      for (const p of m[1].split(',')) {
+        const id = p.replace(/^\.\.\./, '').split('=')[0].trim();
+        if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(id)) declared.add(id);
+      }
+    }
+    for (const m of code.matchAll(/(?:function\s*[A-Za-z0-9_$]*|constructor)\s*\(([^()]*)\)\s*\{/g)) {
+      for (const tok of m[1].matchAll(/\b([A-Za-z_$][A-Za-z0-9_$]*)\b/g)) declared.add(tok[1]);
+    }
+    for (const m of code.matchAll(/\(([^()]*)\)\s*=>/g)) {
+      for (const tok of m[1].matchAll(/\b([A-Za-z_$][A-Za-z0-9_$]*)\b/g)) declared.add(tok[1]);
+    }
+    for (const m of code.matchAll(/\b([A-Za-z_$][A-Za-z0-9_$]*)\s*=>/g)) declared.add(m[1]);
+    for (const m of code.matchAll(/catch\s*\(\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*\)/g)) declared.add(m[1]);
+
+    const body = code
+      .replace(/^import\s+[\s\S]*?from\s+["'][^"']+["'];?/gm, (s) => s.replace(/[^\n]/g, ' '))
+      .replace(/^export\s*\{[\s\S]*?\};?/gm, (s) => s.replace(/[^\n]/g, ' '));
+    const toks = tokenize(body);
+    const seen = new Set();
+    for (let i = 0; i < toks.length; i++) {
+      const t = toks[i];
+      if (t.type !== 'id') continue;
+      const prev = toks[i - 1];
+      const next = toks[i + 1];
+      if (prev && prev.type === 'punct' && prev.val === '.') continue;
+      if (next && next.type === 'punct' && next.val === ':') continue;
+      if (prev && prev.type === 'id' && ['import', 'export', 'from', 'as', 'function', 'class', 'const', 'let', 'var'].includes(prev.val)) continue;
+      if (declared.has(t.val) || seen.has(t.val)) continue;
+      if (coreExports.has(t.val)) {
+        seen.add(t.val);
+        missing.push(`${rel}: ${t.val} (from ${coreExports.get(t.val)})`);
+      }
+    }
+  }
+  assert.deepEqual(missing, [], `Missing cross-module imports detected:\n${missing.join('\n')}`);
+});
+
+test('No ES module mutates an imported live binding directly', () => {
+  const violations = [];
+  for (const full of listSrcJs(path.join(ROOT, 'src'))) {
+    const rel = path.relative(ROOT, full).replace(/\\/g, '/');
+    const code = fs.readFileSync(full, 'utf8');
+    const imports = new Set();
+    for (const m of code.matchAll(/import\s*\{([\s\S]*?)\}\s*from\s*["'][^"']+["'];?/g)) {
+      for (const part of m[1].split(',')) {
+        const t = part.trim();
+        if (!t) continue;
+        const asM = t.match(/as\s+([A-Za-z0-9_$]+)/);
+        imports.add(asM ? asM[1] : t.split(/\s+/)[0]);
+      }
+    }
+    const stripped = code
+      .replace(/\/\*[\s\S]*?\*\//g, (s) => s.replace(/[^\n]/g, ' '))
+      .replace(/\/\/[^\n]*/g, '');
+    const lines = stripped.split('\n');
+    lines.forEach((line, idx) => {
+      if (/^\s*import\s/.test(line)) return;
+      for (const imp of imports) {
+        const postOrAssign = new RegExp(`(?<![.\\w$])${imp}\\s*(?:\\+\\+|--|\\+=|-=|\\*=|\\/=|=(?![=>]))`);
+        const preInc = new RegExp(`(?:\\+\\+|--)\\s*${imp}(?![.\\w$])`);
+        if (postOrAssign.test(line) || preInc.test(line)) {
+          violations.push(`${rel}:${idx + 1}: mutates imported "${imp}" -> ${line.trim()}`);
+        }
+      }
+    });
+  }
+  assert.deepEqual(violations, [], `Illegal mutations of imported bindings:\n${violations.join('\n')}`);
+});

@@ -6,6 +6,7 @@ import { ERA_ORDER } from '../src/math/index.js';
 import { defaultRootState, hydrateRootState, setRootState } from '../src/core/state.js';
 import { HAPTIC_PATTERNS, triggerHaptic } from '../src/core/audio.js';
 import { ERA_CELEBRATION_PALETTES, getCelebrationConfig } from '../src/engine/celebrations.js';
+import { APP_VERSION } from '../src/core/pwa.js';
 
 const ROOT = process.cwd();
 
@@ -68,7 +69,7 @@ test('getCelebrationConfig covers all 9 eras + blackjack and reduces counts in L
   }
 });
 
-test('index.html exposes all Wave 2 DOM hooks and Version v44', () => {
+test('index.html exposes all Wave 2 DOM hooks and current APP_VERSION', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   for (const id of [
     'celebrationCanvas',
@@ -93,5 +94,5 @@ test('index.html exposes all Wave 2 DOM hooks and Version v44', () => {
     assert.ok(html.includes(`id="${id}"`), `index.html missing #${id}`);
   }
   assert.match(html, /id="bjMobileNav"[\s\S]*?<svg[\s\S]*?<\/nav>/);
-  assert.ok(html.includes('Version v44'));
+  assert.ok(html.includes(`Version ${APP_VERSION}`));
 });
