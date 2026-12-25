@@ -3,6 +3,7 @@ import { sfx, triggerHaptic } from '../core/audio.js';
 import { $, dom, runtime } from '../core/dom.js';
 import { eraCfg, eraId, eraMeta, getBonusSpeed, getPrestigeWinPct, hasMastery, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, saveState, state } from '../core/state.js';
+import { playCelebration } from './celebrations.js';
 import { abortablePromise, getBonusMode, setText, showToast, sleep, spawnCoinShower, spawnParticleBurst, triggerCabinetShake } from './fx-bounties.js';
 import { csprngInt, drawMysteryJackpotTier } from '../math/index.js';
 import { renderCraftTab, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderSessionChartAndHistory, renderStats, renderTrophies, renderUpgrades, updateSpinDeckUI } from '../ui/panels.js';
@@ -725,7 +726,7 @@ function recordPrestigeTierWin(amount, opts = {}) {
     hit = { tier: 'big', pct, label: 'BIG WIN!', tierCls: '' };
   }
   if (hit) {
-    triggerHaptic([24, 40, 32]);
+    if (!opts.silentHaptic) triggerHaptic(hit.tier === 'jackpot' ? 'jackpot' : hit.tier === 'mega' ? 'megaWin' : 'bigWin');
     if (!opts.skipHistory) recordBigHit(hit.tier, opts.title || hit.label, amount);
     checkAutoSmartStop('onBigWin', `${hit.label} (+${fmtNum(amount)} ${eraMeta().currencyShort}, ${hit.pct.toFixed(1)}% Goal)!`);
   }
@@ -733,26 +734,26 @@ function recordPrestigeTierWin(amount, opts = {}) {
 }
 
 async function maybeCelebrateTieredWin(amount) {
-  const hit = recordPrestigeTierWin(amount);
+  const hit = recordPrestigeTierWin(amount, { silentHaptic: true });
   if (!hit) return;
   const pctStr = `${hit.pct.toFixed(1)}% OF PRESTIGE GOAL`;
   const cur = eraMeta().currencyName;
   if (hit.tier === 'jackpot') {
-    sfx.win(2, runtime.hotStreak); triggerCabinetShake(); spawnCoinShower(54);
+    sfx.win(2, runtime.hotStreak); triggerCabinetShake('heavy'); triggerHaptic('jackpot'); playCelebration('jackpot', { era: eraId() });
     await showCabinetOverlay({
       kicker: pctStr, title: hit.label,
       amount: `+${fmtNum(amount)}`, sub: `Monumental leap of ${cur} toward your next Prestige!`,
       btnText: 'COLLECT', autoMs: 2400, tierCls: 'tier-jackpot', forceShow: true,
     });
   } else if (hit.tier === 'mega') {
-    sfx.win(2, runtime.hotStreak); triggerCabinetShake(); spawnCoinShower(36);
+    sfx.win(2, runtime.hotStreak); triggerCabinetShake('med'); triggerHaptic('megaWin'); playCelebration('mega', { era: eraId() });
     await showCabinetOverlay({
       kicker: pctStr, title: 'MEGA WIN!',
       amount: `+${fmtNum(amount)}`, sub: `Massive burst of ${cur} toward your Prestige Goal!`,
       btnText: 'COLLECT', autoMs: 2100, tierCls: 'tier-mega', forceShow: true,
     });
   } else {
-    sfx.win(1, runtime.hotStreak); spawnCoinShower(22);
+    sfx.win(1, runtime.hotStreak); triggerCabinetShake('soft'); triggerHaptic('bigWin'); playCelebration('big', { era: eraId() });
     await showCabinetOverlay({
       kicker: pctStr, title: 'BIG WIN!',
       amount: `+${fmtNum(amount)}`, sub: `Strong hit pushing your Prestige Goal forward!`,

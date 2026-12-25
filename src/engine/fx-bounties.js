@@ -1,11 +1,12 @@
 import { sfx } from '../core/audio.js';
 import { dom, runtime } from '../core/dom.js';
-import { LIVE_MATH, eraCfg, eraMeta, getActiveSpinSpeed, getGlobalPermMult, getStakeBase, isFastBonusUnlocked } from '../core/economy.js';
+import { LIVE_MATH, eraCfg, eraId, eraMeta, getActiveSpinSpeed, getGlobalPermMult, getStakeBase, isFastBonusUnlocked } from '../core/economy.js';
 import { fmtNum, rootState, saveState, state } from '../core/state.js';
+import { playCelebration, stopCelebration } from './celebrations.js';
 import { clearMobileBonusBanner } from './overlays.js';
 import { clearFxOverlay, clearSuspenseVisuals, hideCascadeMultPill } from './reels.js';
 import { TROPHY_DEFS, csprngInt } from '../math/index.js';
-import { refreshShopAffordability, renderTrophies, updateHud, updateSpinDeckUI, updateTabNotificationDots } from '../ui/panels.js';
+import { refreshShopAffordability, renderDesktopTelemetryRail, renderTrophies, updateHud, updateSpinDeckUI, updateTabNotificationDots } from '../ui/panels.js';
 
 /* =========================================================================
    5. ROLLING BALANCE HUD, VISUAL FX, TROPHIES & TEMPLE BOUNTIES
@@ -59,6 +60,7 @@ function cleanupTransientFx() {
       if (dom.vessels[k]) dom.vessels[k].classList.remove('vessel-shimmer', 'vessel-burst-pop', 'vessel-feed');
     }
   }
+  stopCelebration();
 }
 
 function abortActiveSpinOrBonus() {
@@ -202,6 +204,9 @@ function spawnParticleBurst(x, y, color = '#ffe07d', count = 12) {
 
 function spawnCoinShower(count = 26) {
   if (document.hidden) return;
+  const tier = count >= 45 ? 'jackpot' : count >= 30 ? 'mega' : 'big';
+  const era = rootState.inBlackjack ? 'blackjack' : eraId();
+  if (playCelebration(tier, { era, coinOverride: count })) return;
   const desired = rootState.lowFx ? Math.min(8, Math.ceil(count * 0.25)) : count;
   const cap = Math.min(desired, Math.max(0, getParticleBudget() - activeFxParticles));
   if (cap <= 0) return;
@@ -225,12 +230,16 @@ function spawnCoinShower(count = 26) {
   }
 }
 
-function triggerCabinetShake() {
+function triggerCabinetShake(intensity = 'med') {
   if (rootState.lowFx || document.hidden) return;
-  dom.cabinetOuter.classList.remove('cabinet-shake');
-  void dom.cabinetOuter.offsetWidth;
-  dom.cabinetOuter.classList.add('cabinet-shake');
-  setTimeout(() => dom.cabinetOuter.classList.remove('cabinet-shake'), 400);
+  const target = rootState.inBlackjack && dom.bjCabinet ? dom.bjCabinet : dom.cabinetOuter;
+  if (!target) return;
+  const cls = intensity === 'soft' ? 'cabinet-shake-soft' : intensity === 'heavy' ? 'cabinet-shake-heavy' : 'cabinet-shake';
+  const durMs = intensity === 'soft' ? 300 : intensity === 'heavy' ? 580 : 400;
+  target.classList.remove('cabinet-shake-soft', 'cabinet-shake', 'cabinet-shake-heavy');
+  void target.offsetWidth;
+  target.classList.add(cls);
+  setTimeout(() => target.classList.remove(cls), durMs);
 }
 
 function showToast(title, body = '') {
@@ -372,6 +381,7 @@ function renderBountyCard() {
       setText(dom.playBountyReward, `CLAIM +${fmtNum(rewardCr, 0)}`);
     }
   }
+  renderDesktopTelemetryRail();
 }
 
 export {
