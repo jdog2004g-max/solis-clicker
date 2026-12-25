@@ -155,6 +155,17 @@ function getMotorMult(erSt = state) {
 function isFastBonusUnlocked() { return (hasP2() && (state.upg.fastBonus || 0) >= 1) || getPB().eternalQol; }
 function isAutoClaimUnlocked() { return hasP1() && (state.upg.autoClaim || 0) >= 1; }
 function isAutoBuyUnlocked()   { return hasP1() && (state.upg.autoBuy || 0) >= 1; }
+function isAutoPatronUnlocked() { return hasP1() || getEffAutoLevel() >= 1; }
+
+function getBonusBuyDefs(id = eraId()) {
+  const stake = getEffectiveStake();
+  const superLabel = id === 'egypt' ? 'Triple Sanctum' : (id === 'norse' ? '9-Realms Wheel' : 'Super Feature');
+  return [
+    { id: 'hold', minP: 1, mult: 100, label: 'Hold & Spin', cost: Math.max(100, Math.round(stake * 100)) },
+    { id: 'fs', minP: 2, mult: 180, label: 'Free Spins', cost: Math.max(180, Math.round(stake * 180)) },
+    { id: 'super', minP: 3, mult: 320, label: superLabel, cost: Math.max(320, Math.round(stake * 320)) },
+  ];
+}
 
 function getHotStreakMult(streak) {
   const lv = state.upg.hotStreak || 0;
@@ -201,7 +212,8 @@ function getStakeBase(erSt = state) {
 function getGlobalPermMult(id = eraId(), erSt = state) {
   const momentumMult = 1 + (erSt.astral?.aStreak || 0) * 0.15;
   const masterySigilMult = Math.pow(1.35, erSt.astral?.aMastery || 0);
-  return getSanctumMult(id, erSt) * getShardMult(erSt) * getTrophyMult() * momentumMult * masterySigilMult * getTributeMult() * getEraMasteryBonusMult() * getVipBonuses().slotPayMult;
+  const wheelSlotMult = 1 + ((rootState.resortHub?.wheelSlotBoostPct || 0) / 100);
+  return getSanctumMult(id, erSt) * getShardMult(erSt) * getTrophyMult() * momentumMult * masterySigilMult * getTributeMult() * getEraMasteryBonusMult() * getVipBonuses().slotPayMult * wheelSlotMult;
 }
 function getLiveActiveMult() {
   const now = performance.now();
@@ -364,6 +376,7 @@ export {
   getActiveSpinSpeed,
   getAstralCost,
   getAutoIntervalMs,
+  getBonusBuyDefs,
   getBonusSpeed,
   getEffAutoLevel,
   getEffMotorLevel,
@@ -408,6 +421,7 @@ export {
   hasSunVault,
   isAutoBuyUnlocked,
   isAutoClaimUnlocked,
+  isAutoPatronUnlocked,
   isCabinetSkinUnlocked,
   isFastBonusUnlocked,
   isPatronActiveKind,

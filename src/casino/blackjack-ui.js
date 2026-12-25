@@ -113,6 +113,10 @@ function enterBlackjack(opts = {}) {
     showToast('Finish Current Hand', 'Complete your active Video Poker hand before switching tables!');
     return;
   }
+  if (uiHooks.isRouletteBusy()) {
+    showToast('Spin In Progress', 'Wait for your Roulette spin to finish before switching tables!');
+    return;
+  }
   if (runtime.phase !== 'IDLE') abortActiveSpinOrBonus();
   if (runtime.activeScarabEl) { runtime.activeScarabEl.remove(); runtime.activeScarabEl = null; }
   clearMobileBonusBanner();
@@ -127,7 +131,8 @@ function enterBlackjack(opts = {}) {
   dom.app.setAttribute('data-bj-mob', bjRuntime.activeMobView || 'table');
   if (dom.btnCasinoFloorBj) dom.btnCasinoFloorBj.classList.add('active');
   if (dom.btnCasinoFloorVp) dom.btnCasinoFloorVp.classList.remove('active');
-  if (dom.bjWorkspace?.querySelector('#vpPaneMachines.active')) {
+  if (dom.btnCasinoFloorRl) dom.btnCasinoFloorRl.classList.remove('active');
+  if (dom.bjWorkspace?.querySelector('#vpPaneMachines.active, #rlPaneTables.active')) {
     dom.bjWorkspace.querySelectorAll('.bj-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.bjPane === 'bjPaneTables'));
     dom.bjWorkspace.querySelectorAll('.bj-pane').forEach((p) => p.classList.toggle('active', p.id === 'bjPaneTables'));
     bjRuntime.activePane = 'bjPaneTables';
@@ -139,6 +144,7 @@ function enterBlackjack(opts = {}) {
   saveState();
   updateEraSwitcherUI();
   renderBlackjackAll();
+  uiHooks.renderResortHub();
   scheduleMobileScrollLock();
 }
 
@@ -149,6 +155,10 @@ function exitBlackjack() {
   }
   if (uiHooks.isVideoPokerBusy()) {
     showToast('Finish Current Hand', 'Complete your active Video Poker hand before leaving the VIP floor!');
+    return false;
+  }
+  if (uiHooks.isRouletteBusy()) {
+    showToast('Spin In Progress', 'Wait for your Roulette spin to finish before leaving the VIP floor!');
     return false;
   }
   bjRefundPendingBets();
@@ -319,8 +329,9 @@ function renderBlackjackSidePanels() {
   setText(dom.bjBankProgTxt, `${pct.toFixed(1)}%`);
   const bjBusy = isBlackjackBusy();
   const vpBusy = uiHooks.isVideoPokerBusy();
+  const rlBusy = uiHooks.isRouletteBusy();
   if (dom.bjBankBreakBtn) {
-    const canBreak = bj.chips >= target && !bjBusy && !vpBusy;
+    const canBreak = bj.chips >= target && !bjBusy && !vpBusy && !rlBusy;
     dom.bjBankBreakBtn.disabled = !canBreak;
     dom.bjBankBreakBtn.classList.toggle('can-buy', canBreak);
   }
@@ -794,10 +805,14 @@ async function bjFinishRound() {
   bjRuntime.t213Bet = 0;
   bjRuntime.insuranceBet = 0;
   bjRuntime.phase = 'RESULT';
+  uiHooks.recordResortActivity('bjHands', bjRuntime.hands.length, { wager: bjRuntime.hands.reduce((a, x) => a + x.bet, 0) });
+  if (res.winHands > 0) uiHooks.recordResortActivity('bjWins', res.winHands);
+  if (res.naturalBjCount > 0) uiHooks.recordResortActivity('bjNatural', res.naturalBjCount);
   checkTrophies();
   saveState();
   renderBlackjackAll();
   uiHooks.renderVideoPokerAll();
+  uiHooks.renderRouletteAll();
 }
 
 function bjRebetAndDeal() {
@@ -810,7 +825,7 @@ function bjRebetAndDeal() {
 }
 
 function bjBreakBank() {
-  if (isBlackjackBusy() || uiHooks.isVideoPokerBusy()) {
+  if (isBlackjackBusy() || uiHooks.isVideoPokerBusy() || uiHooks.isRouletteBusy()) {
     showToast('Finish Current Hand', 'Complete your active casino hand before Breaking the Bank!');
     return;
   }
@@ -836,6 +851,8 @@ function bjBreakBank() {
   saveState();
   renderBlackjackAll();
   uiHooks.renderVideoPokerAll();
+  uiHooks.renderRouletteAll();
+  uiHooks.renderResortHub();
 }
 
 
@@ -853,6 +870,8 @@ function bindBlackjackEvents() {
         dom.bjWorkspace.querySelectorAll('.bj-tab-btn').forEach((b) => b.classList.toggle('active', b === tabBtn));
         dom.bjWorkspace.querySelectorAll('.bj-pane').forEach((p) => p.classList.toggle('active', p.id === bjRuntime.activePane));
         renderBlackjackSidePanels();
+        if (bjRuntime.activePane === 'bjPaneMissions') uiHooks.renderResortHub();
+        if (bjRuntime.activePane === 'bjPaneStats') uiHooks.renderRouletteAll();
         return;
       }
       const unlTbl = ev.target.closest('[data-bj-unlock-table]');
@@ -984,12 +1003,18 @@ function bindBlackjackEvents() {
       dom.app.setAttribute('data-bj-mob', view);
       dom.bjMobileNav.querySelectorAll('.bj-mob-btn').forEach((b) => b.classList.toggle('active', b === btn));
       if (view !== 'table') {
-        const mapped = (view === 'bjPaneTables' && rootState.casinoGame === 'videopoker') ? 'vpPaneMachines' : view;
+        const mapped = (view === 'bjPaneTables' && rootState.casinoGame === 'videopoker')
+          ? 'vpPaneMachines'
+          : (view === 'bjPaneTables' && rootState.casinoGame === 'roulette')
+            ? 'rlPaneTables'
+            : view;
         bjRuntime.activePane = mapped;
         dom.bjWorkspace.querySelectorAll('.bj-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.bjPane === mapped));
         dom.bjWorkspace.querySelectorAll('.bj-pane').forEach((p) => p.classList.toggle('active', p.id === mapped));
         renderBlackjackSidePanels();
         if (rootState.casinoGame === 'videopoker') uiHooks.renderVideoPokerAll();
+        if (rootState.casinoGame === 'roulette') uiHooks.renderRouletteAll();
+        if (mapped === 'bjPaneMissions') uiHooks.renderResortHub();
       }
       window.scrollTo({ top: 0, behavior: 'instant' });
       scheduleMobileScrollLock();

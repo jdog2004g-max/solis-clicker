@@ -233,6 +233,7 @@ async function runAirborneFreeSpins(stake, bonusSpins = 0, seedLocks = null, tit
 
   if (state.fastBonusOn) {
     const res = E.simAirborneFsFast(LIVE_FS_STRIPS, h, stake, state.progMults, bonusSpins, seedLocks);
+    state.stats.vesselPops = (state.stats.vesselPops || 0) + 1;
     state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
     advanceBounty('freeSpins', 1);
     const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
@@ -310,6 +311,7 @@ async function runAirborneFreeSpins(stake, bonusSpins = 0, seedLocks = null, tit
   runtime.activeFeatureMask = 0;
   uiHooks.updateVesselsUI();
   resetBaseModeHeader();
+  state.stats.vesselPops = (state.stats.vesselPops || 0) + 1;
   state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
   advanceBounty('freeSpins', 1);
   const hit = recordPrestigeTierWin(totalBonusWin, { skipHistory: true });

@@ -3,6 +3,10 @@ import { SolisBlackjack } from './casino/blackjack-engine.js';
 import { bindBlackjackEvents, bjRefundPendingBets, enterBlackjack, exitBlackjack, isBlackjackBusy, renderBlackjackSidePanels, syncBlackjackMasteryChips } from './casino/blackjack-ui.js';
 import { SolisVideoPoker } from './casino/videopoker-engine.js';
 import { bindVideoPokerEvents, enterVideoPoker, isVideoPokerBusy, refreshVideoPokerTick, renderVideoPokerAll } from './casino/videopoker-ui.js';
+import { SolisRoulette } from './casino/roulette-engine.js';
+import { bindRouletteEvents, enterRoulette, isRouletteBusy, refreshRouletteTick, renderRouletteAll } from './casino/roulette-ui.js';
+import { SolisResort } from './casino/resort-engine.js';
+import { bindResortHubEvents, recordResortActivity, refreshResortHubTick, renderResortHub } from './casino/resort-ui.js';
 import { dom, runtime } from './core/dom.js';
 import { LIVE_BASE_STRIPS, activeVolatility, eraCfg, eraHelpers, eraMeta, getEffectiveStake, hasP1, isPrestigeReady, rebuildLiveStripsAndMath, setOnAsyncMathReady } from './core/economy.js';
 import { initPWA } from './core/pwa.js';
@@ -15,7 +19,7 @@ import { gameTick } from './engine/spin.js';
 import { SolisEras } from './eras/index.js';
 import { SolisMath } from './math/index.js';
 import { bindAllEvents } from './ui/events.js';
-import { applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyVolatilityNow, applyWidescreenLayoutUI, centerActiveEraTab, checkOfflineProgress, patchUpgradeCardsInPlace, refreshShopAffordability, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderSessionChartAndHistory, renderStats, renderTrophies, renderUpgrades, updateEraSwitcherUI, updateHud, updatePatronBarUI, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './ui/panels.js';
+import { activatePatronBlessing, applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyVolatilityNow, applyWidescreenLayoutUI, centerActiveEraTab, checkOfflineProgress, patchUpgradeCardsInPlace, refreshShopAffordability, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderSaveSlots, renderSessionChartAndHistory, renderStats, renderTrophies, renderUpgrades, updateEraSwitcherUI, updateHud, updatePatronBarUI, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './ui/panels.js';
 
 // Register cross-layer callbacks before event binding or boot
 registerUiHooks({
@@ -23,6 +27,7 @@ registerUiHooks({
   clearFxOverlay,
   hideCascadeMultPill,
   clearMobileBonusBanner,
+  activatePatronBlessing,
   updateHud,
   updateVesselsUI,
   updateSpinDeckUI,
@@ -51,6 +56,13 @@ registerUiHooks({
   renderVideoPokerAll,
   isVideoPokerBusy,
   refreshVideoPokerTick,
+  enterRoulette,
+  renderRouletteAll,
+  isRouletteBusy,
+  refreshRouletteTick,
+  renderResortHub,
+  refreshResortHubTick,
+  recordResortActivity,
   refreshCasinoSidePanels: renderBlackjackSidePanels,
 });
 
@@ -59,6 +71,8 @@ window.SolisMath = SolisMath;
 window.SolisEras = SolisEras;
 window.SolisBlackjack = SolisBlackjack;
 window.SolisVideoPoker = SolisVideoPoker;
+window.SolisRoulette = SolisRoulette;
+window.SolisResort = SolisResort;
 window.SolisFX = { playCelebration, stopCelebration, getCelebrationConfig };
 
 // Break economy -> UI circular call for async era Monte Carlo math completion
@@ -71,6 +85,8 @@ setOnAsyncMathReady(() => {
 bindAllEvents();
 bindBlackjackEvents();
 bindVideoPokerEvents();
+bindRouletteEvents();
+bindResortHubEvents();
 
 // Boot Sequence
 applyFxModeUI();
@@ -119,6 +135,8 @@ renderPantheonTab();
 renderLiveMathTab();
 renderTrophies();
 renderStats();
+renderSaveSlots();
+renderResortHub();
 updateVesselsUI();
 updateSpinDeckUI();
 updateHud();
@@ -129,6 +147,7 @@ startRollingCreditsLoop();
 syncBlackjackMasteryChips(false);
 if (rootState.inBlackjack && rootState.blackjack?.unlocked) {
   if (rootState.casinoGame === 'videopoker') enterVideoPoker({ silent: true });
+  else if (rootState.casinoGame === 'roulette') enterRoulette({ silent: true });
   else enterBlackjack({ silent: true });
 } else {
   updateEraSwitcherUI();

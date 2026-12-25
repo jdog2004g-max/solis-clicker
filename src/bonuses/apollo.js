@@ -4,7 +4,7 @@ import { $, dom, runtime } from '../core/dom.js';
 import { LIVE_FS_STRIPS, eraHelpers, getBonusSpeed, getEffectiveHoldHitPermille, getMotorMult, hasMastery, hasP1, scaleBonusMs } from '../core/economy.js';
 import { fmtNum, rootState, state } from '../core/state.js';
 import { advanceBounty, animateWinCountUp, awardCredits, getCellHeight, showToast, sleep, spawnCoinShower, triggerCabinetShake } from '../engine/fx-bounties.js';
-import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, maybeCelebrateTieredWin, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
+import { animateHoldPostFx, checkAutoSmartStop, ensureMobilePlayForBonus, recordBigHit, recordPrestigeTierWin, showBonusCurtain, showBonusTallyCard, showCabinetOverlay, waitForInteractiveChoice } from '../engine/overlays.js';
 import { animateApolloReveal, animateReelsToTarget, getOrbCreditValue, hideCascadeMultPill, sampleStops, showCascadeMultPill } from '../engine/reels.js';
 import { SolisEras as E } from '../eras/index.js';
 import { BIT_B, csprngInt } from '../math/index.js';
@@ -222,6 +222,7 @@ async function runLunarLandingBonus(initCoords, stake) {
 
   state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
   advanceBounty('vaults', 1);
+  recordPrestigeTierWin(total, { skipHistory: true });
   awardCredits(total, { popup: true, popupText: isGrand ? `APOLLO GRAND +${fmtNum(total)}!` : `LUNAR LANDING +${fmtNum(total)}!`, popupCls: 'big' });
   recordBigHit(isGrand ? 'jackpot' : 'bonus', isGrand ? 'Lunar Landing GRAND!' : `Lunar Landing (${Object.keys(locked).length}/20)`, total);
   animateWinCountUp(total, 720);
@@ -245,6 +246,7 @@ async function runApolloOrbitalFreeSpins(stake, bonusSpins = 0, seedSplits = nul
 
   if (state.fastBonusOn) {
     const res = E.simApolloOrbitalFsFast(LIVE_FS_STRIPS, h, stake, state.progMults, bonusSpins, seedSplits, startMult);
+    state.stats.vesselPops = (state.stats.vesselPops || 0) + 1;
     state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
     advanceBounty('freeSpins', 1);
     const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
@@ -343,8 +345,10 @@ async function runApolloOrbitalFreeSpins(stake, bonusSpins = 0, seedSplits = nul
   hideCascadeMultPill();
   runtime.activeFeatureMask = 0;
   uiHooks.updateVesselsUI();
+  state.stats.vesselPops = (state.stats.vesselPops || 0) + 1;
   state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
   advanceBounty('freeSpins', 1);
+  recordPrestigeTierWin(totalBonusWin, { skipHistory: true });
   recordBigHit('bonus', `${title} (${missionMult}× Mission)`, totalBonusWin);
   sfx.win(2, 4); spawnCoinShower(42); triggerCabinetShake();
   await showCabinetOverlay({
@@ -354,7 +358,6 @@ async function runApolloOrbitalFreeSpins(stake, bonusSpins = 0, seedSplits = nul
     sub: `${guard} Free Spins · ${Object.keys(lockedSplits).length}/5 Split Reels locked!`,
     btnText: 'COLLECT', autoMs: 2200, tierCls: 'tier-mega',
   });
-  await maybeCelebrateTieredWin(totalBonusWin);
   checkAutoSmartStop('onBonus', `Apollo Orbital FS completed (+${fmtNum(totalBonusWin)} Lc)!`);
   uiHooks.updateHud();
   return totalBonusWin;

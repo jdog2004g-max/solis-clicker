@@ -1,9 +1,9 @@
 /* =========================================================================
-   Solis Clicker v51 — Offline-First Service Worker
+   Solis Clicker v52 — Offline-First Service Worker
    Relative ./ paths ensure full compatibility with GitHub Pages subpaths
    (/solis-clicker/) as well as root localhost hosting.
    ========================================================================= */
-const CACHE_NAME = 'solis-clicker-v51';
+const CACHE_NAME = 'solis-clicker-v52';
 
 const PRECACHE_ASSETS = [
   './',
@@ -24,6 +24,10 @@ const PRECACHE_ASSETS = [
   './src/bonuses/wwii.js',
   './src/casino/blackjack-engine.js',
   './src/casino/blackjack-ui.js',
+  './src/casino/resort-engine.js',
+  './src/casino/resort-ui.js',
+  './src/casino/roulette-engine.js',
+  './src/casino/roulette-ui.js',
   './src/casino/videopoker-engine.js',
   './src/casino/videopoker-ui.js',
   './src/core/artwork-egypt.js',

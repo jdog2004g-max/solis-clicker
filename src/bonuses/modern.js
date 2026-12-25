@@ -380,6 +380,7 @@ async function runDataVaultBonus(initCoords, stake) {
 
   state.stats.vaults++; state.runFeats.vaults = (state.runFeats.vaults || 0) + 1;
   advanceBounty('vaults', 1);
+  recordPrestigeTierWin(total, { skipHistory: true });
   const label = isGrand ? 'Data Vault QUANTUM GRAND!' : reachedL2 ? 'Data Vault LAYER 2!' : `Data Vault (${l1.cnt}/9)`;
   awardCredits(total, { popup: true, popupText: isGrand ? `QUANTUM GRAND +${fmtNum(total)}!` : `DATA VAULT +${fmtNum(total)}!`, popupCls: 'big' });
   recordBigHit(isGrand ? 'jackpot' : 'bonus', label, total);
@@ -403,6 +404,7 @@ async function runSiliconFreeSpins(stake, bonusSpins = 0, startCenterMult = 2, t
 
   if (state.fastBonusOn) {
     const res = E.simSiliconFsFast(LIVE_FS_STRIPS, h, stake, state.progMults, bonusSpins, startCenterMult);
+    state.stats.vesselPops = (state.stats.vesselPops || 0) + 1;
     state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
     advanceBounty('freeSpins', 1);
     const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
@@ -484,17 +486,22 @@ async function runSiliconFreeSpins(stake, bonusSpins = 0, startCenterMult = 2, t
       }
       if (hasP1() && ev.orbCoords.length >= 3) {
         totalBonusWin += await runDataVaultBonus(ev.orbCoords, stake);
+        dom.modeBadge.textContent = 'OVERCLOCK FS';
       }
       await sleep(scaleBonusMs(220, 80));
     }
   } finally {
     if (dom.reelCols[1]) dom.reelCols[1].classList.remove('modern-center-wild-locked');
+    runtime.activeFeatureMask = 0;
+    uiHooks.updateVesselsUI();
     hideCascadeMultPill();
     clearFxOverlay();
   }
 
+  state.stats.vesselPops = (state.stats.vesselPops || 0) + 1;
   state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
   advanceBounty('freeSpins', 1);
+  recordPrestigeTierWin(totalBonusWin, { skipHistory: true });
   recordBigHit('bonus', `${title} (${ladder[stepIdx]}×)`, totalBonusWin);
   await showBonusTallyCard({
     kicker: 'OVERCLOCK SESSION COMPLETE',
@@ -627,6 +634,7 @@ async function runPenthouseElevatorBonus(stake) {
   }
   state.runFeats.elevators = (state.runFeats.elevators || 0) + 1;
   advanceBounty('elevators', 1);
+  recordPrestigeTierWin(total, { skipHistory: true });
   recordBigHit(resTier === 'GRAND' ? 'jackpot' : 'bonus', `Penthouse Elevator (${resTier})`, total);
   checkAutoSmartStop('onBonus', `Penthouse Elevator completed (+${fmtNum(total)} Dc)!`);
   uiHooks.updateHud();
@@ -713,6 +721,7 @@ async function runGlobalIpoBonus(stake) {
   dom.ovBtn.style.display = 'inline-block';
 
   state.runFeats.ipos = (state.runFeats.ipos || 0) + 1;
+  recordPrestigeTierWin(total, { skipHistory: true });
   awardCredits(total, { popup: true, popupText: `IPO ${chestTier} +${fmtNum(total)}!`, popupCls: 'big' });
   recordBigHit(chestTier === 'GRAND' ? 'jackpot' : 'bonus', `Global IPO + ${chestTier}`, total);
   animateWinCountUp(total, 680);

@@ -2,9 +2,9 @@ import { applyAstralTripleChain, applyFeatureTransformsToGrid } from '../bonuses
 import { SolisBlackjack as BJ } from '../casino/blackjack-engine.js';
 import { sfx, syncWakeLock, triggerHaptic } from '../core/audio.js';
 import { dom, makeInitialGridForEra, runtime, setText } from '../core/dom.js';
-import { CABINET_SKINS, LIVE_BASE_STRIPS, LIVE_FS_STRIPS, LIVE_MATH, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActiveChallenge, getActivePatron, getAstralCost, getAutoIntervalMs, getBonusSpeed, getEffAutoLevel, getEffectivePopPermille, getEffectiveStake, getEraMasteryBonusMult, getEraMilestone, getEraThreshold, getGlobalPermMult, getHotStreakMult, getLiveActiveMult, getMasteredEraCount, getMeta, getPB, getPassiveRateForEra, getPendingPantheonPts, getPendingShards, getRegularSpinSpeed, getStakeBase, getTotalMasteryRanks, getTributeBonusPct, getTrophyCount, getUnspentCraftTokens, getVipBonuses, hasMastery, hasP1, hasP2, hasP3, isAutoBuyUnlocked, isAutoClaimUnlocked, isCabinetSkinUnlocked, isPrestigeReady, rebuildLiveStripsAndMath, unlockedVesselKeys } from '../core/economy.js';
+import { CABINET_SKINS, LIVE_BASE_STRIPS, LIVE_FS_STRIPS, LIVE_MATH, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActiveChallenge, getActivePatron, getAstralCost, getAutoIntervalMs, getBonusBuyDefs, getBonusSpeed, getEffAutoLevel, getEffectivePopPermille, getEffectiveStake, getEraMasteryBonusMult, getEraMilestone, getEraThreshold, getGlobalPermMult, getHotStreakMult, getLiveActiveMult, getMasteredEraCount, getMeta, getPB, getPassiveRateForEra, getPendingPantheonPts, getPendingShards, getRegularSpinSpeed, getStakeBase, getTotalMasteryRanks, getTributeBonusPct, getTrophyCount, getUnspentCraftTokens, getVipBonuses, hasMastery, hasP1, hasP2, hasP3, isAutoBuyUnlocked, isAutoClaimUnlocked, isAutoPatronUnlocked, isCabinetSkinUnlocked, isPrestigeReady, rebuildLiveStripsAndMath, unlockedVesselKeys } from '../core/economy.js';
 import { uiHooks } from '../core/hooks.js';
-import { fmtNum, rootState, saveState, scheduleSaveState, setActiveEraState, state } from '../core/state.js';
+import { fmtNum, getSaveSlotMeta, rootState, saveState, scheduleSaveState, setActiveEraState, state } from '../core/state.js';
 import { playCelebration } from '../engine/celebrations.js';
 import { abortActiveSpinOrBonus, applyFxModeUI, checkTrophies, getActiveBountyDef, getBonusMode, getBountyCreditReward, getViewportCenter, renderBountyCard, requestRollingCreditsUpdate, showToast, spawnCoinShower, spawnParticleBurst, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { resetBaseModeHeader, showCabinetOverlay, syncMobileBonusBanner, updateSmartStopsUI } from '../engine/overlays.js';
@@ -72,6 +72,12 @@ function updatePatronBarUI() {
   }
   setText(dom.patronActiveTimer, timerTxt);
 
+  if (dom.btnAutoPatron) {
+    const apUnl = isAutoPatronUnlocked();
+    dom.btnAutoPatron.style.display = apUnl ? 'inline-block' : 'none';
+    dom.btnAutoPatron.classList.toggle('on', Boolean(rootState.autoPatronOn));
+    setText(dom.btnAutoPatron, rootState.autoPatronOn ? 'Auto: ON' : 'Auto: OFF');
+  }
   if (dom.mobBtnPatron) {
     dom.mobBtnPatron.classList.toggle('running', isRunning);
     dom.mobBtnPatron.classList.toggle('ready', !isRunning && !isCd);
@@ -187,9 +193,21 @@ function updateEraSwitcherUI() {
     else if (active) setText(dom.eraSubVideoPoker, 'VP Active');
     else setText(dom.eraSubVideoPoker, `${fmtNum(bj.chips, 0)} Chips`);
   }
+  if (dom.eraBtnRoulette && dom.eraSubRoulette) {
+    const bj = rootState.blackjack;
+    const unlocked = Boolean(bj && bj.unlocked);
+    const active = Boolean(rootState.inBlackjack && rootState.casinoGame === 'roulette' && unlocked);
+    dom.eraBtnRoulette.classList.toggle('active', active);
+    dom.eraBtnRoulette.classList.toggle('locked', !unlocked);
+    const tEl = dom.eraBtnRoulette.querySelector('.era-tab-title');
+    if (tEl) setText(tEl, unlocked ? 'XII. Roulette' : 'XII. Roulette 🔒');
+    if (!unlocked) setText(dom.eraSubRoulette, 'Modern P4');
+    else if (active) setText(dom.eraSubRoulette, 'Wheel Active');
+    else setText(dom.eraSubRoulette, `${fmtNum(bj.chips, 0)} Chips`);
+  }
   if (dom.eraPickerTitle && dom.eraPickerSub) {
     if (rootState.inBlackjack) {
-      setText(dom.eraPickerTitle, rootState.casinoGame === 'videopoker' ? 'XI. Video Poker' : 'X. Blackjack');
+      setText(dom.eraPickerTitle, rootState.casinoGame === 'videopoker' ? 'XI. Video Poker' : rootState.casinoGame === 'roulette' ? 'XII. Roulette' : 'X. Blackjack');
       setText(dom.eraPickerSub, `${fmtNum(rootState.blackjack?.chips || 0, 0)} Chips`);
     } else {
       const curId = eraId();
@@ -378,6 +396,20 @@ function updateTabNotificationDots() {
   if (dom.mobDotUpgrades) dom.mobDotUpgrades.className = upgDotCls;
 
   const tok = getUnspentCraftTokens();
+  if (dom.craftPresetsBar) {
+    const presets = Array.isArray(state.craftPresets) ? state.craftPresets : [null, null, null];
+    dom.craftPresetsBar.innerHTML = [0, 1, 2].map((i) => {
+      const pr = presets[i];
+      const countTxt = pr ? `${(pr.wilds?.length || 0) + (pr.orbs?.length || 0) + (pr.relics?.length || 0)} tok` : 'Empty';
+      return `<div class="craft-preset-slot">
+        <div class="cps-meta"><strong>Preset ${i + 1}</strong><span>${countTxt}</span></div>
+        <div class="cps-btns">
+          <button class="pill-btn" data-craft-preset-save="${i}" type="button" style="padding:2px 7px;font-size:10px;">Save</button>
+          <button class="pill-btn" data-craft-preset-load="${i}" type="button" style="padding:2px 7px;font-size:10px;" ${pr ? '' : 'disabled'}>Load</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
   if (dom.btnAutoPlaceAllCraft) {
     dom.btnAutoPlaceAllCraft.style.display = tok.total > 0 ? 'inline-flex' : 'none';
     dom.btnAutoPlaceAllCraft.textContent = `Auto-Place All (${tok.total})`;
@@ -436,6 +468,7 @@ function applyProgressiveRevealUI() {
   dom.btnAutoToggle.classList.toggle('unlocked', autoUnlocked);
   if (dom.mobBtnAuto) dom.mobBtnAuto.classList.toggle('unlocked', autoUnlocked);
   if (dom.smartStopsRow) dom.smartStopsRow.style.display = autoUnlocked ? 'flex' : 'none';
+  if (dom.bonusBuyRow) dom.bonusBuyRow.style.display = hasP1() ? 'flex' : 'none';
   updateSmartStopsUI();
   if (!autoUnlocked) state.autoPlayOn = false;
 }
@@ -466,6 +499,22 @@ function updateSpinDeckUI() {
   dom.chipStreak.className = runtime.hotStreak >= 2 ? 'buff-chip streak' : 'buff-chip';
   if (runtime.phase === 'IDLE') setAmbienceIntensity(runtime.hotStreak >= 2);
   dom.chipTrophy.textContent = `Trophies: +${getTrophyCount() * 4}%`;
+  if (dom.bonusBuyRow && hasP1()) {
+    const bbDefs = getBonusBuyDefs(eraId());
+    const btnMap = { hold: dom.btnBonusBuyHold, fs: dom.btnBonusBuyFs, super: dom.btnBonusBuySuper };
+    for (const d of bbDefs) {
+      const btn = btnMap[d.id];
+      if (!btn) continue;
+      const unlocked = state.ascensions >= d.minP;
+      btn.style.display = unlocked ? 'inline-flex' : 'none';
+      if (unlocked) {
+        const canAff = runtime.phase === 'IDLE' && state.credits >= d.cost;
+        btn.disabled = !canAff;
+        btn.classList.toggle('can-buy', canAff);
+        setText(btn, `${d.label} · ${fmtNum(d.cost)}`);
+      }
+    }
+  }
 
   const tribPct = getTributeBonusPct();
   dom.chipTribute.style.display = tribPct > 0 ? 'inline-block' : 'none';
@@ -739,11 +788,13 @@ function updateHud() {
   renderDesktopTelemetryRail();
 
   if (hasP1()) {
+    const id = eraId();
+    const hsScale = E.getHoldOrbScale(id);
     const superSeedBoost = state.solarRelics.rSuperKey ? 1.5 : 1.0;
     for (const [tier, jcfg] of Object.entries(cfg.jackpots)) {
       if (jcfg.masteryOnly && !hasMastery()) continue;
       const seed = jcfg.seed * (tier === 'GRAND' || tier === 'SUPER' ? superSeedBoost : 1.0);
-      setText(dom.jpVals[tier], fmtNum((seed + (state.progMults[tier] || 0)) * h.jackpotMult * stake));
+      setText(dom.jpVals[tier], fmtNum((seed + (state.progMults[tier] || 0)) * h.jackpotMult * hsScale * stake));
     }
   }
 
@@ -1181,6 +1232,20 @@ function renderCraftTab() {
   syncVolCard(dom.volCardExtreme, vm.extreme, !extremeUnlocked, qVol === 'extreme');
 
   const tok = getUnspentCraftTokens();
+  if (dom.craftPresetsBar) {
+    const presets = Array.isArray(state.craftPresets) ? state.craftPresets : [null, null, null];
+    dom.craftPresetsBar.innerHTML = [0, 1, 2].map((i) => {
+      const pr = presets[i];
+      const countTxt = pr ? `${(pr.wilds?.length || 0) + (pr.orbs?.length || 0) + (pr.relics?.length || 0)} tok` : 'Empty';
+      return `<div class="craft-preset-slot">
+        <div class="cps-meta"><strong>Preset ${i + 1}</strong><span>${countTxt}</span></div>
+        <div class="cps-btns">
+          <button class="pill-btn" data-craft-preset-save="${i}" type="button" style="padding:2px 7px;font-size:10px;">Save</button>
+          <button class="pill-btn" data-craft-preset-load="${i}" type="button" style="padding:2px 7px;font-size:10px;" ${pr ? '' : 'disabled'}>Load</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
   if (dom.btnAutoPlaceAllCraft) {
     dom.btnAutoPlaceAllCraft.style.display = tok.total > 0 ? 'inline-flex' : 'none';
     dom.btnAutoPlaceAllCraft.textContent = `Auto-Place All (${tok.total})`;
@@ -1797,7 +1862,7 @@ function renderSessionChartAndHistory() {
     const hitsHtml = !hits.length
       ? `<div style="font-size:11px;color:#9d8c70;padding:8px 10px;border:1px dashed var(--border-stone);border-radius:8px;text-align:center;">Land a Big Win (5%+ Prestige Goal) or complete any Bonus Round to populate your Hall of Hits!</div>`
       : hits.map((h) => {
-        const cls = h.kind === 'jackpot' ? 'hit-jp' : h.kind === 'bonus' ? 'hit-bonus' : '';
+        const cls = h.kind === 'jackpot' ? 'hit-jackpot' : h.kind === 'bonus' ? 'hit-bonus' : '';
         return `<div class="big-hit-row ${cls}">
           <div class="big-hit-left">
             <span class="big-hit-era">${h.eraName || (ERA_META[h.era]?.roman || 'I')}</span>
@@ -1987,6 +2052,32 @@ function checkOfflineProgress() {
 }
 
 
+function renderSaveSlots() {
+  if (!dom.saveSlotsList) return;
+  dom.saveSlotsList.innerHTML = [0, 1, 2].map((i) => {
+    const m = getSaveSlotMeta(i);
+    if (m.empty) {
+      return `<div class="save-slot-row empty">
+        <div class="ss-info"><strong>Slot ${i + 1}</strong><span>Empty</span></div>
+        <div class="ss-btns">
+          <button class="pill-btn" data-save-slot-save="${i}" type="button" style="padding:3px 9px;font-size:11px;">Save</button>
+          <button class="pill-btn" data-save-slot-load="${i}" type="button" style="padding:3px 9px;font-size:11px;" disabled>Load</button>
+        </div>
+      </div>`;
+    }
+    const eraLbl = ERA_META[m.activeEra]?.name || m.activeEra;
+    const stamp = m.savedAt ? new Date(m.savedAt).toLocaleDateString() : '';
+    return `<div class="save-slot-row">
+      <div class="ss-info"><strong>Slot ${i + 1} · ${eraLbl} P${m.ascensions}</strong><span>${m.totalTrophies} Trophies · ${fmtNum(m.chips, 0)} Chips ${stamp ? `· ${stamp}` : ''}</span></div>
+      <div class="ss-btns">
+        <button class="pill-btn" data-save-slot-save="${i}" type="button" style="padding:3px 8px;font-size:11px;">Save</button>
+        <button class="pill-btn active" data-save-slot-load="${i}" type="button" style="padding:3px 8px;font-size:11px;">Load</button>
+        <button class="pill-btn" data-save-slot-clear="${i}" type="button" style="padding:3px 7px;font-size:11px;" title="Clear Slot ${i + 1}">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
 export {
   activatePatronBlessing,
   applyEraLayoutAndTheme,
@@ -2012,6 +2103,7 @@ export {
   renderPantheonTab,
   renderPatronBar,
   renderPrestigeTab,
+  renderSaveSlots,
   renderSessionChartAndHistory,
   renderStats,
   renderTrophies,

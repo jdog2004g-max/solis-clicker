@@ -13,6 +13,7 @@ const uiHooks = {
   clearMobileBonusBanner: noop,
 
   // UI panels & HUD (implemented in src/ui/panels.js)
+  activatePatronBlessing: noop,
   updateHud: noop,
   updateVesselsUI: noop,
   updateSpinDeckUI: noop,
@@ -33,7 +34,7 @@ const uiHooks = {
   renderTrophies: noop,
   renderSessionChartAndHistory: noop,
 
-  // Blackjack & Video Poker controllers (implemented in src/casino/*-ui.js)
+  // Blackjack, Video Poker, Lightning Roulette & Solis Resort controllers (implemented in src/casino/*-ui.js)
   enterBlackjack: noop,
   exitBlackjack: () => true,
   isBlackjackBusy: () => false,
@@ -43,6 +44,13 @@ const uiHooks = {
   renderVideoPokerAll: noop,
   isVideoPokerBusy: () => false,
   refreshVideoPokerTick: noop,
+  enterRoulette: noop,
+  renderRouletteAll: noop,
+  isRouletteBusy: () => false,
+  refreshRouletteTick: noop,
+  renderResortHub: noop,
+  refreshResortHubTick: noop,
+  recordResortActivity: noop,
   refreshCasinoSidePanels: noop,
 };
 

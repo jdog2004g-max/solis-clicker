@@ -1,17 +1,18 @@
 import { bjDealHand, bjDouble, bjHit, bjRebetAndDeal, bjRuntime, bjSplit, bjStand, enterBlackjack } from '../casino/blackjack-ui.js';
 import { enterVideoPoker, vpDealOrDraw, vpStartDoubleUp, vpToggleAutoHold, vpToggleHold } from '../casino/videopoker-ui.js';
+import { enterRoulette } from '../casino/roulette-ui.js';
 import { sfx, syncWakeLock, triggerHaptic } from '../core/audio.js';
 import { $, dom, makeInitialGridForEra, runtime } from '../core/dom.js';
 import { CABINET_SKINS, LIVE_BASE_STRIPS, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, getAstralCost, getEffAutoLevel, getEffectiveStake, getUnspentCraftTokens, hasMastery, hasP1, isAutoBuyUnlocked, isAutoClaimUnlocked, isCabinetSkinUnlocked, isFastBonusUnlocked, isPrestigeReady, rebuildLiveStripsAndMath } from '../core/economy.js';
 import { forceRefreshApp } from '../core/pwa.js';
-import { STORAGE_KEY, decodeSaveCodeOrJson, defaultRootState, encodeSaveCode, fmtNum, hydrateRootState, rootState, saveState, scheduleSaveState, setRootState, state } from '../core/state.js';
+import { STORAGE_KEY, clearSaveSlot, decodeSaveCodeOrJson, defaultRootState, encodeSaveCode, fmtNum, hydrateRootState, loadRootFromSlot, rootState, saveRootToSlot, saveState, scheduleSaveState, setRootState, state } from '../core/state.js';
 import { abortActiveSpinOrBonus, applyFxModeUI, awardCredits, checkTrophies, claimBounty, getBonusMode, showToast, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { activateShopPane, applyMobileControlsUI, applyMobileSwipesUI, clearWorkspaceSwipeStyles, dismissCabinetOverlay, runMobileSwipeTransition, scheduleMobileScrollLock, setMobileView, updateSmartStopsUI } from '../engine/overlays.js';
 import { buildGrid, drawActiveOrbPrize, getPinnedPopoverCell, hideSymbolPopover, renderStaticGrid, sampleStops, setPinnedPopoverCell, showSymbolPopover } from '../engine/reels.js';
 import { resetBaseModeHeader } from '../engine/overlays.js';
-import { handleSpinAction } from '../engine/spin.js';
+import { executeBonusBuy, handleSpinAction } from '../engine/spin.js';
 import { ASTRAL_PERKS, ERA_ORDER, SOLAR_RELIC_DEFS, getSanctumCost } from '../math/index.js';
-import { activatePatronBlessing, applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyWidescreenLayoutUI, buildWonder, buyAllAffordableUpgrades, buyPantheonNode, buyUpgrade, closeEraPicker, performAscension, refreshShopAffordability, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderStats, renderTrophies, renderUpgrades, runLive25kVerifier, selectPatronGod, setVolatility, switchEra, updateEraSwitcherUI, updateHud, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './panels.js';
+import { activatePatronBlessing, applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyWidescreenLayoutUI, buildWonder, buyAllAffordableUpgrades, buyPantheonNode, buyUpgrade, closeEraPicker, performAscension, refreshShopAffordability, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderSaveSlots, renderStats, renderTrophies, renderUpgrades, runLive25kVerifier, selectPatronGod, setVolatility, switchEra, updateEraSwitcherUI, updateHud, updatePatronBarUI, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './panels.js';
 
 function bindAllEvents() {
   /* =========================================================================
@@ -26,16 +27,22 @@ function bindAllEvents() {
   if (dom.eraBtnVideoPoker) {
     dom.eraBtnVideoPoker.addEventListener('click', () => enterVideoPoker());
   }
+  if (dom.eraBtnRoulette) {
+    dom.eraBtnRoulette.addEventListener('click', () => enterRoulette());
+  }
 
   const stepUnlockedWing = (dir) => {
     const wings = ERA_ORDER.filter((id) => rootState.unlockedEras[id]);
-    if (rootState.blackjack?.unlocked) wings.push('blackjack', 'videopoker');
+    if (rootState.blackjack?.unlocked) wings.push('blackjack', 'videopoker', 'roulette');
     if (wings.length <= 1) return;
-    const curKey = rootState.inBlackjack ? (rootState.casinoGame === 'videopoker' ? 'videopoker' : 'blackjack') : eraId();
+    const curKey = rootState.inBlackjack
+      ? (rootState.casinoGame === 'videopoker' ? 'videopoker' : rootState.casinoGame === 'roulette' ? 'roulette' : 'blackjack')
+      : eraId();
     const curIdx = Math.max(0, wings.indexOf(curKey));
     const nextKey = wings[(curIdx + dir + wings.length) % wings.length];
     if (nextKey === 'blackjack') enterBlackjack();
     else if (nextKey === 'videopoker') enterVideoPoker();
+    else if (nextKey === 'roulette') enterRoulette();
     else switchEra(nextKey);
   };
   if (dom.btnEraPrev) dom.btnEraPrev.addEventListener('click', () => { closeEraPicker(); stepUnlockedWing(-1); });
@@ -607,6 +614,131 @@ function bindAllEvents() {
   });
 
   $('btnImportSave').addEventListener('click', () => { importTextEl.value = ''; importModalEl.classList.add('open'); importTextEl.focus(); });
+  const applyImportedRootState = (parsed, toastTitle = 'Save Imported!') => {
+    abortActiveSpinOrBonus();
+    setRootState(hydrateRootState(parsed));
+    const wantCasino = Boolean(rootState.inBlackjack && rootState.blackjack?.unlocked);
+    const wantGame = rootState.casinoGame || 'blackjack';
+    rootState.inBlackjack = false;
+    dom.app.classList.remove('mode-blackjack');
+    runtime.displayCredits = state.credits;
+    runtime.hotStreak = 0; runtime.recentEarnings = [];
+    runtime.bountyBuffUntil = 0; runtime.goldenBuffUntil = 0; runtime.resonanceBuffUntil = 0;
+    runtime.patronActiveUntil = 0; runtime.patronCooldownUntil = 0; runtime.patronActiveKind = null;
+    runtime.pendingVolatility = null; runtime.activeFeatureMask = 0;
+    runtime.activeRuneSpots = null; runtime.activeRadarLocks = null; runtime.activeLockedSplits = null;
+    runtime.wasPrestigeReady = isPrestigeReady();
+    runtime.sessionPoints = [state.runCredits];
+    runtime.currentGrid = makeInitialGridForEra(eraId());
+    importModalEl.classList.remove('open');
+
+    rebuildLiveStripsAndMath();
+    applyEraLayoutAndTheme();
+    applyProgressiveRevealUI();
+    updateSpeedDialsUI();
+    if (activeVolatility() !== 'medium') {
+      runtime.currentGrid = buildGrid(LIVE_BASE_STRIPS, sampleStops(LIVE_BASE_STRIPS));
+    }
+    const impOrbs = {};
+    const cfg = eraCfg();
+    const { cols, rows } = eraMeta();
+    if (hasP1()) {
+      for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (runtime.currentGrid[c][r] === cfg.orbSym) impOrbs[`${c},${r}`] = drawActiveOrbPrize();
+    }
+    renderStaticGrid(runtime.currentGrid, impOrbs, eraHelpers().wildMult, getEffectiveStake());
+    renderUpgrades(); renderCraftTab(); renderPrestigeTab(); renderPantheonTab(); renderLiveMathTab(); renderTrophies(); renderStats(); renderSaveSlots();
+    updateVesselsUI(); updateSpinDeckUI(); updateHud(); updateTabNotificationDots(); resetBaseModeHeader();
+    saveState();
+    if (wantCasino) {
+      if (wantGame === 'videopoker') enterVideoPoker({ silent: true });
+      else if (wantGame === 'roulette') enterRoulette({ silent: true });
+      else enterBlackjack({ silent: true });
+    }
+    const gameLabel = wantGame === 'videopoker' ? 'Video Poker' : wantGame === 'roulette' ? 'Roulette' : 'Blackjack';
+    showToast(toastTitle, wantCasino ? `Restored Wing X ${gameLabel} cleanly.` : `Restored ${eraMeta().name} & Pantheon progress cleanly.`);
+  };
+
+  if (dom.btnAutoPatron) {
+    dom.btnAutoPatron.addEventListener('click', () => {
+      rootState.autoPatronOn = !rootState.autoPatronOn;
+      sfx.unlock(); sfx.safeDialClick();
+      updatePatronBarUI(); saveState();
+      showToast(rootState.autoPatronOn ? 'Auto-Patron ON' : 'Auto-Patron OFF', rootState.autoPatronOn ? 'Fires your Patron blessing off cooldown during Auto-Play.' : 'Manual Patron activation restored.');
+    });
+  }
+
+  if (dom.bonusBuyRow) {
+    dom.bonusBuyRow.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-bonus-buy]');
+      if (!btn || btn.disabled) return;
+      executeBonusBuy(btn.dataset.bonusBuy);
+    });
+  }
+
+  if (dom.craftPresetsBar) {
+    dom.craftPresetsBar.addEventListener('click', (ev) => {
+      const saveBtn = ev.target.closest('[data-craft-preset-save]');
+      if (saveBtn) {
+        const idx = Number(saveBtn.dataset.craftPresetSave);
+        if (!Array.isArray(state.craftPresets)) state.craftPresets = [null, null, null];
+        state.craftPresets[idx] = {
+          name: `Preset ${idx + 1}`,
+          wilds: (state.craft.wilds || []).slice(),
+          orbs: (state.craft.orbs || []).slice(),
+          relics: (state.craft.relics || []).slice(),
+        };
+        sfx.unlock(); sfx.upgrade();
+        renderCraftTab(); saveState();
+        showToast(`Saved Craft Preset ${idx + 1}`, 'Loadout stored for this Era.');
+        return;
+      }
+      const loadBtn = ev.target.closest('[data-craft-preset-load]');
+      if (loadBtn && !loadBtn.disabled) {
+        const idx = Number(loadBtn.dataset.craftPresetLoad);
+        const pr = state.craftPresets?.[idx];
+        if (!pr) return;
+        const cfg = eraCfg();
+        const cols = eraMeta().cols;
+        state.craft.wilds = (pr.wilds || []).filter((r) => cfg.wildReels.includes(r)).slice(0, state.upg.addWilds || 0);
+        state.craft.orbs = hasP1() ? (pr.orbs || []).filter((r) => r >= 0 && r < cols).slice(0, state.upg.addOrbs || 0) : [];
+        state.craft.relics = (state.ascensions >= 2) ? (pr.relics || []).filter((r) => r >= 0 && r < cols).slice(0, state.upg.addRelics || 0) : [];
+        sfx.unlock(); sfx.upgrade();
+        rebuildLiveStripsAndMath();
+        renderCraftTab(); renderLiveMathTab(); updateHud(); updateTabNotificationDots(); saveState();
+        showToast(`Loaded Craft Preset ${idx + 1}`, 'Reel strips rebuilt with your saved loadout.');
+      }
+    });
+  }
+
+  if (dom.saveSlotsList) {
+    dom.saveSlotsList.addEventListener('click', (ev) => {
+      const sBtn = ev.target.closest('[data-save-slot-save]');
+      if (sBtn) {
+        const idx = Number(sBtn.dataset.saveSlotSave);
+        saveRootToSlot(idx, rootState);
+        sfx.unlock(); sfx.upgrade();
+        renderSaveSlots();
+        showToast(`Saved to Slot ${idx + 1}`, `${eraMeta().name} build backed up locally.`);
+        return;
+      }
+      const lBtn = ev.target.closest('[data-save-slot-load]');
+      if (lBtn && !lBtn.disabled) {
+        const idx = Number(lBtn.dataset.saveSlotLoad);
+        const parsed = loadRootFromSlot(idx);
+        if (parsed) applyImportedRootState(parsed, `Loaded Save Slot ${idx + 1}!`);
+        return;
+      }
+      const cBtn = ev.target.closest('[data-save-slot-clear]');
+      if (cBtn) {
+        const idx = Number(cBtn.dataset.saveSlotClear);
+        clearSaveSlot(idx);
+        sfx.safeDialClick();
+        renderSaveSlots();
+        showToast(`Cleared Slot ${idx + 1}`, 'Local save slot removed.');
+      }
+    });
+  }
+
   $('btnCancelImport').addEventListener('click', () => importModalEl.classList.remove('open'));
   $('btnConfirmImport').addEventListener('click', () => {
     try {
@@ -615,45 +747,7 @@ function bindAllEvents() {
         showToast('Invalid Save JSON', 'Save must be a valid Solis Clicker JSON object.');
         return;
       }
-      abortActiveSpinOrBonus();
-      setRootState(hydrateRootState(parsed));
-      const wantCasino = Boolean(rootState.inBlackjack && rootState.blackjack?.unlocked);
-      const wantVp = rootState.casinoGame === 'videopoker';
-      rootState.inBlackjack = false;
-      dom.app.classList.remove('mode-blackjack');
-      runtime.displayCredits = state.credits;
-      runtime.hotStreak = 0; runtime.recentEarnings = [];
-      runtime.bountyBuffUntil = 0; runtime.goldenBuffUntil = 0; runtime.resonanceBuffUntil = 0;
-      runtime.patronActiveUntil = 0; runtime.patronCooldownUntil = 0; runtime.patronActiveKind = null;
-      runtime.pendingVolatility = null; runtime.activeFeatureMask = 0;
-      runtime.activeRuneSpots = null; runtime.activeRadarLocks = null; runtime.activeLockedSplits = null;
-      runtime.wasPrestigeReady = isPrestigeReady();
-      runtime.sessionPoints = [state.runCredits];
-      runtime.currentGrid = makeInitialGridForEra(eraId());
-      importModalEl.classList.remove('open');
-
-      rebuildLiveStripsAndMath();
-      applyEraLayoutAndTheme();
-      applyProgressiveRevealUI();
-      updateSpeedDialsUI();
-      if (activeVolatility() !== 'medium') {
-        runtime.currentGrid = buildGrid(LIVE_BASE_STRIPS, sampleStops(LIVE_BASE_STRIPS));
-      }
-      const impOrbs = {};
-      const cfg = eraCfg();
-      const { cols, rows } = eraMeta();
-      if (hasP1()) {
-        for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (runtime.currentGrid[c][r] === cfg.orbSym) impOrbs[`${c},${r}`] = drawActiveOrbPrize();
-      }
-      renderStaticGrid(runtime.currentGrid, impOrbs, eraHelpers().wildMult, getEffectiveStake());
-      renderUpgrades(); renderCraftTab(); renderPrestigeTab(); renderPantheonTab(); renderLiveMathTab(); renderTrophies(); renderStats();
-      updateVesselsUI(); updateSpinDeckUI(); updateHud(); updateTabNotificationDots(); resetBaseModeHeader();
-      saveState();
-      if (wantCasino) {
-        if (wantVp) enterVideoPoker({ silent: true });
-        else enterBlackjack({ silent: true });
-      }
-      showToast('Save Imported!', wantCasino ? `Restored Wing X ${wantVp ? 'Video Poker' : 'Blackjack'} cleanly.` : `Restored ${eraMeta().name} & Pantheon progress cleanly.`);
+      applyImportedRootState(parsed, 'Save Imported!');
     } catch {
       showToast('Invalid Save JSON', 'Could not parse JSON — check for missing braces.');
     }

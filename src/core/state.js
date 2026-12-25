@@ -2,6 +2,8 @@ import { SolisEras as E } from '../eras/index.js';
 import { ASTRAL_PERKS, ERA_ORDER, MASTERY_CHALLENGES, PATRON_GODS, SOLAR_RELIC_DEFS } from '../math/index.js';
 import { RESORT_WINGS, VIP_PERKS } from '../casino/blackjack-engine.js';
 import { VP_MODES, VP_PLAY_COUNTS, VP_VARIANTS } from '../casino/videopoker-engine.js';
+import { RL_LIGHTNING_TIERS, RL_RULES, RL_WHEEL_COUNTS } from '../casino/roulette-engine.js';
+import { RESORT_MISSION_POOL, getMegabucksSeed, rollResortMissions } from '../casino/resort-engine.js';
 
 /* =========================================================================
    1. MULTI-ERA STATE PERSISTENCE, V3 MIGRATION & FORMATTING
@@ -38,6 +40,7 @@ function defaultEraState(id) {
     astral: ast,
     solarRelics: relics,
     craft: { wilds: [], orbs: [], relics: [] },
+    craftPresets: [null, null, null],
     progMults: { MINI: 0, MINOR: 0, MAJOR: 0, GRAND: 0, SUPER: 0 },
     runFeats: {
       hotStreaks3: 0, vaults: 0, sapphireFs: 0, doubleSanctums: 0, tripleSanctums: 0,
@@ -105,6 +108,16 @@ function hydrateEraState(id, p) {
       orbs: Array.isArray(p.craft?.orbs) ? p.craft.orbs.slice() : [],
       relics: Array.isArray(p.craft?.relics) ? p.craft.relics.slice() : [],
     },
+    craftPresets: [0, 1, 2].map((i) => {
+      const pr = Array.isArray(p.craftPresets) ? p.craftPresets[i] : null;
+      if (!pr || typeof pr !== 'object') return null;
+      return {
+        name: typeof pr.name === 'string' && pr.name.trim() ? pr.name.trim().slice(0, 20) : `Loadout ${i + 1}`,
+        wilds: Array.isArray(pr.wilds) ? pr.wilds.filter((n) => Number.isInteger(n) && n >= 0) : [],
+        orbs: Array.isArray(pr.orbs) ? pr.orbs.filter((n) => Number.isInteger(n) && n >= 0) : [],
+        relics: Array.isArray(pr.relics) ? pr.relics.filter((n) => Number.isInteger(n) && n >= 0) : [],
+      };
+    }),
     progMults: { ...def.progMults, ...(p.progMults || {}) },
     runFeats: { ...def.runFeats, ...(p.runFeats || {}) },
     bounty: validBounty ? { ...p.bounty } : { ...def.bounty },
@@ -295,6 +308,129 @@ function hydrateVideoPokerState(raw) {
   };
 }
 
+function defaultRouletteState() {
+  return {
+    activeRule: 'american',
+    unlockedRules: { american: true },
+    activeWheelCount: 1,
+    unlockedWheelCounts: { 1: true },
+    activeLightning: 'classic',
+    unlockedLightning: { classic: true },
+    chipIdx: 0,
+    autoRebet: false,
+    lastBets: {},
+    stats: {
+      spins: 0,
+      wins: 0,
+      lightningHits: 0,
+      biggestWin: 0,
+      netProfit: 0,
+    },
+    bigSpins: [],
+  };
+}
+
+function hydrateRouletteState(raw) {
+  const def = defaultRouletteState();
+  const p = (raw && typeof raw === 'object') ? raw : {};
+  const validRules = new Set(RL_RULES.map((r) => r.id));
+  const validCounts = new Set(RL_WHEEL_COUNTS.map((c) => c.count));
+  const validLight = new Set(RL_LIGHTNING_TIERS.map((t) => t.id));
+
+  const unlockedRules = { american: true };
+  if (p.unlockedRules && typeof p.unlockedRules === 'object') {
+    for (const [k, v] of Object.entries(p.unlockedRules)) if (v && validRules.has(k)) unlockedRules[k] = true;
+  }
+  const activeRule = unlockedRules[p.activeRule] ? p.activeRule : 'american';
+
+  const unlockedWheelCounts = { 1: true };
+  if (p.unlockedWheelCounts && typeof p.unlockedWheelCounts === 'object') {
+    for (const [k, v] of Object.entries(p.unlockedWheelCounts)) {
+      const n = Number(k);
+      if (v && validCounts.has(n)) unlockedWheelCounts[n] = true;
+    }
+  }
+  const reqCount = Number(p.activeWheelCount);
+  const activeWheelCount = unlockedWheelCounts[reqCount] ? reqCount : 1;
+
+  const unlockedLightning = { classic: true };
+  if (p.unlockedLightning && typeof p.unlockedLightning === 'object') {
+    for (const [k, v] of Object.entries(p.unlockedLightning)) if (v && validLight.has(k)) unlockedLightning[k] = true;
+  }
+  const activeLightning = unlockedLightning[p.activeLightning] ? p.activeLightning : 'classic';
+
+  const chipIdx = (typeof p.chipIdx === 'number' && Number.isFinite(p.chipIdx))
+    ? Math.max(0, Math.min(4, Math.floor(p.chipIdx)))
+    : 0;
+  const lastBets = {};
+  if (p.lastBets && typeof p.lastBets === 'object') {
+    for (const [k, v] of Object.entries(p.lastBets)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) lastBets[k] = Math.round(n);
+    }
+  }
+
+  return {
+    ...def,
+    activeRule,
+    unlockedRules,
+    activeWheelCount,
+    unlockedWheelCounts,
+    activeLightning,
+    unlockedLightning,
+    chipIdx,
+    autoRebet: Boolean(p.autoRebet),
+    lastBets,
+    stats: { ...def.stats, ...(p.stats && typeof p.stats === 'object' ? p.stats : {}) },
+    bigSpins: Array.isArray(p.bigSpins) ? p.bigSpins.slice(0, 20) : [],
+  };
+}
+
+function defaultResortHubState(bankBreaks = 0) {
+  return {
+    megabucks: getMegabucksSeed(bankBreaks),
+    megabucksWins: 0,
+    megabucksBiggest: 0,
+    goldenTickets: 0,
+    wheelSpins: 0,
+    wheelSlotBoostPct: 0,
+    missionsCompleted: 0,
+    missions: rollResortMissions([], 3),
+    recentWinners: [],
+  };
+}
+
+function hydrateResortHubState(raw, bankBreaks = 0) {
+  const p = (raw && typeof raw === 'object') ? raw : {};
+  const seed = getMegabucksSeed(bankBreaks);
+  const validMids = new Set(RESORT_MISSION_POOL.map((m) => m.id));
+  const seen = new Set();
+  const missions = [];
+  if (Array.isArray(p.missions)) {
+    for (const item of p.missions) {
+      if (item && validMids.has(item.id) && !seen.has(item.id) && missions.length < 3) {
+        seen.add(item.id);
+        missions.push({ id: item.id, prog: Math.max(0, Math.floor(Number(item.prog) || 0)) });
+      }
+    }
+  }
+  if (missions.length < 3) {
+    const extra = rollResortMissions([...seen], 3 - missions.length);
+    for (const m of extra) missions.push(m);
+  }
+  return {
+    megabucks: Math.max(seed, Number(p.megabucks) || seed),
+    megabucksWins: Math.max(0, Math.floor(Number(p.megabucksWins) || 0)),
+    megabucksBiggest: Math.max(0, Number(p.megabucksBiggest) || 0),
+    goldenTickets: Math.max(0, Math.floor(Number(p.goldenTickets) || 0)),
+    wheelSpins: Math.max(0, Math.floor(Number(p.wheelSpins) || 0)),
+    wheelSlotBoostPct: Math.max(0, Number(p.wheelSlotBoostPct) || 0),
+    missionsCompleted: Math.max(0, Math.floor(Number(p.missionsCompleted) || 0)),
+    missions,
+    recentWinners: Array.isArray(p.recentWinners) ? p.recentWinners.slice(0, 12) : [],
+  };
+}
+
 function defaultRootState() {
   return {
     version: 5,
@@ -305,6 +441,10 @@ function defaultRootState() {
     wonders: { egypt: false, greece: false, rome: false, norse: false, camelot: false, industrial: false, wwii: false, apollo: false, modern: false },
     blackjack: defaultBlackjackState(),
     videopoker: defaultVideoPokerState(),
+    roulette: defaultRouletteState(),
+    resortHub: defaultResortHubState(0),
+    autoPatronOn: false,
+    bonusBuysTotal: 0,
     pantheon: { points: 0, totalPoints: 0, nodes: {} },
     trophies: {},
     autoStops: { onBonus: false, onBigWin: false, onPrestige: false },
@@ -447,8 +587,12 @@ function hydrateRootState(p) {
     buyMode: (p.buyMode === '5' || p.buyMode === 'all') ? p.buyMode : '1',
     blackjack: hydrateBlackjackState(p.blackjack, wonders.modern),
     videopoker: hydrateVideoPokerState(p.videopoker),
-    casinoGame: p.casinoGame === 'videopoker' ? 'videopoker' : 'blackjack',
-    inBlackjack: Boolean((p.inBlackjack || p.activeEra === 'blackjack' || p.activeEra === 'videopoker') && (p.blackjack?.unlocked || wonders.modern)),
+    roulette: hydrateRouletteState(p.roulette),
+    resortHub: hydrateResortHubState(p.resortHub, Number(p.blackjack?.bankBreaks) || 0),
+    autoPatronOn: Boolean(p.autoPatronOn),
+    bonusBuysTotal: Math.max(0, Math.floor(Number(p.bonusBuysTotal) || 0)),
+    casinoGame: p.casinoGame === 'videopoker' ? 'videopoker' : p.casinoGame === 'roulette' ? 'roulette' : 'blackjack',
+    inBlackjack: Boolean((p.inBlackjack || p.activeEra === 'blackjack' || p.activeEra === 'videopoker' || p.activeEra === 'roulette') && (p.blackjack?.unlocked || wonders.modern)),
     eras,
     lastSavedAt: p.lastSavedAt || Date.now(),
   };
@@ -535,22 +679,93 @@ function decodeSaveCodeOrJson(raw) {
 }
 
 
+const SAVE_SLOT_KEYS = ['solis_clicker_slot_1', 'solis_clicker_slot_2', 'solis_clicker_slot_3'];
+
+function getSaveSlotMeta(idx) {
+  const key = SAVE_SLOT_KEYS[idx];
+  if (!key || typeof window === 'undefined' || !window.localStorage) return { empty: true };
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return { empty: true };
+    const p = JSON.parse(raw);
+    if (!p || typeof p !== 'object') return { empty: true };
+    const activeEra = p.activeEra || 'egypt';
+    const eraAsc = p.eras?.[activeEra]?.ascensions || 0;
+    return {
+      empty: false,
+      savedAt: p.lastSavedAt || 0,
+      activeEra,
+      ascensions: eraAsc,
+      chips: Number(p.blackjack?.chips) || 0,
+      totalTrophies: Object.keys(p.trophies || {}).length,
+      inBlackjack: Boolean(p.inBlackjack),
+      casinoGame: p.casinoGame || 'blackjack',
+    };
+  } catch {
+    return { empty: true };
+  }
+}
+
+function saveRootToSlot(idx, rs = rootState) {
+  const key = SAVE_SLOT_KEYS[idx];
+  if (!key || typeof window === 'undefined' || !window.localStorage) return false;
+  try {
+    const snap = { ...rs, lastSavedAt: Date.now() };
+    window.localStorage.setItem(key, JSON.stringify(snap));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadRootFromSlot(idx) {
+  const key = SAVE_SLOT_KEYS[idx];
+  if (!key || typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function clearSaveSlot(idx) {
+  const key = SAVE_SLOT_KEYS[idx];
+  if (!key || typeof window === 'undefined' || !window.localStorage) return false;
+  try {
+    window.localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export {
+  SAVE_SLOT_KEYS,
   STORAGE_KEY,
   SUFFIXES,
+  clearSaveSlot,
   decodeSaveCodeOrJson,
   defaultBlackjackState,
   defaultVideoPokerState,
+  defaultRouletteState,
+  defaultResortHubState,
   defaultEraState,
   defaultRootState,
   encodeSaveCode,
   fmtNum,
+  getSaveSlotMeta,
   hydrateBlackjackState,
   hydrateVideoPokerState,
+  hydrateRouletteState,
+  hydrateResortHubState,
   hydrateEraState,
   hydrateRootState,
+  loadRootFromSlot,
   loadRootState,
   rootState,
+  saveRootToSlot,
   saveState,
   scheduleSaveState,
   setActiveEraState,

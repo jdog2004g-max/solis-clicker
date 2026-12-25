@@ -251,6 +251,7 @@ async function runSteamworksFreeSpins(stake, bonusSpins = 0, startMult = 3, titl
 
   if (state.fastBonusOn) {
     const res = E.simSteamworksFsFast(LIVE_FS_STRIPS, h, stake, state.progMults, bonusSpins, startMult);
+    state.stats.vesselPops = (state.stats.vesselPops || 0) + 1;
     state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
     advanceBounty('freeSpins', 1);
     const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
@@ -343,6 +344,7 @@ async function runSteamworksFreeSpins(stake, bonusSpins = 0, startMult = 3, titl
   hideCascadeMultPill();
   uiHooks.updateVesselsUI();
   resetBaseModeHeader();
+  state.stats.vesselPops = (state.stats.vesselPops || 0) + 1;
   state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
   advanceBounty('freeSpins', 1);
   const hit = recordPrestigeTierWin(totalBonusWin, { skipHistory: true });

@@ -81,8 +81,13 @@ function abortActiveSpinOrBonus() {
   if (dom.ovCustomArea) dom.ovCustomArea.innerHTML = '';
   if (dom.ovBtn) dom.ovBtn.style.display = 'inline-block';
   if (dom.vaultOverlay) {
-    dom.vaultOverlay.classList.remove('active');
+    dom.vaultOverlay.classList.remove('active', 'vault-layer2-active');
     dom.vaultOverlay.innerHTML = '';
+  }
+  if (dom.reelCols) {
+    for (const col of dom.reelCols) {
+      if (col) col.classList.remove('split-reel-locked', 'modern-center-wild-locked');
+    }
   }
   if (dom.cabinetOuter) dom.cabinetOuter.classList.remove('vault-active');
   if (dom.cabinetEventFx) {
@@ -339,6 +344,11 @@ function getBountyCreditReward(def) {
 }
 
 function advanceBounty(type, amt = 1) {
+  if (type === 'vaults' || type === 'freeSpins') {
+    uiHooks.recordResortActivity('slotBonuses', amt);
+  } else if (type === 'bigWins') {
+    uiHooks.recordResortActivity('bigWins', amt);
+  }
   const def = getActiveBountyDef();
   if (def.type !== type || state.bounty.prog >= def.goal) return;
   state.bounty.prog = Math.min(def.goal, state.bounty.prog + amt);

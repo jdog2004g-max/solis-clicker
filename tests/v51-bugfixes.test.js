@@ -175,6 +175,6 @@ test('Static guards for Modern bounty, Norse ticker, Paytable popover, Hold spec
   // Blackjack exploit guards
   const bjJs = readSrc('src/casino/blackjack-ui.js');
   assert.match(bjJs, /function bjRefundPendingBets\(\) \{\s*if \(isBlackjackBusy\(\)\) return;/, 'bjRefundPendingBets must guard on isBlackjackBusy()');
-  assert.match(bjJs, /function bjBreakBank\(\) \{\s*if \(isBlackjackBusy\(\) \|\| uiHooks\.isVideoPokerBusy\(\)\) \{/, 'bjBreakBank must guard on busy state');
+  assert.match(bjJs, /function bjBreakBank\(\) \{\s*if \(isBlackjackBusy\(\) \|\| uiHooks\.isVideoPokerBusy\(\)(?: \|\| uiHooks\.isRouletteBusy\(\))?\) \{/, 'bjBreakBank must guard on busy state');
   assert.match(bjJs, /bjRuntime\.mainBet = 0;\s*bjRuntime\.ppBet = 0;\s*bjRuntime\.t213Bet = 0;\s*bjRuntime\.insuranceBet = 0;/, 'bjBreakBank must clear pending bets');
 });

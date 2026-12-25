@@ -4,13 +4,13 @@ import { applyAstralTripleChain, maskToTitle } from '../bonuses/egypt-helpers.js
 import { runFreeSpinsBonus, runSunVaultBonus } from '../bonuses/egypt.js';
 import { runLabyrinthBonus, runOlympusFreeSpins, runOracleWheelBonus, runPoseidonCollectorBonus } from '../bonuses/greece.js';
 import { runIronFoundryBonus, runRailRaceBonus, runSteamworksFreeSpins, runVaultHeistBonus } from '../bonuses/industrial.js';
-import { resolveModernSpin } from '../bonuses/modern.js';
+import { resolveModernSpin, runDataVaultBonus, runGlobalIpoBonus, runPenthouseElevatorBonus, runSiliconFreeSpins } from '../bonuses/modern.js';
 import { runNineRealmsWheelBonus, runRagnarokFreeSpins, runValhallaHoardBonus } from '../bonuses/norse.js';
 import { runCaesarTriumphBonus, runChariotRaceBonus, runColosseumFreeSpins } from '../bonuses/rome.js';
 import { runAirborneFreeSpins, runBattleshipStrikeBonus, runConvoyEscortBonus, runEnigmaCipherBonus } from '../bonuses/wwii.js';
 import { sfx, triggerHaptic } from '../core/audio.js';
 import { dom, runtime } from '../core/dom.js';
-import { LIVE_MATH, activeVolatility, eraCfg, eraHelpers, eraId, eraMeta, getActiveSpinSpeed, getAutoIntervalMs, getEffectivePopPermille, getEffectiveStake, getGlobalPermMult, getHotStreakMult, getMeta, getMotorMult, getPassiveRateForEra, getPrestigeWinPct, getRegularSpinSpeed, getVipBonuses, hasMastery, hasP1, hasP2, hasP3, hasP4, hasSapphire, hasSunVault, isAutoBuyUnlocked, isAutoClaimUnlocked, isPrestigeReady, rebuildLiveStripsAndMath } from '../core/economy.js';
+import { LIVE_MATH, activeVolatility, eraCfg, eraHelpers, eraId, eraMeta, getActiveSpinSpeed, getAutoIntervalMs, getBonusBuyDefs, getEffectivePopPermille, getEffectiveStake, getGlobalPermMult, getHotStreakMult, getMeta, getMotorMult, getPassiveRateForEra, getPrestigeWinPct, getRegularSpinSpeed, getVipBonuses, hasMastery, hasP1, hasP2, hasP3, hasP4, hasSapphire, hasSunVault, isAutoBuyUnlocked, isAutoClaimUnlocked, isAutoPatronUnlocked, isPrestigeReady, rebuildLiveStripsAndMath } from '../core/economy.js';
 import { uiHooks } from '../core/hooks.js';
 import { fmtNum, rootState, saveState, state } from '../core/state.js';
 import { advanceBounty, animateWinCountUp, awardCredits, checkTrophies, claimBounty, cleanupTransientFx, getActiveBountyDef, getCellHeight, showToast, sleep, spawnCoinShower, spawnFloatPopup, syncFastBonusFlag } from './fx-bounties.js';
@@ -88,6 +88,7 @@ async function executeSpin(isAuto = false) {
     state.stats.spins++;
     if (vol === 'high') state.stats.highVolSpins = (state.stats.highVolSpins || 0) + 1;
     advanceBounty('spins', 1);
+    uiHooks.recordResortActivity('slotSpins', 1);
 
     if (id === 'egypt') {
       await resolveEgyptSpin(grid, orbPrizes, h, vol, stake);
@@ -852,13 +853,17 @@ function gameTick() {
     }
   }
 
-  // Accrue Passive VIP Resort Comps (both while playing Slots and Blackjack)
+  // Accrue Passive VIP Resort Comps & Megabucks trickle (both while playing Slots and Wing X)
   if (rootState.blackjack?.unlocked) {
+    const bbScale = Math.pow(5, Math.max(0, rootState.blackjack.bankBreaks || 0));
     const passiveChips = getVipBonuses().passiveChipsPerSec;
     if (passiveChips > 0) {
       const addChips = passiveChips * dtSec;
       rootState.blackjack.chips += addChips;
       rootState.blackjack.totalResortChipsEarned = (rootState.blackjack.totalResortChipsEarned || 0) + addChips;
+    }
+    if (rootState.resortHub) {
+      rootState.resortHub.megabucks = (rootState.resortHub.megabucks || 0) + 2 * bbScale * dtSec;
     }
   }
 
@@ -867,6 +872,8 @@ function gameTick() {
       uiHooks.updateEraSwitcherUI();
       if (rootState.casinoGame === 'videopoker') {
         uiHooks.refreshVideoPokerTick();
+      } else if (rootState.casinoGame === 'roulette') {
+        uiHooks.refreshRouletteTick();
       } else {
         if (dom.bjChipsVal) dom.bjChipsVal.textContent = fmtNum(rootState.blackjack.chips, 0);
         if (dom.bjChipsSub) {
@@ -876,6 +883,7 @@ function gameTick() {
             : `Mastery: +${fmtNum(rootState.blackjack.totalMasteryChipsEarned, 0)}`;
         }
       }
+      uiHooks.refreshResortHubTick();
     }
     if (now - runtime.lastSaveAt >= 5000) { runtime.lastSaveAt = now; saveState(); }
     return;
@@ -923,6 +931,10 @@ function gameTick() {
     }
   }
 
+  if (rootState.autoPatronOn && state.autoPlayOn && isAutoPatronUnlocked() && runtime.patronActiveUntil <= now && runtime.patronCooldownUntil <= now) {
+    uiHooks.activatePatronBlessing();
+  }
+
   const interval = getAutoIntervalMs();
   if (interval && state.autoPlayOn && runtime.phase === 'IDLE') {
     const breather = Math.max(140, (interval - (1560 / getMotorMult())) / getRegularSpinSpeed());
@@ -938,13 +950,113 @@ function gameTick() {
     uiHooks.updateHud();
     uiHooks.refreshShopAffordability();
     uiHooks.updateTabNotificationDots();
+    uiHooks.refreshResortHubTick();
   }
 
   if (now - runtime.lastSaveAt >= 5000) { runtime.lastSaveAt = now; saveState(); }
 }
 
+function makeSeedOrbCoords(cols, rows, count) {
+  const pool = [];
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) pool.push({ col: c, row: r });
+  const picks = [];
+  while (picks.length < count && pool.length) {
+    picks.push(pool.splice(csprngInt(pool.length), 1)[0]);
+  }
+  return picks;
+}
+
+async function executeBonusBuy(kind) {
+  if (runtime.phase !== 'IDLE' || rootState.inBlackjack) return false;
+  const id = eraId();
+  const defs = getBonusBuyDefs(id);
+  const def = defs.find((d) => d.id === kind);
+  if (!def) return false;
+  if (state.ascensions < def.minP) {
+    showToast('Bonus Buy Locked', `Requires Prestige ${def.minP} in ${eraMeta().name}!`);
+    return false;
+  }
+  if (state.credits < def.cost) {
+    showToast('Insufficient Currency', `Need ${fmtNum(def.cost)} ${eraMeta().currencyShort} for ${def.label}.`);
+    return false;
+  }
+
+  sfx.unlock(); sfx.upgrade();
+  hideSymbolPopover();
+  cleanupTransientFx();
+  syncFastBonusFlag();
+  state.credits -= def.cost;
+  rootState.bonusBuysTotal = (rootState.bonusBuysTotal || 0) + 1;
+  const buyToken = runtime.runToken;
+  runtime.phase = 'BONUS';
+  const stake = getEffectiveStake();
+  uiHooks.updateHud();
+  uiHooks.updateSpinDeckUI();
+
+  try {
+    if (kind === 'hold') {
+      const { cols, rows } = eraMeta();
+      const coords = makeSeedOrbCoords(cols, rows, id === 'modern' ? 3 : 6);
+      if (id === 'egypt') {
+        const orbPrizes = {};
+        coords.forEach((pt) => { orbPrizes[`${pt.col},${pt.row}`] = drawActiveOrbPrize(); });
+        await runSunVaultBonus(runtime.currentGrid, orbPrizes, stake);
+      } else if (id === 'greece') await runPoseidonCollectorBonus(coords, stake);
+      else if (id === 'rome') await runCaesarTriumphBonus(coords, stake);
+      else if (id === 'norse') await runValhallaHoardBonus(coords, stake);
+      else if (id === 'camelot') await runDragonHoardBonus(coords, stake);
+      else if (id === 'industrial') await runIronFoundryBonus(coords, stake);
+      else if (id === 'wwii') await runBattleshipStrikeBonus(coords, stake);
+      else if (id === 'apollo') await runLunarLandingBonus(coords, stake);
+      else await runDataVaultBonus(coords, stake);
+    } else if (kind === 'fs') {
+      if (id === 'egypt') await runFreeSpinsBonus(8, BIT_B, 'BOUGHT SAPPHIRE FREE SPINS!', stake);
+      else if (id === 'greece') await runOlympusFreeSpins(stake, 1.0, 'BOUGHT OLYMPUS FREE SPINS');
+      else if (id === 'rome') await runColosseumFreeSpins(stake);
+      else if (id === 'norse') await runRagnarokFreeSpins(stake, 0, 'BOUGHT RAGNAROK FREE SPINS');
+      else if (id === 'camelot') await runCamelotSiegeFreeSpins(stake, 0, 0, 'BOUGHT CAMELOT FREE SPINS');
+      else if (id === 'industrial') await runSteamworksFreeSpins(stake, 0, 3, 'BOUGHT STEAMWORKS FREE SPINS');
+      else if (id === 'wwii') await runAirborneFreeSpins(stake, 0, null, 'BOUGHT AIRBORNE FREE SPINS');
+      else if (id === 'apollo') await runApolloOrbitalFreeSpins(stake, 0, null, 1, 'BOUGHT ORBITAL FREE SPINS');
+      else await runSiliconFreeSpins(stake, 0, 2, 'BOUGHT SILICON OVERCLOCK FS');
+    } else {
+      if (id === 'egypt') await runFreeSpinsBonus(8, hasP4() ? 7 : (BIT_B | BIT_G), 'BOUGHT SUPER SANCTUM!', stake);
+      else if (id === 'greece') await (hasP4() ? runLabyrinthBonus(stake) : runOracleWheelBonus(stake));
+      else if (id === 'rome') await runChariotRaceBonus(stake);
+      else if (id === 'norse') await runNineRealmsWheelBonus(stake);
+      else if (id === 'camelot') await (hasP4() ? runDragonLairBonus(stake) : runJoustTournamentBonus(stake));
+      else if (id === 'industrial') await (hasP4() ? runVaultHeistBonus(stake) : runRailRaceBonus(stake));
+      else if (id === 'wwii') await (hasP4() ? runEnigmaCipherBonus(stake) : runConvoyEscortBonus(stake));
+      else if (id === 'apollo') await (hasP4() ? runEagleDescentBonus(stake) : runRocketAscentBonus(stake));
+      else await (hasP4() ? runGlobalIpoBonus(stake) : runPenthouseElevatorBonus(stake));
+    }
+  } catch (err) {
+    if (err && err.name === 'RunAbortedError') return false;
+    throw err;
+  } finally {
+    if (buyToken === runtime.runToken) {
+      runtime.phase = 'IDLE';
+      runtime.lastSpinEndAt = performance.now();
+      if (eraId() !== 'modern') clearFxOverlay();
+      hideCascadeMultPill();
+      clearMobileBonusBanner();
+      if (dom.cabinetOuter) dom.cabinetOuter.classList.remove('vault-active');
+      resetBaseModeHeader();
+      checkTrophies();
+      uiHooks.updateHud();
+      uiHooks.updateVesselsUI();
+      uiHooks.updateSpinDeckUI();
+      uiHooks.refreshShopAffordability();
+      uiHooks.updateTabNotificationDots();
+      saveState();
+    }
+  }
+  return true;
+}
+
 
 export {
+  executeBonusBuy,
   executeSpin,
   gameTick,
   handleSpinAction,

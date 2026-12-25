@@ -889,6 +889,12 @@ const TROPHY_DEFS = [
   { id: 'tVpHand1',       name: 'Video Poker Debut',  desc: 'Complete your first Grand VIP Video Poker hand.',   check: (s, rs) => (rs?.videopoker?.stats?.hands || 0) >= 1 },
   { id: 'tVpQuad1',       name: 'Four of a Kind',     desc: 'Hit Four of a Kind (or better) in Video Poker.',    check: (s, rs) => (rs?.videopoker?.stats?.quads || 0) >= 1 },
   { id: 'tVpRoyal1',      name: 'Royal Flush Legend', desc: 'Hit a Royal Flush in Grand VIP Video Poker!',       check: (s, rs) => (rs?.videopoker?.stats?.royals || 0) >= 1 },
+  { id: 'tRlSpin1',       name: 'Wheel Watcher',      desc: 'Spin Grand VIP Lightning Roulette once.',           check: (s, rs) => (rs?.roulette?.stats?.spins || 0) >= 1 },
+  { id: 'tRlLight1',      name: 'Struck by Lightning', desc: 'Hit a Quantum Lightning number in Roulette.',      check: (s, rs) => (rs?.roulette?.stats?.lightningHits || 0) >= 1 },
+  { id: 'tRlMulti1',      name: 'Carousel High-Roller', desc: 'Unlock 2-Wheel or 4-Wheel Roulette.',             check: (s, rs) => Boolean(rs?.roulette?.unlockedWheelCounts?.[2] || rs?.roulette?.unlockedWheelCounts?.[4]) },
+  { id: 'tBonusBuy1',     name: 'High-Roller Buy-In', desc: 'Purchase any Slot Bonus Buy.',                      check: (s, rs) => (rs?.bonusBuysTotal || 0) >= 1 },
+  { id: 'tMission3',      name: 'Solis VIP Concierge', desc: 'Complete 3 Cross-Wing VIP Missions.',              check: (s, rs) => (rs?.resortHub?.missionsCompleted || 0) >= 3 },
+  { id: 'tMega1',         name: 'Megabucks Winner',   desc: 'Spin the High-Roller Prize Wheel or hit Megabucks.', check: (s, rs) => (rs?.resortHub?.wheelSpins || 0) >= 1 || (rs?.resortHub?.megabucksWins || 0) >= 1 },
 ];
 
 const MASTERY_CHALLENGES = [

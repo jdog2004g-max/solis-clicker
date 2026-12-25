@@ -120,6 +120,10 @@
           <span class="era-tab-title">XI. Video Poker 🔒</span>
           <span id="eraSubVideoPoker" class="era-tab-sub">Modern P4</span>
         </button>
+        <button id="eraBtnRoulette" class="era-tab locked era-tab-rl" data-era="roulette" type="button">
+          <span class="era-tab-title">XII. Roulette 🔒</span>
+          <span id="eraSubRoulette" class="era-tab-sub">Modern P4</span>
+        </button>
         </div>
       </div>
 
@@ -166,7 +170,7 @@
         <button id="btnWakeLock" class="pill-btn mobile-only-reload" type="button" title="Keep screen awake while Auto-Play is running">Wake Lock: On</button>
         <button id="btnMobileSwipes" class="pill-btn mobile-only-reload active" type="button" title="Top swipe switches Era; bottom swipe switches page tab">Swipes: On</button>
         <button id="btnReloadApp" class="pill-btn mobile-only-reload" type="button" title="Save progress and reload latest version">↻ Refresh App</button>
-        <div id="appVersionBadge" class="app-version-tag" title="Solis Clicker Build Version">Version v51</div>
+        <div id="appVersionBadge" class="app-version-tag" title="Solis Clicker Build Version">Version v52</div>
       </div>
     </header>
 
@@ -391,6 +395,7 @@
           </div>
           <div class="patron-right">
             <span id="patronPassiveReadout" class="patron-passive-txt">+15% Speed &amp; +20% Streak</span>
+            <button id="btnAutoPatron" class="mini-auto-pill" type="button" style="display:none;" title="Automatically fire your Patron God's Divine Blessing off cooldown during Auto-Play">Auto: OFF</button>
             <button id="btnPatronActive" class="patron-active-btn ready" type="button" title="Trigger your Patron God's active Divine Blessing">
               <span id="patronActiveTitle">SOLAR FLARE</span>
               <span id="patronActiveTimer" class="patron-active-sub">READY</span>
@@ -418,6 +423,7 @@
                 <span class="buff-chip" id="chipVipEmpire" style="display:none;">VIP Empire: +0%</span>
                 <span class="buff-chip" id="chipChallenge" style="display:none;">Trial Active</span>
                 <span class="buff-chip" id="chipPatronActive" style="display:none;">Patron Blessing!</span>
+                <span class="buff-chip" id="slotMegabucksChip" style="display:none;border-color:#f59e0b;color:#fde047;">Megabucks: 25K</span>
                 <span class="buff-chip" id="chipBountyBuff" style="display:none;">1.5× Blessing!</span>
                 <span class="buff-chip" id="chipGoldenBuff" style="display:none;">Golden Blessing!</span>
                 <span class="buff-chip" id="chipResonance" style="display:none;">3× Pop Surge!</span>
@@ -428,6 +434,12 @@
               <button id="stopBonus" class="stop-pill" data-stop="onBonus" type="button" title="Pause Auto-Play after any Bonus Round completes">Bonus</button>
               <button id="stopBigWin" class="stop-pill" data-stop="onBigWin" type="button" title="Pause Auto-Play on any Big Win (5%+ Prestige Goal)">Big Win</button>
               <button id="stopPrestige" class="stop-pill" data-stop="onPrestige" type="button" title="Pause Auto-Play as soon as Prestige becomes ready">Prestige</button>
+            </div>
+            <div id="bonusBuyRow" class="bonus-buy-row" style="display:none;" aria-label="Direct Bonus Buy">
+              <span class="smart-stops-lbl">BUY BONUS:</span>
+              <button id="btnBonusBuyHold" class="bb-pill bb-hold" data-bonus-buy="hold" type="button">Hold &amp; Spin</button>
+              <button id="btnBonusBuyFs" class="bb-pill bb-fs" data-bonus-buy="fs" type="button">Free Spins</button>
+              <button id="btnBonusBuySuper" class="bb-pill bb-super" data-bonus-buy="super" type="button">Super</button>
             </div>
           </div>
 
@@ -523,6 +535,7 @@
             <p style="margin:0 0 8px;font-size:12px;color:#d6c3a1;">
               Choose <strong>WHICH virtual reel</strong> gets each crafted Wild, Sun Orb, or Bonus Relic! All placements recalculate exact combinatorial RTP live.
             </p>
+            <div id="craftPresetsBar" class="craft-presets-bar" aria-label="Saved Craft Loadouts"></div>
             <div id="craftBody" class="upgrade-list"></div>
           </div>
 
@@ -666,6 +679,8 @@
                   <button id="btnExportSave" class="pill-btn" type="button" style="justify-content:center;">Download JSON</button>
                   <button id="btnImportSave" class="pill-btn" type="button" style="justify-content:center;">Import Code / JSON</button>
                 </div>
+                <div class="section-h" style="margin:6px 0 2px;">Save Slots (3 Local Builds)</div>
+                <div id="saveSlotsList" class="save-slots-list"></div>
                 <button id="btnHardReset" class="pill-btn" type="button" style="justify-content:center;border-color:rgba(255,110,112,0.5);color:#ffb0b3;">Hard Reset All Progress</button>
               </div>
             </div>
@@ -675,7 +690,7 @@
               <div id="cabinetSkinsGrid" class="skins-grid"></div>
               <div class="section-h">Temple Trophies</div>
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;">
-                <span>Unlocked: <strong id="trophyCount" style="color:#ffe484;">0 / 33</strong></span>
+                <span>Unlocked: <strong id="trophyCount" style="color:#ffe484;">0 / 39</strong></span>
                 <span>Permanent Bonus: <strong id="trophyBonusVal" style="color:#52e3a4;">+0%</strong></span>
               </div>
               <div id="trophyGrid" class="trophy-grid"></div>
@@ -691,6 +706,14 @@
         <div id="casinoFloorTabs" class="casino-floor-tabs" role="tablist" aria-label="VIP Casino Floor Games">
           <button id="btnCasinoFloorBj" class="casino-floor-btn active" type="button">♠ BLACKJACK</button>
           <button id="btnCasinoFloorVp" class="casino-floor-btn" type="button">♦ VIDEO POKER</button>
+          <button id="btnCasinoFloorRl" class="casino-floor-btn" type="button">🎡 ROULETTE</button>
+        </div>
+        <div id="casinoMegabucksBar" class="casino-megabucks-bar" style="display:none;" aria-label="Solis Linked Megabucks Progressive">
+          <span class="cmb-left">
+            <span class="cmb-kicker">SOLIS MEGABUCKS</span>
+            <strong id="casinoMegabucksVal" class="cmb-val">25.0K</strong>
+          </span>
+          <span id="casinoTicketsBadge" class="cmb-tickets">🎟 0</span>
         </div>
 
         <div id="bjLeftStage" class="casino-stage bj-stage">
@@ -871,12 +894,76 @@
             </div>
           </div>
         </div><!-- /vpLeftStage -->
+
+        <div id="rlLeftStage" class="casino-stage rl-stage">
+          <div class="resource-hud bj-hud rl-hud">
+            <div class="res-box primary">
+              <span class="res-label">VIP Chips</span>
+              <span id="rlChipsVal" class="res-val" style="color:#fde047;">0</span>
+              <span id="rlChipsSub" class="res-sub">Crowns: 👑 0</span>
+            </div>
+            <div class="res-box">
+              <span class="res-label">Wheel Rule</span>
+              <span id="rlRuleVal" class="res-val">00 Wheel</span>
+              <span id="rlRuleSub" style="font-size:11px;color:#b8a68a;">38 Pockets</span>
+            </div>
+            <div class="res-box">
+              <span class="res-label">Cabinet · Mode</span>
+              <span id="rlWheelMetaVal" class="res-val" style="color:#7dd3fc;">1× Wheel</span>
+              <span id="rlWheelMetaSub" style="font-size:11px;color:#b8a68a;">Classic</span>
+            </div>
+            <div class="res-box">
+              <span class="res-label">Total Wager</span>
+              <span id="rlBetTotalVal" class="res-val" style="color:#52e3a4;">0</span>
+              <span id="rlBankSub" style="font-size:11px;color:#b8a68a;">Bank Breaks: 0</span>
+            </div>
+          </div>
+
+          <div id="rlCabinet" class="vp-cabinet rl-cabinet">
+            <div class="bj-table-top-row">
+              <span id="rlHeaderTag" class="bj-table-tag">AMERICAN 00 · 1-WHEEL</span>
+              <span id="rlLightningBadge" class="vp-mode-badge rl-lt-classic">CLASSIC 35:1</span>
+            </div>
+
+            <div class="rl-wheel-stage">
+              <div class="rl-wheel-wrap">
+                <div class="rl-wheel-pointer" aria-hidden="true">▼</div>
+                <div id="rlWheelSvg" class="rl-wheel-rotator"></div>
+              </div>
+              <div class="rl-strike-side">
+                <div id="rlBannerMsg" class="vp-banner-msg">Tap numbers or outside bets, then press SPIN!</div>
+                <div id="rlLightningBar" class="rl-lightning-bar"></div>
+                <div id="rlResultsStrip" class="rl-results-strip"></div>
+              </div>
+            </div>
+
+            <div id="rlFeltGrid" class="rl-felt-grid" aria-label="Roulette Betting Felt"></div>
+
+            <div class="rl-controls-bar">
+              <div id="rlChipRack" class="vp-denom-rack"></div>
+              <div class="rl-action-row">
+                <button id="rlClearBtn" class="bj-util-btn" type="button">Clear</button>
+                <button id="rlRebetBtn" class="bj-util-btn" type="button">Rebet</button>
+                <button id="rlDoubleBtn" class="bj-util-btn" type="button">2×</button>
+                <button id="rlAutoRebetBtn" class="bj-util-btn" type="button">Auto: OFF</button>
+                <button id="rlSpinBtn" class="vp-deal-btn" type="button">SPIN (0)</button>
+              </div>
+            </div>
+
+            <div id="rlRebuyBar" class="bj-rebuy-bar" style="display:none;">
+              <span>Running low on VIP Chips?</span>
+              <button id="rlRebuyBtn" class="bj-util-btn" type="button">Lounge Comp (+100 Chips)</button>
+            </div>
+          </div>
+        </div><!-- /rlLeftStage -->
       </section>
 
-      <aside class="right-pane bj-right-pane" aria-label="VIP Tables, Video Poker Machines, Salon Cosmetics, Mastery Chips and Casino Stats">
+      <aside class="right-pane bj-right-pane" aria-label="VIP Tables, Video Poker Machines, Roulette Wheels, Missions, Salon Cosmetics, Mastery Chips and Casino Stats">
         <nav class="shop-tabs bj-shop-tabs" role="tablist">
           <button id="bjTablesTabBtn" class="bj-tab-btn bj-only-tab active" data-bj-pane="bjPaneTables" type="button">Tables</button>
           <button id="vpMachinesTabBtn" class="bj-tab-btn vp-only-tab" data-bj-pane="vpPaneMachines" type="button">Machines</button>
+          <button id="rlTablesTabBtn" class="bj-tab-btn rl-only-tab" data-bj-pane="rlPaneTables" type="button">Wheel</button>
+          <button id="casinoMissionsTabBtn" class="bj-tab-btn" data-bj-pane="bjPaneMissions" type="button">Missions<span id="dotCasinoMissions" class="tab-dot"></span></button>
           <button class="bj-tab-btn" data-bj-pane="bjPaneEmpire" type="button">Empire</button>
           <button class="bj-tab-btn" data-bj-pane="bjPaneCosmetics" type="button">Salon</button>
           <button class="bj-tab-btn" data-bj-pane="bjPaneMastery" type="button">Mastery</button>
@@ -922,6 +1009,53 @@
             <div id="vpModesList" class="bj-tables-list"></div>
           </div>
 
+          <div id="rlPaneTables" class="bj-pane">
+            <div class="bj-bank-card">
+              <div class="bj-bank-top">
+                <span class="bj-bank-kicker">GRAND MASTERY · BREAK THE BANK</span>
+                <span id="rlBankCount" class="bj-bank-badge">×0</span>
+              </div>
+              <div id="rlBankDesc" class="bj-bank-desc">Reach 25.0M Chips to Break the Bank — scales all VIP tables, Poker &amp; Roulette chips!</div>
+              <div class="bounty-bar-row">
+                <div class="bounty-track"><div id="rlBankFill" class="bounty-fill"></div></div>
+                <span id="rlBankProgTxt" style="font-family:var(--font-mono);font-size:11px;color:#d6c3a1;">0%</span>
+                <button id="rlBankBreakBtn" class="buy-btn" type="button" disabled style="min-width:82px;padding:4px 8px;">BREAK</button>
+              </div>
+            </div>
+            <div class="section-h">Wheel Rules</div>
+            <div id="rlRulesList" class="bj-tables-list"></div>
+            <div class="section-h">Multi-Wheel Cabinets</div>
+            <div id="rlWheelsList" class="bj-tables-list"></div>
+            <div class="section-h">Lightning Strike Voltage</div>
+            <div id="rlLightningList" class="bj-tables-list"></div>
+          </div>
+
+          <div id="bjPaneMissions" class="bj-pane">
+            <div class="bj-empire-synergy">
+              <div class="bj-bank-top">
+                <span class="bj-bank-kicker">SOLIS MEGABUCKS PROGRESSIVE</span>
+                <span id="resortTicketsVal" class="bj-bank-badge">🎟 0</span>
+              </div>
+              <div class="bj-synergy-grid">
+                <div><span class="rail-lbl">Live Pool</span><strong id="resortMegaVal">25K Chips</strong></div>
+                <div><span class="rail-lbl">Wheel Slot Boost</span><strong id="resortSlotBoostVal">+0%</strong></div>
+              </div>
+            </div>
+            <div class="section-h">High-Roller Prize Wheel</div>
+            <div class="resort-wheel-card">
+              <div class="rw-wrap">
+                <div class="rw-pointer" aria-hidden="true">▼</div>
+                <div id="resortWheelSvg" class="rw-rotator"></div>
+              </div>
+              <div id="resortWheelResult" class="rw-result">Complete Cross-Wing Missions to earn Golden Tickets (🎟)!</div>
+              <button id="btnSpinPrizeWheel" class="vp-deal-btn" type="button" disabled style="width:100%;">SPIN WHEEL (1 🎟)</button>
+            </div>
+            <div class="section-h">Cross-Wing VIP Missions</div>
+            <div id="resortMissionsList" class="resort-missions-list"></div>
+            <div class="section-h">Recent Megabucks Jackpots</div>
+            <div id="resortWinnersList" class="big-hits-list"></div>
+          </div>
+
           <div id="bjPaneEmpire" class="bj-pane">
             <div id="bjEmpireSynergyCard" class="bj-empire-synergy">
               <div class="bj-bank-top">
@@ -964,6 +1098,10 @@
             <div id="vpStatsGrid" class="kpi-grid"></div>
             <div class="section-h">Video Poker Hall of Fame (Last 20)</div>
             <div id="vpHallOfFame" class="big-hits-list"></div>
+            <div class="section-h">Lightning Roulette Stats</div>
+            <div id="rlStatsGrid" class="kpi-grid"></div>
+            <div class="section-h">Roulette Big Spins (Last 20)</div>
+            <div id="rlHallOfFame" class="big-hits-list"></div>
           </div>
         </div>
       </aside>
@@ -1049,6 +1187,11 @@
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
           <span>Tables</span>
         </button>
+        <button class="bj-mob-btn" data-bj-mob="bjPaneMissions" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>Missions</span>
+          <span id="mobDotCasinoMissions" class="tab-dot"></span>
+        </button>
         <button class="bj-mob-btn" data-bj-mob="bjPaneEmpire" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18l2-10 5 4 3-6 3 6 5-4 2 10z"/><line x1="2" y1="21" x2="22" y2="21"/></svg>
           <span>Empire</span>
@@ -1056,10 +1199,6 @@
         <button class="bj-mob-btn" data-bj-mob="bjPaneCosmetics" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
           <span>Salon</span>
-        </button>
-        <button class="bj-mob-btn" data-bj-mob="bjPaneMastery" type="button">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M8.5 13.5L7 21l5-2.5L17 21l-1.5-7.5"/></svg>
-          <span>Mastery</span>
         </button>
         <button class="bj-mob-btn" data-bj-mob="bjPaneStats" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>

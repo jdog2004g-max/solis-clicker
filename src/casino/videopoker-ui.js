@@ -128,6 +128,10 @@ function enterVideoPoker(opts = {}) {
     showToast('Finish Current Hand', 'Complete your active Blackjack hand before switching to Video Poker!');
     return;
   }
+  if (uiHooks.isRouletteBusy()) {
+    showToast('Spin In Progress', 'Wait for your Roulette spin to finish before switching to Video Poker!');
+    return;
+  }
   uiHooks.refundBlackjackPendingBets();
   if (runtime.phase !== 'IDLE') abortActiveSpinOrBonus();
   if (runtime.activeScarabEl) { runtime.activeScarabEl.remove(); runtime.activeScarabEl = null; }
@@ -142,7 +146,8 @@ function enterVideoPoker(opts = {}) {
   dom.app.setAttribute('data-bj-mob', runtime.bjActiveMobView || 'table');
   if (dom.btnCasinoFloorBj) dom.btnCasinoFloorBj.classList.remove('active');
   if (dom.btnCasinoFloorVp) dom.btnCasinoFloorVp.classList.add('active');
-  const bjTablesActive = dom.bjWorkspace?.querySelector('#bjPaneTables.active');
+  if (dom.btnCasinoFloorRl) dom.btnCasinoFloorRl.classList.remove('active');
+  const bjTablesActive = dom.bjWorkspace?.querySelector('#bjPaneTables.active, #rlPaneTables.active');
   if (bjTablesActive || !dom.bjWorkspace?.querySelector('.bj-pane.active')) {
     activateCasinoPane('vpPaneMachines');
   }
@@ -154,6 +159,7 @@ function enterVideoPoker(opts = {}) {
   updateEraSwitcherUI();
   renderVideoPokerAll();
   uiHooks.refreshCasinoSidePanels();
+  uiHooks.renderResortHub();
   scheduleMobileScrollLock();
 }
 
@@ -445,7 +451,7 @@ function renderVideoPokerMachinesPanel() {
   const vp = rootState.videopoker;
   const target = BJ.getBankBreakTarget(bj.bankBreaks || 0);
   const pct = Math.min(100, (bj.chips / target) * 100);
-  const ready = bj.chips >= target && !isVideoPokerBusy() && !uiHooks.isBlackjackBusy();
+  const ready = bj.chips >= target && !isVideoPokerBusy() && !uiHooks.isBlackjackBusy() && !uiHooks.isRouletteBusy();
   setText(dom.vpBankCount, `×${bj.bankBreaks || 0}`);
   setText(dom.vpBankDesc, `Reach ${fmtNum(target)} Chips to Break the Bank — scales all VIP tables & Video Poker denoms!`);
   if (dom.vpBankFill) dom.vpBankFill.style.width = `${pct.toFixed(1)}%`;
@@ -462,8 +468,8 @@ function renderVideoPokerMachinesPanel() {
       const active = vp.activeVariant === v.id;
       const canBuy = !unlocked && bj.chips >= v.unlockCost;
       return `<div class="bj-table-card${active ? ' active' : ''}">
-        <div class="bj-table-meta">
-          <div class="bj-table-title">${v.name}</div>
+        <div class="bj-table-info">
+          <div class="bj-table-name">${v.name}</div>
           <div class="bj-table-sub">${v.desc}</div>
         </div>
         ${active
@@ -481,8 +487,8 @@ function renderVideoPokerMachinesPanel() {
       const active = vp.activePlayCount === pc.count;
       const canBuy = !unlocked && bj.chips >= pc.unlockCost;
       return `<div class="bj-table-card${active ? ' active' : ''}">
-        <div class="bj-table-meta">
-          <div class="bj-table-title">${pc.name}</div>
+        <div class="bj-table-info">
+          <div class="bj-table-name">${pc.name}</div>
           <div class="bj-table-sub">${pc.desc}</div>
         </div>
         ${active
@@ -503,8 +509,8 @@ function renderVideoPokerMachinesPanel() {
       const canBuy = !unlocked && reqsMet && (isCrown ? (bj.crownTokens || 0) >= m.costCrowns : bj.chips >= m.costChips);
       const costLbl = isCrown ? `👑 ${m.costCrowns}` : fmtNum(m.costChips, 0);
       return `<div class="bj-table-card${active ? ' active' : ''}${isCrown ? ' vp-gold-card' : ''}">
-        <div class="bj-table-meta">
-          <div class="bj-table-title">${m.name} <span class="vp-coin-tag">${m.coinsPerHand}c/hand</span></div>
+        <div class="bj-table-info">
+          <div class="bj-table-name">${m.name} <span class="vp-coin-tag">${m.coinsPerHand}c/hand</span></div>
           <div class="bj-table-sub">${m.desc}${!reqsMet && !unlocked ? ' (Requires Ultimate X & Dream Card)' : ''}</div>
         </div>
         ${active
@@ -529,7 +535,7 @@ function renderVideoPokerStats() {
       ['Dream Cards', fmtNum(s.dreamCards || 0, 0)],
       ['STP Triggers', fmtNum(s.stpHits || 0, 0)],
       ['Biggest Win', fmtNum(s.biggestWin || 0, 0)],
-    ].map(([k, v]) => `<div class="kpi-card"><div class="kpi-k">${k}</div><div class="kpi-v">${v}</div></div>`).join('');
+    ].map(([k, v]) => `<div class="kpi-card"><div class="kpi-label">${k}</div><div class="kpi-val">${v}</div></div>`).join('');
   }
   if (dom.vpHallOfFame) {
     dom.vpHallOfFame.innerHTML = vp.bigHands.length
@@ -704,6 +710,10 @@ function vpDraw() {
   }
 
   vp.stats.hands = (vp.stats.hands || 0) + vp.activePlayCount;
+  uiHooks.recordResortActivity('vpHands', vp.activePlayCount, { wager: getCurrentDealBet() });
+  if (res.totalPayout > 0) uiHooks.recordResortActivity('vpWins', res.winCount);
+  if (res.isRoyal) uiHooks.recordResortActivity('vpRoyal', 1);
+  else if (res.isQuadOrBetter) uiHooks.recordResortActivity('vpQuad', 1);
   let winLabel = '';
   if (res.totalPayout > 0) {
     // Bank immediately for reload safety; Double-Up wagers from banked winnings if chosen
@@ -902,7 +912,7 @@ function refreshVideoPokerTick() {
   }
   if (dom.vpBankBreakBtn) {
     const target = BJ.getBankBreakTarget(bj.bankBreaks || 0);
-    const ready = bj.chips >= target && !isVideoPokerBusy() && !uiHooks.isBlackjackBusy();
+    const ready = bj.chips >= target && !isVideoPokerBusy() && !uiHooks.isBlackjackBusy() && !uiHooks.isRouletteBusy();
     dom.vpBankBreakBtn.disabled = !ready;
     dom.vpBankBreakBtn.textContent = ready ? 'BREAK!' : 'BREAK';
     dom.vpBankBreakBtn.classList.toggle('can-buy', ready);
@@ -930,7 +940,7 @@ function bindVideoPokerEvents() {
     scheduleMobileScrollLock();
   });
   if (dom.vpBankBreakBtn) dom.vpBankBreakBtn.addEventListener('click', () => {
-    if (isVideoPokerBusy() || uiHooks.isBlackjackBusy()) {
+    if (isVideoPokerBusy() || uiHooks.isBlackjackBusy() || uiHooks.isRouletteBusy()) {
       showToast('Finish Current Hand', 'Complete your active casino hand before Breaking the Bank!');
       return;
     }
