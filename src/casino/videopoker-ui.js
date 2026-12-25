@@ -17,11 +17,13 @@ import { hideSymbolPopover } from '../engine/reels.js';
 import { closeEraPicker, updateEraSwitcherUI } from '../ui/panels.js';
 
 const vpRuntime = {
-  phase: 'BETTING', // BETTING | HOLDING | DRAWING | RESULT | DOUBLE
+  phase: 'BETTING', // BETTING | DEALING | HOLDING | DRAWING | RESULT | DOUBLE
   initialCards: [],
   held: [false, false, false, false, false],
+  replacedMask: [false, false, false, false, false],
   baseDeckRemaining: [],
   dreamCardIdx: -1,
+  dreamPending: false,
   stpMult: 1,
   drawnHands: [],
   lastBestHand: null,
@@ -32,14 +34,69 @@ const vpRuntime = {
   doublePickCards: [],
   doublePickedIdx: -1,
   doubleResult: '',
+  doubleRevealedAll: false,
   bannerMsg: 'Select your machine & press DEAL',
   bannerCls: '',
   lastHint: '',
   lastHintMask: [false, false, false, false, false],
+  animToken: 0,
+  animPhase: '', // '' | 'deal' | 'dreamReveal' | 'draw'
+  justHeldIdx: -1,
+  paytableExpanded: false,
+  countUpRaf: 0,
+  fxTimer: 0,
 };
 
+function cancelVpAnimations() {
+  vpRuntime.animToken++;
+  if (vpRuntime.countUpRaf) {
+    cancelAnimationFrame(vpRuntime.countUpRaf);
+    vpRuntime.countUpRaf = 0;
+  }
+  vpRuntime.dreamPending = false;
+  vpRuntime.animPhase = '';
+  vpRuntime.justHeldIdx = -1;
+}
+
+function triggerVpFxBanner(text, cls = 'gold') {
+  if (!dom.vpFxBanner || rootState.lowFx) return;
+  if (vpRuntime.fxTimer) { clearTimeout(vpRuntime.fxTimer); vpRuntime.fxTimer = 0; }
+  dom.vpFxBanner.textContent = text;
+  dom.vpFxBanner.className = `vp-fx-banner ${cls}`;
+  // Force reflow so rapid consecutive bursts replay cleanly
+  void dom.vpFxBanner.offsetWidth;
+  dom.vpFxBanner.classList.add('show');
+  vpRuntime.fxTimer = setTimeout(() => {
+    if (dom.vpFxBanner) dom.vpFxBanner.classList.remove('show');
+    vpRuntime.fxTimer = 0;
+  }, 1150);
+}
+
+function animateVpWinBanner(label, targetAmount, myToken) {
+  if (!dom.vpBannerMsg || rootState.lowFx || targetAmount <= 0) return;
+  const start = performance.now();
+  const duration = 380;
+  const step = (now) => {
+    if (vpRuntime.animToken !== myToken || !dom.vpBannerMsg) {
+      vpRuntime.countUpRaf = 0;
+      return;
+    }
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    const val = Math.round(targetAmount * eased);
+    dom.vpBannerMsg.textContent = `${label} — WON +${fmtNum(val, 0)} CHIPS!`;
+    if (t < 1) {
+      vpRuntime.countUpRaf = requestAnimationFrame(step);
+    } else {
+      dom.vpBannerMsg.textContent = `${label} — WON +${fmtNum(targetAmount, 0)} CHIPS!`;
+      vpRuntime.countUpRaf = 0;
+    }
+  };
+  vpRuntime.countUpRaf = requestAnimationFrame(step);
+}
+
 function isVideoPokerBusy() {
-  return vpRuntime.phase === 'HOLDING' || vpRuntime.phase === 'DRAWING' || vpRuntime.phase === 'DOUBLE';
+  return vpRuntime.phase === 'DEALING' || vpRuntime.phase === 'HOLDING' || vpRuntime.phase === 'DRAWING' || vpRuntime.phase === 'DOUBLE';
 }
 
 function getActiveDenom() {
@@ -152,6 +209,12 @@ function renderVideoPokerPaytable() {
   const mode = VP.getModeById(vp.activeMode);
   const usesUx = mode.id === 'ultimatex' || mode.id === 'uxDreamGold';
 
+  dom.vpPaytable.classList.toggle('expanded', Boolean(vpRuntime.paytableExpanded));
+  if (dom.vpPaytableToggle) {
+    dom.vpPaytableToggle.setAttribute('aria-expanded', vpRuntime.paytableExpanded ? 'true' : 'false');
+    dom.vpPaytableToggle.textContent = vpRuntime.paytableExpanded ? 'Compact ▴' : 'Paytable ▾';
+  }
+
   let activeHitId = null;
   if (vpRuntime.phase === 'HOLDING' && vpRuntime.initialCards.length === 5) {
     activeHitId = VP.evaluatePokerHand(vpRuntime.initialCards, variant.id, 5).id;
@@ -161,8 +224,9 @@ function renderVideoPokerPaytable() {
 
   const rows = variant.paytable.map((row) => {
     const isHit = activeHitId === row.id;
+    const pulseCls = isHit && vpRuntime.phase === 'RESULT' ? ' hit-pulse' : '';
     const multTag = usesUx ? `<span class="vp-pt-ux">${row.uxMult}×</span>` : '';
-    return `<div class="vp-pt-row${isHit ? ' hit' : ''}">
+    return `<div class="vp-pt-row${isHit ? ' hit' : ''}${pulseCls}">
       <span class="vp-pt-name">${row.name}</span>
       <span class="vp-pt-coins">${row.pays.map((p, ci) => `<em class="${ci === 4 ? 'max-coin' : ''}">${p}</em>`).join('')}</span>
       ${multTag}
@@ -214,26 +278,41 @@ function renderVideoPokerTable() {
         const drawn = vpRuntime.phase === 'RESULT' ? vpRuntime.drawnHands[i] : null;
         const uxVal = drawn ? drawn.appliedMult : (usesUx ? Math.max(1, vp.uxMults[i] || 1) : (mode.id === 'stp' ? vpRuntime.stpMult : 1));
         const nextUxVal = drawn && usesUx ? drawn.earnedUxMult : 1;
-        const miniCards = Array.from({ length: 5 }, (_, s) => {
+        const svgMiniCards = Array.from({ length: 5 }, (_, s) => {
+          const isDreamHidden = vpRuntime.dreamPending && s === 4;
           const showFace = drawn
             ? true
-            : (vpRuntime.phase === 'HOLDING' && vpRuntime.held[s] && vpRuntime.initialCards[s]);
+            : (!isDreamHidden && vpRuntime.phase === 'HOLDING' && vpRuntime.held[s] && vpRuntime.initialCards[s]);
           const card = drawn ? drawn.cards[s] : (showFace ? vpRuntime.initialCards[s] : null);
           return `<div class="vp-mini-card${showFace && !drawn ? ' held' : ''}">${VP.renderCardSVG(card, !showFace, backId)}</div>`;
         }).join('');
+        const pipMiniCards = Array.from({ length: 5 }, (_, s) => {
+          const isDreamHidden = vpRuntime.dreamPending && s === 4;
+          const showFace = drawn
+            ? true
+            : (!isDreamHidden && (vpRuntime.phase === 'HOLDING' || vpRuntime.phase === 'DEALING') && vpRuntime.held[s] && vpRuntime.initialCards[s]);
+          const card = drawn ? drawn.cards[s] : (showFace ? vpRuntime.initialCards[s] : null);
+          if (!showFace || !card) return `<span class="vp-pip-card back">?</span>`;
+          const isRed = card.s === 'H' || card.s === 'D';
+          const glyph = BJ.SUIT_GLYPH[card.s] || '♠';
+          const isWild2 = vp.activeVariant === 'deuces' && card.r === '2';
+          return `<span class="vp-pip-card${isRed ? ' red' : ''}${showFace && !drawn ? ' held' : ''}${isWild2 ? ' wild2' : ''}">${card.r}${glyph}</span>`;
+        }).join('');
         const resLabel = drawn
-          ? (drawn.payout > 0 ? `+${fmtNum(drawn.payout, 0)} · ${drawn.eval.name}` : '—')
-          : (usesUx && nextUxVal > 1 ? `Next ${nextUxVal}×` : (vpRuntime.phase === 'HOLDING' ? 'HELD' : `Hand ${i + 1}`));
+          ? (drawn.payout > 0 ? `+${fmtNum(drawn.payout, 0)}` : '—')
+          : (usesUx && nextUxVal > 1 ? `Next ${nextUxVal}×` : (vpRuntime.phase === 'HOLDING' ? 'HELD' : `#${i + 1}`));
         const uxBadge = (usesUx || mode.id === 'stp') && uxVal > 1
-          ? `<span class="vp-ux-badge">${uxVal}×</span>`
+          ? `<span class="vp-ux-badge${drawn && drawn.payout > 0 ? ' ux-hit' : ''}">${uxVal}×</span>`
           : '';
         const nextBadge = drawn && usesUx && nextUxVal > 1
-          ? `<span class="vp-ux-next">→ ${nextUxVal}×</span>`
+          ? `<span class="vp-ux-next${vpRuntime.animPhase === 'draw' ? ' ux-pop' : ''}">→${nextUxVal}×</span>`
           : '';
-        items.push(`<div class="vp-multi-hand${drawn && drawn.payout > 0 ? ' win' : ''}">
-          <div class="vp-multi-head"><span>#${i + 1}</span>${uxBadge}${nextBadge}</div>
-          <div class="vp-multi-cards">${miniCards}</div>
-          <div class="vp-multi-foot">${resLabel}</div>
+        const winCls = drawn && drawn.payout > 0 ? ` win${vpRuntime.animPhase === 'draw' ? ' anim-win' : ''}` : '';
+        items.push(`<div class="vp-multi-hand${winCls}" style="--vp-h:${i}">
+          <div class="vp-multi-head"><span>#${i + 1}</span>${uxBadge}${nextBadge}<span class="vp-multi-amt">${resLabel}</span></div>
+          <div class="vp-multi-cards vp-mini-svg-cards">${svgMiniCards}</div>
+          <div class="vp-mini-pip-cards">${pipMiniCards}</div>
+          <div class="vp-multi-foot">${drawn && drawn.payout > 0 ? `+${fmtNum(drawn.payout, 0)} · ${drawn.eval.name}` : resLabel}</div>
         </div>`);
       }
       dom.vpMultiGrid.innerHTML = items.join('');
@@ -250,17 +329,27 @@ function renderVideoPokerTable() {
       const cards = vpRuntime.phase === 'RESULT' && vpRuntime.drawnHands[0]
         ? vpRuntime.drawnHands[0].cards
         : vpRuntime.initialCards;
-      const showFace = cards.length === 5 && vpRuntime.phase !== 'BETTING';
+      const showBaseFace = cards.length === 5 && vpRuntime.phase !== 'BETTING';
       const showHint = vpRuntime.phase === 'HOLDING';
       dom.vpCardsRow.innerHTML = Array.from({ length: 5 }, (_, i) => {
+        const isDreamSuspense = vpRuntime.dreamPending && i === 4;
+        const showFace = showBaseFace && !isDreamSuspense;
         const card = showFace ? cards[i] : null;
         const isHeld = vpRuntime.phase === 'HOLDING' && vpRuntime.held[i];
         const isDream = showFace && vpRuntime.dreamCardIdx === i && vpRuntime.phase !== 'RESULT';
         const isDreamResult = vpRuntime.dreamCardIdx === i && vpRuntime.phase === 'RESULT' && vpRuntime.held[i];
         const isHint = showHint && !vp.autoHold && vpRuntime.lastHintMask[i] && !isHeld;
         const isWild2 = card && vp.activeVariant === 'deuces' && card.r === '2';
-        return `<button class="vp-card-btn${isHeld ? ' held' : ''}${(isDream || isDreamResult) ? ' dream' : ''}${isHint ? ' hint' : ''}${isWild2 ? ' wild2' : ''}" data-vp-card="${i}" type="button" ${vpRuntime.phase !== 'HOLDING' ? 'disabled' : ''} aria-label="Card ${i + 1}${isHeld ? ' Held' : ''}">
-          ${isHeld ? '<span class="vp-held-stamp">HELD</span>' : ''}
+
+        let animCls = '';
+        if (vpRuntime.animPhase === 'deal' && !isDreamSuspense) animCls = ' anim-deal';
+        else if (vpRuntime.animPhase === 'dreamReveal' && i === 4) animCls = ' anim-dream-reveal';
+        else if (vpRuntime.animPhase === 'draw' && vpRuntime.replacedMask[i]) animCls = ' anim-draw';
+        const holdBounceCls = vpRuntime.justHeldIdx === i && isHeld ? ' just-held' : '';
+
+        return `<button class="vp-card-btn${isHeld ? ' held' : ''}${(isDream || isDreamResult) ? ' dream' : ''}${isDreamSuspense ? ' dream-suspense' : ''}${isHint ? ' hint' : ''}${isWild2 ? ' wild2' : ''}${animCls}${holdBounceCls}" style="--vp-i:${i}" data-vp-card="${i}" type="button" ${vpRuntime.phase !== 'HOLDING' ? 'disabled' : ''} aria-label="Card ${i + 1}${isHeld ? ' Held' : ''}">
+          ${isHeld ? `<span class="vp-held-stamp${holdBounceCls ? ' pop' : ''}">HELD</span>` : ''}
+          ${isDreamSuspense ? '<span class="vp-dream-stamp pulse">★ DREAM...</span>' : ''}
           ${(isDream || isDreamResult) ? '<span class="vp-dream-stamp">★ DREAM</span>' : ''}
           ${isWild2 && showFace ? '<span class="vp-wild-stamp">WILD</span>' : ''}
           ${VP.renderCardSVG(card, !showFace, backId)}
@@ -280,9 +369,11 @@ function renderVideoPokerTable() {
       }
       if (dom.vpDoublePickRow) {
         dom.vpDoublePickRow.innerHTML = vpRuntime.doublePickCards.map((c, i) => {
-          const revealed = vpRuntime.doublePickedIdx >= 0;
           const picked = vpRuntime.doublePickedIdx === i;
-          return `<button class="vp-double-card${picked ? ' picked ' + vpRuntime.doubleResult : ''}" data-vp-double-pick="${i}" type="button" ${revealed ? 'disabled' : ''}>
+          const revealed = picked || vpRuntime.doubleRevealedAll;
+          const unpickedCls = !picked && vpRuntime.doubleRevealedAll ? ' unpicked-reveal' : '';
+          const flipCls = picked ? ' anim-double-flip' : (vpRuntime.doubleRevealedAll ? ' anim-double-flip' : '');
+          return `<button class="vp-double-card${picked ? ' picked ' + vpRuntime.doubleResult : ''}${unpickedCls}${flipCls}" data-vp-double-pick="${i}" type="button" ${vpRuntime.doublePickedIdx >= 0 ? 'disabled' : ''}>
             ${VP.renderCardSVG(c, !revealed, backId)}
           </button>`;
         }).join('');
@@ -454,7 +545,7 @@ function renderVideoPokerAll() {
 }
 
 function vpDeal() {
-  if (vpRuntime.phase === 'HOLDING' || vpRuntime.phase === 'DOUBLE') return;
+  if (vpRuntime.phase === 'DEALING' || vpRuntime.phase === 'HOLDING' || vpRuntime.phase === 'DOUBLE') return;
   const bj = rootState.blackjack;
   const vp = rootState.videopoker;
   const mode = VP.getModeById(vp.activeMode);
@@ -463,6 +554,9 @@ function vpDeal() {
     showToast('Insufficient VIP Chips', `Need ${fmtNum(bet, 0)} Chips for this deal. Lower denom or play fewer hands!`);
     return;
   }
+
+  cancelVpAnimations();
+  const myToken = vpRuntime.animToken;
 
   sfx.unlock();
   sfx.cardSlide();
@@ -475,6 +569,7 @@ function vpDeal() {
   vpRuntime.lastBestHand = null;
   vpRuntime.dreamCardIdx = -1;
   vpRuntime.stpMult = 1;
+  vpRuntime.replacedMask = [false, false, false, false, false];
 
   const deck = VP.createDeck();
   const dreamTriggers = mode.id === 'uxDreamGold' || (mode.id === 'dreamcard' && Math.random() < 0.5);
@@ -486,8 +581,6 @@ function vpDeal() {
     hand = [...first4, pick.card];
     vpRuntime.dreamCardIdx = 4;
     vp.stats.dreamCards = (vp.stats.dreamCards || 0) + 1;
-    sfx.scarab();
-    triggerHaptic('bonusTrigger');
   } else {
     hand = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
   }
@@ -498,6 +591,7 @@ function vpDeal() {
       vp.stats.stpHits = (vp.stats.stpHits || 0) + 1;
       sfx.blackjackFanfare();
       triggerHaptic('bigWin');
+      triggerVpFxBanner(`⚡ SUPER TIMES PAY ${vpRuntime.stpMult}×!`, 'stp');
       showToast(`SUPER TIMES PAY ${vpRuntime.stpMult}×!`, `All winning lines multiplied by ${vpRuntime.stpMult}× this deal!`);
     }
   }
@@ -507,10 +601,42 @@ function vpDeal() {
   const opt = VP.getOptimalHoldMask(hand, vp.activeVariant);
   vpRuntime.lastHint = opt.reason;
   vpRuntime.lastHintMask = opt.hold;
-  vpRuntime.held = vp.autoHold ? opt.hold.slice() : [false, false, false, false, false];
-  vpRuntime.phase = 'HOLDING';
 
   const made = VP.evaluatePokerHand(hand, vp.activeVariant, 5);
+  if (dreamTriggers && !rootState.lowFx) {
+    vpRuntime.held = [false, false, false, false, false];
+    vpRuntime.phase = 'DEALING';
+    vpRuntime.dreamPending = true;
+    vpRuntime.animPhase = 'deal';
+    vpRuntime.bannerMsg = '★ DREAM CARD INCOMING...';
+    vpRuntime.bannerCls = 'gold';
+    saveState();
+    renderVideoPokerAll();
+    uiHooks.refreshCasinoSidePanels();
+    setTimeout(() => {
+      if (vpRuntime.animToken !== myToken) return;
+      vpRuntime.dreamPending = false;
+      vpRuntime.phase = 'HOLDING';
+      vpRuntime.animPhase = 'dreamReveal';
+      vpRuntime.held = vp.autoHold ? opt.hold.slice() : [false, false, false, false, false];
+      vpRuntime.bannerMsg = `★ DREAM CARD DEAL! ${made.name ? `Dealt ${made.name}!` : 'Choose cards to HOLD & press DRAW'}`;
+      vpRuntime.bannerCls = 'gold';
+      sfx.scarab();
+      triggerHaptic('bonusTrigger');
+      if (vpRuntime.stpMult <= 1) triggerVpFxBanner('★ DREAM CARD REVEALED!', 'gold');
+      renderVideoPokerAll();
+    }, 290);
+    return;
+  }
+
+  if (dreamTriggers) {
+    sfx.scarab();
+    triggerHaptic('bonusTrigger');
+  }
+  vpRuntime.held = vp.autoHold ? opt.hold.slice() : [false, false, false, false, false];
+  vpRuntime.phase = 'HOLDING';
+  vpRuntime.animPhase = rootState.lowFx ? '' : 'deal';
+
   if (vpRuntime.dreamCardIdx >= 0) {
     vpRuntime.bannerMsg = `★ DREAM CARD DEAL! ${made.name ? `Dealt ${made.name}!` : 'Choose cards to HOLD & press DRAW'}`;
     vpRuntime.bannerCls = 'gold';
@@ -533,13 +659,18 @@ function vpDeal() {
 function vpToggleHold(idx) {
   if (vpRuntime.phase !== 'HOLDING' || idx < 0 || idx > 4) return;
   vpRuntime.held[idx] = !vpRuntime.held[idx];
+  vpRuntime.animPhase = '';
+  vpRuntime.justHeldIdx = vpRuntime.held[idx] ? idx : -1;
   sfx.cardFlip();
   triggerHaptic('tap');
   renderVideoPokerTable();
+  vpRuntime.justHeldIdx = -1;
 }
 
 function vpDraw() {
   if (vpRuntime.phase !== 'HOLDING') return;
+  cancelVpAnimations();
+  const myToken = vpRuntime.animToken;
   const bj = rootState.blackjack;
   const vp = rootState.videopoker;
   const variant = VP.getVariantById(vp.activeVariant);
@@ -557,6 +688,8 @@ function vpDraw() {
     modeId: vp.activeMode,
   });
 
+  vpRuntime.replacedMask = vpRuntime.held.map((h) => !h);
+  vpRuntime.animPhase = rootState.lowFx ? '' : 'draw';
   vpRuntime.drawnHands = res.hands;
   vpRuntime.lastBestHand = res.bestHand;
   vpRuntime.phase = 'RESULT';
@@ -566,6 +699,7 @@ function vpDraw() {
   }
 
   vp.stats.hands = (vp.stats.hands || 0) + vp.activePlayCount;
+  let winLabel = '';
   if (res.totalPayout > 0) {
     // Bank immediately for reload safety; Double-Up wagers from banked winnings if chosen
     bj.chips += res.totalPayout;
@@ -576,15 +710,17 @@ function vpDraw() {
     if (res.isRoyal) vp.stats.royals = (vp.stats.royals || 0) + 1;
 
     vpRuntime.doubleAvailable = res.totalPayout;
-    const label = res.bestHand ? `${res.bestHand.name}${res.winCount > 1 ? ` (×${res.winCount} lines)` : ''}` : 'WIN';
-    vpRuntime.bannerMsg = `${label} — WON +${fmtNum(res.totalPayout, 0)} CHIPS!`;
+    winLabel = res.bestHand ? `${res.bestHand.name}${res.winCount > 1 ? ` (×${res.winCount} lines)` : ''}` : 'WIN';
+    vpRuntime.bannerMsg = `${winLabel} — WON +${fmtNum(res.totalPayout, 0)} CHIPS!`;
     vpRuntime.bannerCls = res.isQuadOrBetter ? 'gold' : 'win';
 
     if (res.isRoyal) {
       sfx.ascend(); triggerHaptic('jackpot'); playCelebration('jackpot', { era: 'blackjack' }); triggerCabinetShake('heavy');
+      triggerVpFxBanner('ROYAL FLUSH!', 'gold');
       showToast('ROYAL FLUSH!', `Incredible +${fmtNum(res.totalPayout, 0)} VIP Chips in ${variant.short}!`);
     } else if (res.isQuadOrBetter) {
       sfx.blackjackFanfare(); triggerHaptic('megaWin'); playCelebration('mega', { era: 'blackjack' }); triggerCabinetShake('medium');
+      triggerVpFxBanner(`${res.bestHand.name.toUpperCase()}!`, 'gold');
       showToast(`${res.bestHand.name}!`, `Won +${fmtNum(res.totalPayout, 0)} VIP Chips!`);
     } else {
       sfx.win(res.winCount >= 2 ? 1 : 0, 1);
@@ -592,7 +728,7 @@ function vpDraw() {
     }
 
     if (res.isQuadOrBetter || res.totalPayout >= getCurrentDealBet() * 4) {
-      vp.bigHands.unshift({ label, variant: variant.short, mode: mode.short, payout: res.totalPayout, ts: Date.now() });
+      vp.bigHands.unshift({ label: winLabel, variant: variant.short, mode: mode.short, payout: res.totalPayout, ts: Date.now() });
       if (vp.bigHands.length > 20) vp.bigHands.length = 20;
     }
   } else {
@@ -607,11 +743,13 @@ function vpDraw() {
   updateEraSwitcherUI();
   renderVideoPokerAll();
   uiHooks.refreshCasinoSidePanels();
+  if (res.totalPayout > 0) animateVpWinBanner(winLabel, res.totalPayout, myToken);
 }
 
 function vpStartDoubleUp() {
   const bj = rootState.blackjack;
   if (vpRuntime.phase !== 'RESULT' || vpRuntime.doubleAvailable <= 0 || bj.chips < vpRuntime.doubleAvailable) return;
+  cancelVpAnimations();
   const stake = vpRuntime.doubleAvailable;
   bj.chips -= stake;
   vpRuntime.doubleAvailable = 0;
@@ -622,6 +760,7 @@ function vpStartDoubleUp() {
   vpRuntime.doublePickCards = [deck.pop(), deck.pop(), deck.pop(), deck.pop()];
   vpRuntime.doublePickedIdx = -1;
   vpRuntime.doubleResult = '';
+  vpRuntime.doubleRevealedAll = false;
   vpRuntime.phase = 'DOUBLE';
   vpRuntime.bannerMsg = `DOUBLE UP — Pick a card higher than ${vpRuntime.doubleDealerCard.r}!`;
   vpRuntime.bannerCls = 'gold';
@@ -632,12 +771,23 @@ function vpStartDoubleUp() {
 
 function vpPickDoubleCard(idx) {
   if (vpRuntime.phase !== 'DOUBLE' || vpRuntime.doublePickedIdx >= 0 || idx < 0 || idx > 3) return;
+  const myToken = vpRuntime.animToken;
   const bj = rootState.blackjack;
   const vp = rootState.videopoker;
   vpRuntime.doublePickedIdx = idx;
+  vpRuntime.doubleRevealedAll = false;
   const res = VP.resolveDoubleUpPick(vpRuntime.doubleDealerCard, vpRuntime.doublePickCards[idx], vpRuntime.doubleStake);
   vpRuntime.doubleResult = res.outcome;
   sfx.cardFlip();
+  if (!rootState.lowFx) {
+    setTimeout(() => {
+      if (vpRuntime.animToken !== myToken || vpRuntime.phase !== 'DOUBLE') return;
+      vpRuntime.doubleRevealedAll = true;
+      renderVideoPokerTable();
+    }, 140);
+  } else {
+    vpRuntime.doubleRevealedAll = true;
+  }
   if (res.outcome === 'win') {
     vpRuntime.doubleStake = res.nextWin;
     vpRuntime.doubleCount++;
@@ -652,32 +802,33 @@ function vpPickDoubleCard(idx) {
       vpRuntime.bannerMsg = 'Max Double-Up collected! Press DEAL!';
       vpRuntime.bannerCls = 'gold';
     } else {
-      // Allow immediate retry after short beat
       setTimeout(() => {
-        if (vpRuntime.phase !== 'DOUBLE' || vpRuntime.doubleResult !== 'win') return;
+        if (vpRuntime.animToken !== myToken || vpRuntime.phase !== 'DOUBLE' || vpRuntime.doubleResult !== 'win') return;
         const deck = VP.createDeck();
         vpRuntime.doubleDealerCard = deck.pop();
         vpRuntime.doublePickCards = [deck.pop(), deck.pop(), deck.pop(), deck.pop()];
         vpRuntime.doublePickedIdx = -1;
         vpRuntime.doubleResult = '';
+        vpRuntime.doubleRevealedAll = false;
         renderVideoPokerTable();
       }, 950);
     }
   } else if (res.outcome === 'push') {
     setTimeout(() => {
-      if (vpRuntime.phase !== 'DOUBLE' || vpRuntime.doubleResult !== 'push') return;
+      if (vpRuntime.animToken !== myToken || vpRuntime.phase !== 'DOUBLE' || vpRuntime.doubleResult !== 'push') return;
       const deck = VP.createDeck();
       vpRuntime.doubleDealerCard = deck.pop();
       vpRuntime.doublePickCards = [deck.pop(), deck.pop(), deck.pop(), deck.pop()];
       vpRuntime.doublePickedIdx = -1;
       vpRuntime.doubleResult = '';
+      vpRuntime.doubleRevealedAll = false;
       renderVideoPokerTable();
     }, 850);
   } else {
     vpRuntime.doubleStake = 0;
     sfx.tableLose();
     setTimeout(() => {
-      if (vpRuntime.phase !== 'DOUBLE') return;
+      if (vpRuntime.animToken !== myToken || vpRuntime.phase !== 'DOUBLE') return;
       vpRuntime.phase = 'BETTING';
       vpRuntime.bannerMsg = 'Double-Up lost — press DEAL to play again';
       vpRuntime.bannerCls = 'loss';
@@ -736,6 +887,12 @@ function bindVideoPokerEvents() {
   if (dom.vpAutoHoldBtn) dom.vpAutoHoldBtn.addEventListener('click', vpToggleAutoHold);
   if (dom.vpDoubleBtn) dom.vpDoubleBtn.addEventListener('click', vpStartDoubleUp);
   if (dom.vpDoubleCollectBtn) dom.vpDoubleCollectBtn.addEventListener('click', vpCollectDouble);
+  if (dom.vpPaytableToggle) dom.vpPaytableToggle.addEventListener('click', () => {
+    vpRuntime.paytableExpanded = !vpRuntime.paytableExpanded;
+    sfx.safeDialClick();
+    renderVideoPokerPaytable();
+    scheduleMobileScrollLock();
+  });
   if (dom.vpBankBreakBtn) dom.vpBankBreakBtn.addEventListener('click', () => dom.bjBankBreakBtn?.click());
   if (dom.vpRebuyBtn) dom.vpRebuyBtn.addEventListener('click', () => {
     rootState.blackjack.chips += BJ.EMERGENCY_REBUY_CHIPS;

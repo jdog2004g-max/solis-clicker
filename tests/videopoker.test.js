@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   VP_MODES,
   VP_PLAY_COUNTS,
@@ -200,4 +202,9 @@ test('Double-Up Hi-Lo, denoms, bets, save migration & Video Poker trophies work 
     assert.equal(t.check(full.eras.egypt), false, `${id} must be safe with 1 arg`);
     assert.equal(t.check(full.eras.egypt, restored), true, `${id} should unlock`);
   }
+
+  const html = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
+  assert.match(html, /id="vpPaytableToggle"/);
+  assert.match(html, /id="vpFxBanner"/);
+  assert.match(html, /class="resource-hud bj-hud vp-hud"/);
 });

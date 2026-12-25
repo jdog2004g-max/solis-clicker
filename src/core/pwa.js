@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v48';
+export const APP_VERSION = 'v49';
 
 let deferredReg = null;
 let waitingWorker = null;

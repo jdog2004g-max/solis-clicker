@@ -21,6 +21,7 @@ const dom = {
   vpDenomVal: $('vpDenomVal'), vpBetTotalLbl: $('vpBetTotalLbl'),
   vpMultStatusVal: $('vpMultStatusVal'), vpCrownVal: $('vpCrownVal'),
   vpHeaderTag: $('vpHeaderTag'), vpModeBadge: $('vpModeBadge'),
+  vpPaytableToggle: $('vpPaytableToggle'), vpFxBanner: $('vpFxBanner'),
   vpPaytable: $('vpPaytable'), vpMultiGrid: $('vpMultiGrid'),
   vpBannerMsg: $('vpBannerMsg'), vpHintMsg: $('vpHintMsg'),
   vpCardsRow: $('vpCardsRow'),

@@ -166,7 +166,7 @@
         <button id="btnWakeLock" class="pill-btn mobile-only-reload" type="button" title="Keep screen awake while Auto-Play is running">Wake Lock: On</button>
         <button id="btnMobileSwipes" class="pill-btn mobile-only-reload active" type="button" title="Top swipe switches Era; bottom swipe switches page tab">Swipes: On</button>
         <button id="btnReloadApp" class="pill-btn mobile-only-reload" type="button" title="Save progress and reload latest version">↻ Refresh App</button>
-        <div id="appVersionBadge" class="app-version-tag" title="Solis Clicker Build Version">Version v48</div>
+        <div id="appVersionBadge" class="app-version-tag" title="Solis Clicker Build Version">Version v49</div>
       </div>
     </header>
 
@@ -796,7 +796,7 @@
         </div><!-- /bjLeftStage -->
 
         <div id="vpLeftStage" class="casino-stage vp-stage">
-          <div class="resource-hud bj-hud">
+          <div class="resource-hud bj-hud vp-hud">
             <div class="res-box primary">
               <span class="res-label">VIP Chips</span>
               <span id="vpChipsVal" class="res-val" style="color:#fde047;">0</span>
@@ -822,9 +822,13 @@
           <div id="vpCabinet" class="vp-cabinet">
             <div class="bj-table-top-row">
               <span id="vpHeaderTag" class="bj-table-tag">9/6 JACKS OR BETTER · 1-PLAY</span>
-              <span id="vpModeBadge" class="vp-mode-badge mode-classic">5-COIN CLASSIC</span>
+              <div class="vp-top-right">
+                <span id="vpModeBadge" class="vp-mode-badge mode-classic">5-COIN CLASSIC</span>
+                <button id="vpPaytableToggle" class="vp-pt-toggle" type="button" aria-expanded="false" title="Toggle Compact / Full Paytable">Paytable ▾</button>
+              </div>
             </div>
 
+            <div id="vpFxBanner" class="vp-fx-banner" aria-hidden="true"></div>
             <div id="vpPaytable" class="vp-paytable" aria-label="Video Poker Paytable"></div>
 
             <div id="vpMultiGrid" class="vp-multi-grid" style="display:none;" aria-label="Multi-Play Hands"></div>
