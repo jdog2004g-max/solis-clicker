@@ -1,12 +1,12 @@
 import { registerUiHooks } from './core/hooks.js';
 import { SolisBlackjack } from './casino/blackjack-engine.js';
-import { bindBlackjackEvents, bjRefundPendingBets, enterBlackjack, exitBlackjack, isBlackjackBusy, renderBlackjackSidePanels, syncBlackjackMasteryChips } from './casino/blackjack-ui.js';
+import { bindBlackjackEvents, bjRefundPendingBets, bjResetRuntime, enterBlackjack, exitBlackjack, isBlackjackBusy, renderBlackjackSidePanels, syncBlackjackMasteryChips } from './casino/blackjack-ui.js';
 import { SolisVideoPoker } from './casino/videopoker-engine.js';
-import { bindVideoPokerEvents, enterVideoPoker, isVideoPokerBusy, refreshVideoPokerTick, renderVideoPokerAll } from './casino/videopoker-ui.js';
+import { bindVideoPokerEvents, enterVideoPoker, isVideoPokerBusy, refreshVideoPokerTick, renderVideoPokerAll, vpResetRuntime } from './casino/videopoker-ui.js';
 import { SolisRoulette } from './casino/roulette-engine.js';
-import { bindRouletteEvents, enterRoulette, isRouletteBusy, refreshRouletteTick, renderRouletteAll } from './casino/roulette-ui.js';
+import { bindRouletteEvents, clearAutoRebetTimer, enterRoulette, isRouletteBusy, refreshRouletteTick, renderRouletteAll, rlResetRuntime } from './casino/roulette-ui.js';
 import { SolisResort } from './casino/resort-engine.js';
-import { bindResortHubEvents, recordResortActivity, refreshResortHubTick, renderResortHub } from './casino/resort-ui.js';
+import { bindResortHubEvents, recordResortActivity, refreshResortHubTick, renderResortHub, resortResetRuntime } from './casino/resort-ui.js';
 import { dom, runtime } from './core/dom.js';
 import { LIVE_BASE_STRIPS, activeVolatility, eraCfg, eraHelpers, eraMeta, getEffectiveStake, hasP1, isPrestigeReady, rebuildLiveStripsAndMath, setOnAsyncMathReady } from './core/economy.js';
 import { initPWA } from './core/pwa.js';
@@ -63,6 +63,13 @@ registerUiHooks({
   renderResortHub,
   refreshResortHubTick,
   recordResortActivity,
+  resetCasinoRuntimes: () => {
+    bjResetRuntime();
+    vpResetRuntime();
+    rlResetRuntime();
+    resortResetRuntime();
+  },
+  stopRouletteAutoTimer: clearAutoRebetTimer,
   refreshCasinoSidePanels: renderBlackjackSidePanels,
 });
 

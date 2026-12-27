@@ -29,7 +29,8 @@ function drawActiveOrbPrize() {
   return E.drawEraOrbPrize(eraId(), hasMastery());
 }
 
-function getOrbCreditValue(prize, stake) {
+function getOrbCreditValue(prize, stake, opts = {}) {
+  const { consumeProg = false, layerMult = 1 } = opts || {};
   const h = eraHelpers();
   const id = eraId();
   const jpTable = eraCfg().jackpots;
@@ -38,9 +39,11 @@ function getOrbCreditValue(prize, stake) {
   const patronOrbMult = h.patronOrbMult || 1;
   if (prize.tier) {
     const baseSeed = jpTable[prize.tier].seed * (prize.tier === 'GRAND' || prize.tier === 'SUPER' ? superSeedBoost : 1.0);
-    return (baseSeed + (state.progMults[prize.tier] || 0)) * h.jackpotMult * hsScale * stake * patronOrbMult;
+    const progBonus = state.progMults[prize.tier] || 0;
+    if (consumeProg && progBonus > 0) state.progMults[prize.tier] = 0;
+    return (baseSeed * layerMult + progBonus) * h.jackpotMult * hsScale * stake * patronOrbMult;
   }
-  return prize.mult * h.orbCrownMult * hsScale * stake * patronOrbMult;
+  return prize.mult * h.orbCrownMult * hsScale * stake * patronOrbMult * layerMult;
 }
 
 function getOrbLabelText(prize, stake) {
@@ -1638,6 +1641,8 @@ async function animateApolloReveal(ev, orbPrizes, wildMult, stake, lockedSplits 
       splitMap: ev.splitMap, lockedSplits,
     });
     const vpW = dom.reelsViewport.clientWidth || 420;
+    const vpH = dom.reelsViewport.clientHeight || 360;
+    dom.fxOverlaySvg.setAttribute('viewBox', `0 0 ${vpW} ${vpH}`);
     const lines = ev.laserEvents.map((le) => {
       const pt = getCellCenterInViewport(le.col, le.row);
       return `<line class="apollo-laser-line" x1="${(vpW * 0.5).toFixed(1)}" y1="-6" x2="${pt.cx.toFixed(1)}" y2="${pt.cy.toFixed(1)}"/>

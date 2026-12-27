@@ -200,7 +200,7 @@ async function runDataVaultBonus(initCoords, stake) {
         placed.add(`${c},${r}`);
         const p = E.drawEraOrbPrize('modern', hasMastery());
         if (p.tier) hitTiers.add(p.tier);
-        locked[`${c},${r}`] = { val: getOrbCreditValue(p, stake) * layerMult, tier: p.tier, specialId: null };
+        locked[`${c},${r}`] = { val: getOrbCreditValue(p, stake, { consumeProg: true, layerMult }), tier: p.tier, specialId: null };
       }
     }
     if (Object.keys(locked).length < 3) {
@@ -211,7 +211,7 @@ async function runDataVaultBonus(initCoords, stake) {
         const k = pool.splice(idx, 1)[0];
         const p = E.drawEraOrbPrize('modern', hasMastery());
         if (p.tier) hitTiers.add(p.tier);
-        locked[k] = { val: getOrbCreditValue(p, stake) * layerMult, tier: p.tier, specialId: null };
+        locked[k] = { val: getOrbCreditValue(p, stake, { consumeProg: true, layerMult }), tier: p.tier, specialId: null };
       }
     }
 
@@ -292,7 +292,7 @@ async function runDataVaultBonus(initCoords, stake) {
             } else {
               const p = E.drawEraOrbPrize('modern', hasMastery());
               if (p.tier) hitTiers.add(p.tier);
-              item = { val: getOrbCreditValue(p, stake) * layerMult, tier: p.tier, specialId: null };
+              item = { val: getOrbCreditValue(p, stake, { consumeProg: true, layerMult }), tier: p.tier, specialId: null };
             }
             locked[k] = item;
             newlyLocked.add(k);

@@ -6,6 +6,7 @@ import { playCelebration } from '../engine/celebrations.js';
 import { abortActiveSpinOrBonus, checkTrophies, showToast, triggerCabinetShake } from '../engine/fx-bounties.js';
 import { clearMobileBonusBanner, scheduleMobileScrollLock } from '../engine/overlays.js';
 import { hideSymbolPopover } from '../engine/reels.js';
+import { closeEraPicker } from '../ui/panels.js';
 import { SolisBlackjack as BJ } from './blackjack-engine.js';
 import {
   RL_LIGHTNING_TIERS,
@@ -61,6 +62,16 @@ function clearAutoRebetTimer() {
   }
 }
 
+function rlResetRuntime() {
+  clearAutoRebetTimer();
+  rlRuntime.spinToken++;
+  rlRuntime.phase = 'BETTING';
+  rlRuntime.bets = {};
+  rlRuntime.lastResult = null;
+  rlRuntime.activeStrikes = [];
+  rlRuntime.winningKeys = new Set();
+}
+
 function enterRoulette(opts = {}) {
   const bj = rootState.blackjack;
   if (!bj?.unlocked) {
@@ -83,6 +94,7 @@ function enterRoulette(opts = {}) {
 
   rootState.inBlackjack = true;
   rootState.casinoGame = 'roulette';
+  closeEraPicker();
   dom.app.classList.add('mode-blackjack');
   if (dom.bjWorkspace) dom.bjWorkspace.setAttribute('data-casino-game', 'roulette');
   dom.app.setAttribute('data-bj-mob', runtime.bjActiveMobView || 'table');
@@ -461,7 +473,7 @@ function rlSpin() {
     bj.chips += res.totalReturn;
     rl.stats.spins = (rl.stats.spins || 0) + 1;
     rl.stats.netProfit = (rl.stats.netProfit || 0) + res.netProfit;
-    if (res.totalReturn > 0) rl.stats.wins = (rl.stats.wins || 0) + 1;
+    if (res.totalReturn > totalWager) rl.stats.wins = (rl.stats.wins || 0) + 1;
     if (res.totalReturn > (rl.stats.biggestWin || 0)) rl.stats.biggestWin = res.totalReturn;
     if (res.anyLightningHit) {
       rl.stats.lightningHits = (rl.stats.lightningHits || 0) + 1;
@@ -478,6 +490,7 @@ function rlSpin() {
     }
 
     if (res.anyLightningHit || res.totalReturn >= totalWager * 4) {
+      uiHooks.recordResortActivity('bigWins', 1);
       rl.bigSpins.unshift({
         label: res.anyLightningHit ? `⚡ ${res.peakMult}× Strike (${w0.pocket})` : `Pocket ${w0.pocket} Hit`,
         wheels: rl.activeWheelCount,
@@ -557,9 +570,21 @@ function bindRouletteEvents() {
 
   if (dom.rlRebetBtn) dom.rlRebetBtn.addEventListener('click', () => {
     if (isRouletteBusy()) return;
-    const last = rootState.roulette.lastBets || {};
-    if (!Object.keys(last).length) return;
-    rlRuntime.bets = { ...last };
+    const rl = rootState.roulette;
+    const filtered = {};
+    let feltSum = 0;
+    for (const [k, v] of Object.entries(rl.lastBets || {})) {
+      if (k === 'n:00' && rl.activeRule !== 'american') continue;
+      const amt = Math.max(0, Number(v) || 0);
+      if (amt > 0) { filtered[k] = amt; feltSum += amt; }
+    }
+    if (!feltSum) return;
+    const needed = feltSum * (rl.activeWheelCount || 1);
+    if (needed > rootState.blackjack.chips) {
+      showToast('Insufficient Chips', `Need ${fmtNum(needed, 0)} Chips to repeat that bet.`);
+      return;
+    }
+    rlRuntime.bets = filtered;
     rlRuntime.winningKeys.clear();
     sfx.chipClink();
     renderRouletteHud();
@@ -617,7 +642,9 @@ function bindRouletteEvents() {
         const r = getRuleById(buyR.dataset.rlBuyRule);
         if (bj.chips >= r.unlockCost) {
           bj.chips -= r.unlockCost; rl.unlockedRules[r.id] = true; rl.activeRule = r.id;
-          rlRuntime.bets = {}; sfx.ascend(); showToast(`${r.name} Unlocked!`, r.desc);
+          rlRuntime.bets = {};
+          if (r.id !== 'american' && rl.lastBets) delete rl.lastBets['n:00'];
+          sfx.ascend(); showToast(`${r.name} Unlocked!`, r.desc);
           saveState(); renderRouletteAll(); uiHooks.refreshCasinoSidePanels();
         }
         return;
@@ -625,6 +652,7 @@ function bindRouletteEvents() {
       const selR = ev.target.closest('[data-rl-rule]');
       if (selR) {
         rl.activeRule = selR.dataset.rlRule; rlRuntime.bets = {};
+        if (rl.activeRule !== 'american' && rl.lastBets) delete rl.lastBets['n:00'];
         sfx.safeDialClick(); saveState(); renderRouletteAll();
         return;
       }
@@ -666,10 +694,12 @@ function bindRouletteEvents() {
 
 export {
   bindRouletteEvents,
+  clearAutoRebetTimer,
   enterRoulette,
   isRouletteBusy,
   refreshRouletteTick,
   renderRouletteAll,
+  rlResetRuntime,
   rlRuntime,
   rlSpin,
 };

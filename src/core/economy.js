@@ -157,13 +157,41 @@ function isAutoClaimUnlocked() { return hasP1() && (state.upg.autoClaim || 0) >=
 function isAutoBuyUnlocked()   { return hasP1() && (state.upg.autoBuy || 0) >= 1; }
 function isAutoPatronUnlocked() { return hasP1() || getEffAutoLevel() >= 1; }
 
+const BONUS_BUY_K = {
+  egypt:      { hold: 65,  fs: 7,   p3: 11,  p4: 14 },
+  greece:     { hold: 115, fs: 14,  p3: 230, p4: 230 },
+  rome:       { hold: 95,  fs: 390, p3: 950, p4: 950 },
+  norse:      { hold: 290, fs: 85,  p3: 200, p4: 200 },
+  camelot:    { hold: 110, fs: 100, p3: 330, p4: 330 },
+  industrial: { hold: 290, fs: 90,  p3: 210, p4: 210 },
+  wwii:       { hold: 160, fs: 65,  p3: 220, p4: 220 },
+  apollo:     { hold: 175, fs: 115, p3: 260, p4: 240 },
+  modern:     { hold: 140, fs: 760, p3: 300, p4: 285 },
+};
+
 function getBonusBuyDefs(id = eraId()) {
   const stake = getEffectiveStake();
-  const superLabel = id === 'egypt' ? 'Triple Sanctum' : (id === 'norse' ? '9-Realms Wheel' : 'Super Feature');
+  const h = eraHelpers();
+  const k = BONUS_BUY_K[id] || BONUS_BUY_K.egypt;
+  const livesMult = 1 + Math.max(0, (h.holdStartLives || 3) - 3) * 0.45;
+  const holdEvMult = k.hold * (h.orbCrownMult || 1) * E.getHoldOrbScale(id) * (h.patronOrbMult || 1) * livesMult;
+  const fsEvMult = id === 'egypt'
+    ? k.fs * (h.fsWaysBonusMult || 1) * (h.payMult || 1)
+    : k.fs * (h.bonusPayMult || 1) * (h.payMult || 1);
+  const superEvMult = id === 'egypt'
+    ? (hasP4() ? k.p4 : k.p3) * (h.fsWaysBonusMult || 1) * (h.payMult || 1)
+    : (hasP4() ? k.p4 : k.p3) * (h.bonusPayMult || 1) * (h.payShare || 1) * (hasP4() ? (h.p4Scale || 1) : (h.p3Scale || 1));
+  const premium = 1.25;
+  const superLabel = id === 'egypt'
+    ? (hasP4() ? 'Triple Sanctum' : 'Double Sanctum')
+    : (id === 'norse' ? '9-Realms Wheel' : 'Super Feature');
+  const holdMult = Math.max(10, Math.round(holdEvMult * premium));
+  const fsMult = Math.max(15, Math.round(fsEvMult * premium));
+  const superMult = Math.max(25, Math.round(superEvMult * premium));
   return [
-    { id: 'hold', minP: 1, mult: 100, label: 'Hold & Spin', cost: Math.max(100, Math.round(stake * 100)) },
-    { id: 'fs', minP: 2, mult: 180, label: 'Free Spins', cost: Math.max(180, Math.round(stake * 180)) },
-    { id: 'super', minP: 3, mult: 320, label: superLabel, cost: Math.max(320, Math.round(stake * 320)) },
+    { id: 'hold', minP: 1, mult: holdMult, label: 'Hold & Spin', cost: Math.max(25, Math.round(stake * holdMult)) },
+    { id: 'fs', minP: 2, mult: fsMult, label: 'Free Spins', cost: Math.max(40, Math.round(stake * fsMult)) },
+    { id: 'super', minP: 3, mult: superMult, label: superLabel, cost: Math.max(60, Math.round(stake * superMult)) },
   ];
 }
 
@@ -289,7 +317,7 @@ function scheduleAsyncEraMath(targetEraId, immediate = false) {
     const metaSnap = getMeta();
     const hSnap = eraHelpers();
     const TOTAL = 1200, CHUNK = 200;
-    let done = 0, sumRet = 0, hrHits = 0, fsHits = 0, spHits = 0;
+    let done = 0, sumRet = 0, sumRefWays = 0, hrHits = 0, fsHits = 0, spHits = 0;
 
     function runChunk() {
       if (jobId !== eraMathJobSeq || eraId() !== targetEraId) return;
@@ -297,6 +325,7 @@ function scheduleAsyncEraMath(targetEraId, immediate = false) {
       const res = E.runEraSample(targetEraId, stSnap, stripsB, stripsF, metaSnap, n, hSnap);
       done += n;
       sumRet += (res.rawRtp || 0) * n;
+      sumRefWays += (res.refBaseWays || 0) * n;
       hrHits += res.hrHits || 0;
       fsHits += res.fsHits || 0;
       spHits += res.spHits || 0;
@@ -308,7 +337,7 @@ function scheduleAsyncEraMath(targetEraId, immediate = false) {
       const rawRtp = sumRet / TOTAL;
       LIVE_MATH = {
         rawRtp,
-        refBaseWays: rawRtp * 0.6,
+        refBaseWays: sumRefWays > 0 ? (sumRefWays / TOTAL) : rawRtp * 0.6,
         hrOneIn: hrHits > 0 ? TOTAL / hrHits : Infinity,
         fsOneIn: fsHits > 0 ? TOTAL / fsHits : Infinity,
         spOneIn: spHits > 0 ? TOTAL / spHits : Infinity,

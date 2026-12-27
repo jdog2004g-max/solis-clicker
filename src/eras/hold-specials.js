@@ -152,7 +152,9 @@ function resolveEraHoldSpecial(eraId, special, srcCol, srcRow, cols, rows, locke
     tier = mysteryTier;
     const superBoost = (h.rel && h.rel.rSuperKey && (tier === 'GRAND' || tier === 'SUPER')) ? 1.5 : 1.0;
     const seed = ((jpTable && jpTable[tier] ? jpTable[tier].seed : 25) * superBoost);
-    val = (seed + (progMults ? (progMults[tier] || 0) : 0)) * (h.jackpotMult || 1) * hsScale * stake;
+    const progBonus = progMults ? (progMults[tier] || 0) : 0;
+    if (progMults && progBonus > 0) progMults[tier] = 0;
+    val = (seed + progBonus) * (h.jackpotMult || 1) * hsScale * stake;
     hudMsg = `${special.name.toUpperCase()} REVEALS ${tier}!`;
     soundKind = 'mystery';
   } else if (special.isLife) {

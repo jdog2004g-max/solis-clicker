@@ -118,6 +118,50 @@ function activateCasinoPane(paneId) {
   dom.bjWorkspace.querySelectorAll('.bj-pane').forEach((p) => p.classList.toggle('active', p.id === paneId));
 }
 
+function getVpUxKey(vp = rootState.videopoker) {
+  return `${vp?.activeVariant || 'job'}|${vp?.activeMode || 'classic'}|${vp?.denomIdx || 0}`;
+}
+
+function getActiveUxMults(vp = rootState.videopoker) {
+  if (!vp) return [1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+  if (!vp.uxMultsByKey || typeof vp.uxMultsByKey !== 'object') vp.uxMultsByKey = {};
+  const key = getVpUxKey(vp);
+  if (!Array.isArray(vp.uxMultsByKey[key])) {
+    const isLegacyEmpty = Object.keys(vp.uxMultsByKey).length === 0 && Array.isArray(vp.uxMults);
+    vp.uxMultsByKey[key] = isLegacyEmpty
+      ? Array.from({ length: 10 }, (_, i) => Math.max(1, Math.min(12, Math.floor(Number(vp.uxMults[i]) || 1))))
+      : [1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+  }
+  vp.uxMults = vp.uxMultsByKey[key];
+  return vp.uxMults;
+}
+
+function vpResetRuntime() {
+  cancelVpAnimations();
+  vpRuntime.phase = 'BETTING';
+  vpRuntime.initialCards = [];
+  vpRuntime.baseDeckRemaining = [];
+  vpRuntime.held = [false, false, false, false, false];
+  vpRuntime.autoHeldMask = [false, false, false, false, false];
+  vpRuntime.drawnHands = [];
+  vpRuntime.lastBestHand = null;
+  vpRuntime.stpMult = 1;
+  vpRuntime.dreamCardIdx = -1;
+  vpRuntime.dreamPending = false;
+  vpRuntime.dreamRevealed = false;
+  vpRuntime.doubleAvailable = 0;
+  vpRuntime.doubleStake = 0;
+  vpRuntime.doubleCount = 0;
+  vpRuntime.doubleDealerCard = null;
+  vpRuntime.doublePickCards = [];
+  vpRuntime.doublePickedIdx = -1;
+  vpRuntime.doubleResult = '';
+  vpRuntime.doubleRevealedAll = false;
+  vpRuntime.animPhase = '';
+  vpRuntime.bannerMsg = 'Select your machine & press DEAL';
+  vpRuntime.bannerCls = '';
+}
+
 function enterVideoPoker(opts = {}) {
   const bj = rootState.blackjack;
   if (!bj?.unlocked) {
@@ -132,6 +176,7 @@ function enterVideoPoker(opts = {}) {
     showToast('Spin In Progress', 'Wait for your Roulette spin to finish before switching to Video Poker!');
     return;
   }
+  uiHooks.stopRouletteAutoTimer();
   uiHooks.refundBlackjackPendingBets();
   if (runtime.phase !== 'IDLE') abortActiveSpinOrBonus();
   if (runtime.activeScarabEl) { runtime.activeScarabEl.remove(); runtime.activeScarabEl = null; }
@@ -188,7 +233,7 @@ function renderVideoPokerHud() {
   if (mode.id === 'stp') {
     multText = vpRuntime.stpMult > 1 ? `STP ${vpRuntime.stpMult}×!` : 'STP Ready';
   } else if (usesUx) {
-    const activeSlice = vp.uxMults.slice(0, vp.activePlayCount);
+    const activeSlice = getActiveUxMults(vp).slice(0, vp.activePlayCount);
     const maxUx = Math.max(1, ...activeSlice);
     const boosted = activeSlice.filter((m) => m > 1).length;
     multText = boosted > 0 ? `UX up to ${maxUx}× (${boosted})` : 'UX Active';
@@ -287,7 +332,7 @@ function renderVideoPokerTable() {
       const items = [];
       for (let i = 0; i < vp.activePlayCount; i++) {
         const drawn = vpRuntime.phase === 'RESULT' ? vpRuntime.drawnHands[i] : null;
-        const uxVal = drawn ? drawn.appliedMult : (usesUx ? Math.max(1, vp.uxMults[i] || 1) : (mode.id === 'stp' ? vpRuntime.stpMult : 1));
+        const uxVal = drawn ? drawn.appliedMult : (usesUx ? Math.max(1, getActiveUxMults(vp)[i] || 1) : (mode.id === 'stp' ? vpRuntime.stpMult : 1));
         const nextUxVal = drawn && usesUx ? drawn.earnedUxMult : 1;
         const svgMiniCards = Array.from({ length: 5 }, (_, s) => {
           const isDreamHidden = vpRuntime.dreamPending && s === 4;
@@ -689,11 +734,12 @@ function vpDraw() {
   const denom = getActiveDenom();
   const vip = BJ.getVipCrossEraBonuses(bj);
 
+  const activeUx = getActiveUxMults(vp);
   const res = VP.resolveMultiHandDraw(vpRuntime.initialCards, vpRuntime.held, vpRuntime.baseDeckRemaining, {
     playCount: vp.activePlayCount,
     variantId: vp.activeVariant,
     denom,
-    activeMults: vp.uxMults,
+    activeMults: activeUx,
     stpMult: vpRuntime.stpMult,
     vipProfitMult: vip.bjProfitMult,
     modeId: vp.activeMode,
@@ -706,6 +752,9 @@ function vpDraw() {
   vpRuntime.phase = 'RESULT';
 
   if (mode.id === 'ultimatex' || mode.id === 'uxDreamGold') {
+    const uxKey = getVpUxKey(vp);
+    if (!vp.uxMultsByKey || typeof vp.uxMultsByKey !== 'object') vp.uxMultsByKey = {};
+    vp.uxMultsByKey[uxKey] = res.nextUxMults;
     vp.uxMults = res.nextUxMults;
   }
 
@@ -743,6 +792,7 @@ function vpDraw() {
     }
 
     if (res.isQuadOrBetter || res.totalPayout >= getCurrentDealBet() * 4) {
+      uiHooks.recordResortActivity('bigWins', 1);
       vp.bigHands.unshift({ label: winLabel, variant: variant.short, mode: mode.short, payout: res.totalPayout, ts: Date.now() });
       if (vp.bigHands.length > 20) vp.bigHands.length = 20;
     }
@@ -962,6 +1012,7 @@ function bindVideoPokerEvents() {
       const dBtn = ev.target.closest('[data-vp-denom]');
       if (dBtn && !dBtn.disabled && !isVideoPokerBusy()) {
         rootState.videopoker.denomIdx = Number(dBtn.dataset.vpDenom);
+        getActiveUxMults(rootState.videopoker);
         sfx.chipClink();
         saveState();
         renderVideoPokerAll();
@@ -987,6 +1038,7 @@ function bindVideoPokerEvents() {
           bj.chips -= v.unlockCost;
           vp.unlockedVariants[v.id] = true;
           vp.activeVariant = v.id;
+          getActiveUxMults(vp);
           vpRuntime.phase = 'BETTING';
           sfx.upgrade();
           showToast(`${v.name} Unlocked!`, 'Now active on your Video Poker cabinet!');
@@ -997,6 +1049,7 @@ function bindVideoPokerEvents() {
       const selV = ev.target.closest('[data-vp-variant]');
       if (selV) {
         vp.activeVariant = selV.dataset.vpVariant;
+        getActiveUxMults(vp);
         vpRuntime.phase = 'BETTING';
         sfx.safeDialClick();
         saveState(); renderVideoPokerAll();
@@ -1033,6 +1086,7 @@ function bindVideoPokerEvents() {
           bj.crownTokens -= m.costCrowns;
           vp.unlockedModes[m.id] = true;
           vp.activeMode = m.id;
+          getActiveUxMults(vp);
           vpRuntime.phase = 'BETTING';
           sfx.ascend();
           showToast(`${m.name} Unlocked!`, '100% Dream Card + live Ultimate X active!');
@@ -1041,6 +1095,7 @@ function bindVideoPokerEvents() {
           bj.chips -= m.costChips;
           vp.unlockedModes[m.id] = true;
           vp.activeMode = m.id;
+          getActiveUxMults(vp);
           vpRuntime.phase = 'BETTING';
           sfx.ascend();
           showToast(`${m.name} Unlocked!`, m.desc);
@@ -1051,6 +1106,7 @@ function bindVideoPokerEvents() {
       const selM = ev.target.closest('[data-vp-mode]');
       if (selM) {
         vp.activeMode = selM.dataset.vpMode;
+        getActiveUxMults(vp);
         vpRuntime.phase = 'BETTING';
         sfx.safeDialClick();
         saveState(); renderVideoPokerAll();
@@ -1071,6 +1127,7 @@ export {
   renderVideoPokerStats,
   renderVideoPokerTable,
   vpDealOrDraw,
+  vpResetRuntime,
   vpRuntime,
   vpStartDoubleUp,
   vpToggleAutoHold,

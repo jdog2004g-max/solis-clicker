@@ -1,9 +1,10 @@
 import { bjDealHand, bjDouble, bjHit, bjRebetAndDeal, bjRuntime, bjSplit, bjStand, enterBlackjack } from '../casino/blackjack-ui.js';
 import { enterVideoPoker, vpDealOrDraw, vpStartDoubleUp, vpToggleAutoHold, vpToggleHold } from '../casino/videopoker-ui.js';
-import { enterRoulette } from '../casino/roulette-ui.js';
+import { enterRoulette, rlSpin } from '../casino/roulette-ui.js';
 import { sfx, syncWakeLock, triggerHaptic } from '../core/audio.js';
 import { $, dom, makeInitialGridForEra, runtime } from '../core/dom.js';
 import { CABINET_SKINS, LIVE_BASE_STRIPS, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, getAstralCost, getEffAutoLevel, getEffectiveStake, getUnspentCraftTokens, hasMastery, hasP1, isAutoBuyUnlocked, isAutoClaimUnlocked, isCabinetSkinUnlocked, isFastBonusUnlocked, isPrestigeReady, rebuildLiveStripsAndMath } from '../core/economy.js';
+import { uiHooks } from '../core/hooks.js';
 import { forceRefreshApp } from '../core/pwa.js';
 import { STORAGE_KEY, clearSaveSlot, decodeSaveCodeOrJson, defaultRootState, encodeSaveCode, fmtNum, hydrateRootState, loadRootFromSlot, rootState, saveRootToSlot, saveState, scheduleSaveState, setRootState, state } from '../core/state.js';
 import { abortActiveSpinOrBonus, applyFxModeUI, awardCredits, checkTrophies, claimBounty, getBonusMode, showToast, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
@@ -616,11 +617,14 @@ function bindAllEvents() {
   $('btnImportSave').addEventListener('click', () => { importTextEl.value = ''; importModalEl.classList.add('open'); importTextEl.focus(); });
   const applyImportedRootState = (parsed, toastTitle = 'Save Imported!') => {
     abortActiveSpinOrBonus();
+    uiHooks.resetCasinoRuntimes();
     setRootState(hydrateRootState(parsed));
     const wantCasino = Boolean(rootState.inBlackjack && rootState.blackjack?.unlocked);
     const wantGame = rootState.casinoGame || 'blackjack';
     rootState.inBlackjack = false;
     dom.app.classList.remove('mode-blackjack');
+    dom.app.removeAttribute('data-bj-mob');
+    if (dom.bjWorkspace) dom.bjWorkspace.removeAttribute('data-casino-game');
     runtime.displayCredits = state.credits;
     runtime.hotStreak = 0; runtime.recentEarnings = [];
     runtime.bountyBuffUntil = 0; runtime.goldenBuffUntil = 0; runtime.resonanceBuffUntil = 0;
@@ -646,7 +650,7 @@ function bindAllEvents() {
       for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (runtime.currentGrid[c][r] === cfg.orbSym) impOrbs[`${c},${r}`] = drawActiveOrbPrize();
     }
     renderStaticGrid(runtime.currentGrid, impOrbs, eraHelpers().wildMult, getEffectiveStake());
-    renderUpgrades(); renderCraftTab(); renderPrestigeTab(); renderPantheonTab(); renderLiveMathTab(); renderTrophies(); renderStats(); renderSaveSlots();
+    renderUpgrades(); renderCraftTab(); renderPrestigeTab(); renderPantheonTab(); renderLiveMathTab(); renderTrophies(); renderStats(); renderSaveSlots(); uiHooks.renderResortHub();
     updateVesselsUI(); updateSpinDeckUI(); updateHud(); updateTabNotificationDots(); resetBaseModeHeader();
     saveState();
     if (wantCasino) {
@@ -762,9 +766,12 @@ function bindAllEvents() {
       return;
     }
     abortActiveSpinOrBonus();
+    uiHooks.resetCasinoRuntimes();
     window.localStorage.removeItem(STORAGE_KEY);
     setRootState(defaultRootState());
     dom.app.classList.remove('mode-blackjack');
+    dom.app.removeAttribute('data-bj-mob');
+    if (dom.bjWorkspace) dom.bjWorkspace.removeAttribute('data-casino-game');
     runtime.displayCredits = 0; runtime.hotStreak = 0; runtime.recentEarnings = []; runtime.resetConfirmUntil = 0;
     runtime.bountyBuffUntil = 0; runtime.goldenBuffUntil = 0; runtime.resonanceBuffUntil = 0;
     runtime.patronActiveUntil = 0; runtime.patronCooldownUntil = 0; runtime.patronActiveKind = null;
@@ -775,7 +782,7 @@ function bindAllEvents() {
     dom.btnHardReset.textContent = 'Hard Reset All Progress';
     rebuildLiveStripsAndMath(); applyEraLayoutAndTheme(); applyProgressiveRevealUI(); updateSpeedDialsUI();
     renderStaticGrid(runtime.currentGrid, {}, eraHelpers().wildMult, getEffectiveStake());
-    renderUpgrades(); renderCraftTab(); renderPrestigeTab(); renderPantheonTab(); renderLiveMathTab(); renderTrophies(); renderStats();
+    renderUpgrades(); renderCraftTab(); renderPrestigeTab(); renderPantheonTab(); renderLiveMathTab(); renderTrophies(); renderStats(); renderSaveSlots(); uiHooks.renderResortHub();
     updateVesselsUI(); updateSpinDeckUI(); updateHud(); updateTabNotificationDots(); resetBaseModeHeader();
     showToast('Progress Reset', 'Fresh Run I Ancient Egypt cabinet ready!');
   });
@@ -937,6 +944,13 @@ function bindAllEvents() {
           if (k >= '1' && k <= '5') vpToggleHold(Number(k) - 1);
           else if (k === 'h') vpToggleAutoHold();
           else if (k === 'd') vpStartDoubleUp();
+        }
+        return;
+      }
+      if (rootState.casinoGame === 'roulette') {
+        if ((ev.code === 'Space' || ev.code === 'Enter') && !ev.repeat) {
+          ev.preventDefault();
+          rlSpin();
         }
         return;
       }

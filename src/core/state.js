@@ -234,6 +234,7 @@ function defaultVideoPokerState() {
     denomIdx: 0,
     autoHold: false,
     uxMults: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    uxMultsByKey: {},
     stats: {
       hands: 0,
       deals: 0,
@@ -291,6 +292,17 @@ function hydrateVideoPokerState(raw) {
     const v = Number(Array.isArray(p.uxMults) ? p.uxMults[i] : 1);
     return (Number.isFinite(v) && v >= 1 && v <= 12) ? Math.floor(v) : 1;
   });
+  const uxMultsByKey = {};
+  if (p.uxMultsByKey && typeof p.uxMultsByKey === 'object') {
+    for (const [k, arr] of Object.entries(p.uxMultsByKey)) {
+      if (Array.isArray(arr)) {
+        uxMultsByKey[k] = Array.from({ length: 10 }, (_, i) => {
+          const v = Number(arr[i]);
+          return (Number.isFinite(v) && v >= 1 && v <= 12) ? Math.floor(v) : 1;
+        });
+      }
+    }
+  }
 
   return {
     ...def,
@@ -303,6 +315,7 @@ function hydrateVideoPokerState(raw) {
     denomIdx,
     autoHold: Boolean(p.autoHold),
     uxMults,
+    uxMultsByKey,
     stats: { ...def.stats, ...(p.stats && typeof p.stats === 'object' ? p.stats : {}) },
     bigHands: Array.isArray(p.bigHands) ? p.bigHands.slice(0, 20) : [],
   };

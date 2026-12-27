@@ -48,7 +48,7 @@ async function runSunVaultBonus(grid, orbPrizes, stake) {
   const hitTiers = new Set();
   for (const [k, p] of Object.entries(orbPrizes)) {
     if (p.tier) hitTiers.add(p.tier);
-    locked[k] = { val: getOrbCreditValue(p, stake), tier: p.tier || null, mod: null };
+    locked[k] = { val: getOrbCreditValue(p, stake, { consumeProg: true }), tier: p.tier || null, mod: null };
   }
   const livesState = { maxLives: h.holdStartLives };
   let lives = livesState.maxLives;
@@ -130,7 +130,7 @@ async function runSunVaultBonus(grid, orbPrizes, stake) {
           } else {
             const p = drawOrbPrize(hasMastery());
             if (p.tier) hitTiers.add(p.tier);
-            item = { val: getOrbCreditValue(p, stake), tier: p.tier || null, mod: null };
+            item = { val: getOrbCreditValue(p, stake, { consumeProg: true }), tier: p.tier || null, mod: null };
           }
           locked[k] = item;
           newlyLocked.add(k);

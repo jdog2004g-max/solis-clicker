@@ -51,6 +51,8 @@ const uiHooks = {
   renderResortHub: noop,
   refreshResortHubTick: noop,
   recordResortActivity: noop,
+  resetCasinoRuntimes: noop,
+  stopRouletteAutoTimer: noop,
   refreshCasinoSidePanels: noop,
 };
 

@@ -344,7 +344,7 @@ function getBountyCreditReward(def) {
 }
 
 function advanceBounty(type, amt = 1) {
-  if (type === 'vaults' || type === 'freeSpins') {
+  if (type === 'vaults' || type === 'freeSpins' || type === 'wheelBonus' || type === 'elevators') {
     uiHooks.recordResortActivity('slotBonuses', amt);
   } else if (type === 'bigWins') {
     uiHooks.recordResortActivity('bigWins', amt);

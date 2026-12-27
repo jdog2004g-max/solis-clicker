@@ -42,7 +42,7 @@ async function runPoseidonCollectorBonus(initPearlCoords, stake) {
   for (const pt of initPearlCoords) {
     const p = E.drawEraOrbPrize('greece', hasMastery());
     if (p.tier) hitTiers.add(p.tier);
-    locked[`${pt.col},${pt.row}`] = { val: getOrbCreditValue(p, stake), tier: p.tier, isTrident: false, mod: null };
+    locked[`${pt.col},${pt.row}`] = { val: getOrbCreditValue(p, stake, { consumeProg: true }), tier: p.tier, isTrident: false, mod: null };
   }
 
   const livesState = { maxLives: h.holdStartLives };
@@ -124,7 +124,7 @@ async function runPoseidonCollectorBonus(initPearlCoords, stake) {
           } else {
             const p = E.drawEraOrbPrize('greece', hasMastery());
             if (p.tier) hitTiers.add(p.tier);
-            item = { val: getOrbCreditValue(p, stake), tier: p.tier, isTrident: false, mod: null };
+            item = { val: getOrbCreditValue(p, stake, { consumeProg: true }), tier: p.tier, isTrident: false, mod: null };
           }
           locked[k] = item;
           newlyLocked.add(k);
@@ -204,11 +204,11 @@ async function runPoseidonCollectorBonus(initPearlCoords, stake) {
   return total;
 }
 
-async function runOlympusFreeSpins(stake, startMult = 1.0, title = 'MOUNT OLYMPUS LIGHTNING FREE SPINS') {
+async function runOlympusFreeSpins(stake, startMult = 1.0, title = 'MOUNT OLYMPUS LIGHTNING FREE SPINS', bonusSpins = 0) {
   const h = eraHelpers();
   await playOlympusLightningStorm();
   if (state.fastBonusOn) {
-    const res = E.simOlympusFsFast(LIVE_FS_STRIPS, h, stake, state.progMults);
+    const res = E.simOlympusFsFast(LIVE_FS_STRIPS, h, stake, state.progMults, bonusSpins, startMult);
     state.stats.vesselPops++; state.runFeats.freeSpins = (state.runFeats.freeSpins || 0) + 1;
     advanceBounty('freeSpins', 1);
     const hit = recordPrestigeTierWin(res.total, { skipHistory: true });
@@ -222,7 +222,7 @@ async function runOlympusFreeSpins(stake, startMult = 1.0, title = 'MOUNT OLYMPU
     return res.total;
   }
 
-  let spinsLeft = h.baseFsSpins;
+  let spinsLeft = h.baseFsSpins + bonusSpins;
   let totalSpins = spinsLeft;
   let spinsPlayed = 0, bonusTotal = 0;
   let globalMult = Math.max(h.volatility === 'extreme' ? 3.0 : 1.0, startMult);
@@ -433,7 +433,7 @@ async function runOracleWheelBonus(stake) {
     let won = 0;
     if (chosen.kind === 'cash') won = chosen.mult * h.bonusPayMult * ps * ringMult * stake;
     else if (chosen.kind === 'jp') { won = (jp[chosen.tier].seed + (state.progMults[chosen.tier] || 0)) * jpScale * ringMult * stake; state.progMults[chosen.tier] = 0; }
-    else won = await runOlympusFreeSpins(stake, 2.0 + ringMult, `ORACLE SUPER OLYMPUS FS (${2 + ringMult}× START)`);
+    else won = await runOlympusFreeSpins(stake, 2.0 + ringMult, `ORACLE SUPER OLYMPUS FS (${2 + ringMult}× START)`, 2);
     if (chosen.kind !== 'fs') {
       awardCredits(won, { popup: true, popupText: `ORACLE ${ringMult}× +${fmtNum(won)}!`, popupCls: 'big' });
       recordBigHit('bonus', `Delphi Wheel (${ringMult}× ${chosen.label})`, won);
@@ -461,7 +461,7 @@ async function runOracleWheelBonus(stake) {
   advanceBounty('wheelBonus', 1);
 
   if (chosen.kind === 'fs') {
-    return await runOlympusFreeSpins(stake, 2.0 + ringMult, `ORACLE SUPER OLYMPUS FS (${2 + ringMult}× START)`);
+    return await runOlympusFreeSpins(stake, 2.0 + ringMult, `ORACLE SUPER OLYMPUS FS (${2 + ringMult}× START)`, 2);
   }
   let won = 0;
   if (chosen.kind === 'cash') won = chosen.mult * h.bonusPayMult * ps * ringMult * stake;

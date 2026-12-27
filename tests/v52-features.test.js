@@ -171,7 +171,7 @@ test('Bonus Buy defs, wheelSlotBoostPct multiplier, and 6 new v52 trophies work 
   }
 
   assert.equal(TROPHY_DEFS.length, 39);
-  for (const id of ['tRlSpin1', 'tRlLight1', 'tRlMulti1', 'tBonusBuy1', 'tMission3', 'tMega1']) {
+  for (const id of ['tRlSpin1', 'tRlLight1', 'tRlMulti1', 'tBonusBuy1', 'tMission3', 'tMegabucks1']) {
     assert.ok(TROPHY_DEFS.some((t) => t.id === id), `missing trophy ${id}`);
   }
 });

@@ -446,7 +446,7 @@ function getPantheonBonuses(pantheonNodes = {}, wonders = {}) {
       * (n.pSaturnThrust ? 1.18 : 1.0) * (n.pTranquility ? 1.35 : 1.0)
       * (n.pSiliconClock ? 1.18 : 1.0) * (n.pSingularity ? 1.40 : 1.0)
       * (w.egypt ? 1.40 : 1.0) * (w.rome ? 2.0 : 1.0) * (w.norse ? 2.20 : 1.0)
-      * (w.camelot ? 2.50 : 1.0) * (w.industrial ? 2.80 : 1.0) * (w.wwii ? 3.20 : 1.0) * (w.apollo ? 3.60 : 1.0) * (w.modern ? 4.00 : 1.0),
+      * (w.camelot ? 2.50 : 1.0) * (w.industrial ? 2.80 : 1.0) * (w.wwii ? 3.20 : 1.0) * (w.apollo ? 3.60 : 1.0) * (w.modern ? 5.00 : 1.0),
     bonusMult: (n.pOracleEye ? 1.10 : 1.0) * (n.pPaxImperia ? 1.08 : 1.0) * (n.pRoundTable ? 1.15 : 1.0)
       * (n.pRailBaron ? 1.15 : 1.0) * (w.greece ? 1.60 : 1.0) * (w.camelot ? 1.15 : 1.0) * (w.industrial ? 1.20 : 1.0) * (w.modern ? 1.25 : 1.0),
     holdLockBonusPermille: n.pVaultKey ? 6 : 0,
@@ -894,7 +894,7 @@ const TROPHY_DEFS = [
   { id: 'tRlMulti1',      name: 'Carousel High-Roller', desc: 'Unlock 2-Wheel or 4-Wheel Roulette.',             check: (s, rs) => Boolean(rs?.roulette?.unlockedWheelCounts?.[2] || rs?.roulette?.unlockedWheelCounts?.[4]) },
   { id: 'tBonusBuy1',     name: 'High-Roller Buy-In', desc: 'Purchase any Slot Bonus Buy.',                      check: (s, rs) => (rs?.bonusBuysTotal || 0) >= 1 },
   { id: 'tMission3',      name: 'Solis VIP Concierge', desc: 'Complete 3 Cross-Wing VIP Missions.',              check: (s, rs) => (rs?.resortHub?.missionsCompleted || 0) >= 3 },
-  { id: 'tMega1',         name: 'Megabucks Winner',   desc: 'Spin the High-Roller Prize Wheel or hit Megabucks.', check: (s, rs) => (rs?.resortHub?.wheelSpins || 0) >= 1 || (rs?.resortHub?.megabucksWins || 0) >= 1 },
+  { id: 'tMegabucks1',    name: 'Megabucks Winner',   desc: 'Spin the High-Roller Prize Wheel or hit Megabucks.', check: (s, rs) => (rs?.resortHub?.wheelSpins || 0) >= 1 || (rs?.resortHub?.megabucksWins || 0) >= 1 },
 ];
 
 const MASTERY_CHALLENGES = [

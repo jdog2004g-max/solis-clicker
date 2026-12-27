@@ -80,7 +80,7 @@ async function runLunarLandingBonus(initCoords, stake) {
     if (row < 0) continue;
     const p = E.drawEraOrbPrize('apollo', hasMastery());
     if (p.tier) hitTiers.add(p.tier);
-    locked[`${pt.col},${row}`] = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'POD', mod: null };
+    locked[`${pt.col},${row}`] = { val: getOrbCreditValue(p, stake, { consumeProg: true }), tier: p.tier, role: 'POD', mod: null };
   }
 
   const livesState = { maxLives: h.holdStartLives };
@@ -159,7 +159,7 @@ async function runLunarLandingBonus(initCoords, stake) {
           } else {
             const p = E.drawEraOrbPrize('apollo', hasMastery());
             if (p.tier) hitTiers.add(p.tier);
-            item = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'POD', mod: null };
+            item = { val: getOrbCreditValue(p, stake, { consumeProg: true }), tier: p.tier, role: 'POD', mod: null };
           }
           locked[k] = item;
           newlyLocked.add(k);

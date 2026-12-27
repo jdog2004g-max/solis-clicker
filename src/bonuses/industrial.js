@@ -85,7 +85,7 @@ async function runIronFoundryBonus(initCoords, stake) {
   for (const pt of initCoords) {
     const p = E.drawEraOrbPrize('industrial', hasMastery());
     if (p.tier) hitTiers.add(p.tier);
-    locked[`${pt.col},${pt.row}`] = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'BULLION', mod: null };
+    locked[`${pt.col},${pt.row}`] = { val: getOrbCreditValue(p, stake, { consumeProg: true }), tier: p.tier, role: 'BULLION', mod: null };
   }
 
   const livesState = { maxLives: h.holdStartLives };
@@ -166,7 +166,7 @@ async function runIronFoundryBonus(initCoords, stake) {
           } else {
             const p = E.drawEraOrbPrize('industrial', hasMastery());
             if (p.tier) hitTiers.add(p.tier);
-            item = { val: getOrbCreditValue(p, stake), tier: p.tier, role: 'BULLION', mod: null };
+            item = { val: getOrbCreditValue(p, stake, { consumeProg: true }), tier: p.tier, role: 'BULLION', mod: null };
           }
           locked[k] = item;
           newlyLocked.add(k);

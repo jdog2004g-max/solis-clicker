@@ -172,7 +172,7 @@ function updateEraSwitcherUI() {
   if (dom.eraBtnBlackjack && dom.eraSubBlackjack) {
     const bj = rootState.blackjack;
     const unlocked = Boolean(bj && bj.unlocked);
-    const active = Boolean(rootState.inBlackjack && rootState.casinoGame !== 'videopoker' && unlocked);
+    const active = Boolean(rootState.inBlackjack && rootState.casinoGame !== 'videopoker' && rootState.casinoGame !== 'roulette' && unlocked);
     dom.eraBtnBlackjack.classList.toggle('active', active);
     dom.eraBtnBlackjack.classList.toggle('locked', !unlocked);
     const tEl = dom.eraBtnBlackjack.querySelector('.era-tab-title');
@@ -2001,7 +2001,10 @@ function renderDesktopTelemetryRail() {
   if (dom.railRecentHits) {
     const hits = Array.isArray(rootState.bigHits) ? rootState.bigHits.slice(0, 5) : [];
     const html = hits.length
-      ? hits.map((h) => `<div class="rail-hit-row tier-${h.tier || 'big'}"><span class="rail-hit-lbl">${h.title || h.label || 'Big Win'}</span><strong>+${fmtNum(h.amount || 0)}</strong></div>`).join('')
+      ? hits.map((h) => {
+        const cls = h.kind === 'jackpot' ? 'jackpot' : h.kind === 'bonus' ? 'mega' : 'big';
+        return `<div class="rail-hit-row tier-${cls}"><span class="rail-hit-lbl">${h.title || h.label || 'Big Win'}</span><strong>+${fmtNum(h.amount || 0)}</strong></div>`;
+      }).join('')
       : '<div class="rail-empty">No big hits yet this session.</div>';
     if (html !== lastRailHitsHtml) {
       lastRailHitsHtml = html;

@@ -25,9 +25,14 @@ function simEraHoldFast(eraId, cols, rows, jp, initCount, h, stake = 1, progMult
   const orbMult = h.patronOrbMult || 1;
   const hitPermille = h.effectiveHoldHitPermille || h.holdHitPermille;
   const superSeedBoost = (h.rel && h.rel.rSuperKey) ? 1.5 : 1.0;
-  const valOf = (p) => (p.tier
-    ? (jp[p.tier].seed * (p.tier === 'GRAND' || p.tier === 'SUPER' ? superSeedBoost : 1.0) + (progMults ? (progMults[p.tier] || 0) : 0)) * h.jackpotMult * hsScale * stake
-    : p.mult * h.orbCrownMult * hsScale * stake) * orbMult;
+  const valOf = (p) => {
+    if (p.tier) {
+      const progBonus = progMults ? (progMults[p.tier] || 0) : 0;
+      if (progMults && progBonus > 0) progMults[p.tier] = 0;
+      return (jp[p.tier].seed * (p.tier === 'GRAND' || p.tier === 'SUPER' ? superSeedBoost : 1.0) + progBonus) * h.jackpotMult * hsScale * stake * orbMult;
+    }
+    return p.mult * h.orbCrownMult * hsScale * stake * orbMult;
+  };
 
   const coords = [];
   for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) coords.push([c, r]);
@@ -74,7 +79,9 @@ function simEraHoldFast(eraId, cols, rows, jp, initCount, h, stake = 1, progMult
   const lockedCount = Object.keys(locked).length;
   const hitGrand = lockedCount >= totalCells;
   if (hitGrand) {
-    total = total * 1.5 + (jp.GRAND.seed * superSeedBoost + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * hsScale * stake;
+    const gProg = progMults ? (progMults.GRAND || 0) : 0;
+    if (progMults && gProg > 0) progMults.GRAND = 0;
+    total = total * 1.5 + (jp.GRAND.seed * superSeedBoost + gProg) * h.jackpotMult * hsScale * stake;
     hitTiers.add('GRAND');
   } else if (lockedCount >= Math.ceil(totalCells * 0.75)) {
     total *= 1.35;
@@ -507,7 +514,9 @@ function simDataVaultFast(initCount, h, stake = 1, progMults = null) {
   const orbVal = (p, multBoost = 1) => {
     if (p.tier) {
       const seed = p.mult * (p.tier === 'GRAND' || p.tier === 'SUPER' ? superSeedBoost : 1.0);
-      return (seed + (progMults ? (progMults[p.tier] || 0) : 0)) * h.jackpotMult * orbScale * stake * multBoost * orbMult;
+      const progBonus = progMults ? (progMults[p.tier] || 0) : 0;
+      if (progMults && progBonus > 0) progMults[p.tier] = 0;
+      return (seed * multBoost + progBonus) * h.jackpotMult * orbScale * stake * orbMult;
     }
     return p.mult * (h.orbCrownMult || 1) * orbScale * stake * multBoost * orbMult;
   };
@@ -577,7 +586,9 @@ function simDataVaultFast(initCount, h, stake = 1, progMults = null) {
     if (l2.filled) {
       isGrand = true;
       hitTiers.add('GRAND');
-      total += (jp.GRAND.seed * superSeedBoost + (progMults ? (progMults.GRAND || 0) : 0)) * h.jackpotMult * orbScale * stake;
+      const gProg = progMults ? (progMults.GRAND || 0) : 0;
+      if (progMults && gProg > 0) progMults.GRAND = 0;
+      total += (jp.GRAND.seed * superSeedBoost + gProg) * h.jackpotMult * orbScale * stake;
     }
   }
   return { total, reachedL2, isGrand, lockedCount: l1.count, hitTiers };

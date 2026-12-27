@@ -23,7 +23,15 @@ const resortRuntime = {
   wheelSpinning: false,
   wheelAngle: 0,
   lastWheelPrize: '',
+  wheelToken: 0,
 };
+
+function resortResetRuntime() {
+  resortRuntime.wheelToken++;
+  resortRuntime.wheelSpinning = false;
+  resortRuntime.lastWheelPrize = '';
+  renderResortHub();
+}
 
 function buildPrizeWheelSVG() {
   const n = PRIZE_WHEEL_WEDGES.length;
@@ -232,6 +240,7 @@ function handleSpinPrizeWheel() {
 
   hub.goldenTickets -= 1;
   resortRuntime.wheelSpinning = true;
+  const myToken = ++resortRuntime.wheelToken;
   const res = spinPrizeWheel(bj.bankBreaks || 0);
   const wedgeDeg = 360 / PRIZE_WHEEL_WEDGES.length;
   // Wedge center at 0 deg top pointer
@@ -253,6 +262,7 @@ function handleSpinPrizeWheel() {
 
   const waitMs = rootState.lowFx ? 380 : 2280;
   setTimeout(() => {
+    if (resortRuntime.wheelToken !== myToken) return;
     resortRuntime.wheelSpinning = false;
     hub.wheelSpins = (hub.wheelSpins || 0) + 1;
     let desc = '';
@@ -309,5 +319,6 @@ export {
   recordResortActivity,
   refreshResortHubTick,
   renderResortHub,
+  resortResetRuntime,
   resortRuntime,
 };

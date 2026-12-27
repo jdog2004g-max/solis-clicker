@@ -31,7 +31,26 @@ const bjRuntime = {
   activePane: 'bjPaneTables',
   activeMobView: 'table',
   lastAnimKey: '',
+  actionLock: false,
 };
+
+function bjResetRuntime() {
+  bjRuntime.phase = 'BETTING';
+  bjRuntime.activeSpot = 'main';
+  bjRuntime.mainBet = 0;
+  bjRuntime.ppBet = 0;
+  bjRuntime.t213Bet = 0;
+  bjRuntime.insuranceBet = 0;
+  bjRuntime.dealerCards = [];
+  bjRuntime.dealerHoleHidden = true;
+  bjRuntime.hands = [];
+  bjRuntime.activeHandIdx = 0;
+  bjRuntime.bannerMsg = 'Place your wager and press DEAL';
+  bjRuntime.bannerCls = '';
+  bjRuntime.sideBetMsg = '';
+  bjRuntime.actionLock = false;
+  bjRuntime.lastAnimKey = '';
+}
 
 function bjLimits() {
   const bj = rootState.blackjack;
@@ -117,6 +136,7 @@ function enterBlackjack(opts = {}) {
     showToast('Spin In Progress', 'Wait for your Roulette spin to finish before switching tables!');
     return;
   }
+  uiHooks.stopRouletteAutoTimer();
   if (runtime.phase !== 'IDLE') abortActiveSpinOrBonus();
   if (runtime.activeScarabEl) { runtime.activeScarabEl.remove(); runtime.activeScarabEl = null; }
   clearMobileBonusBanner();
@@ -161,6 +181,7 @@ function exitBlackjack() {
     showToast('Spin In Progress', 'Wait for your Roulette spin to finish before leaving the VIP floor!');
     return false;
   }
+  uiHooks.stopRouletteAutoTimer();
   bjRefundPendingBets();
   rootState.inBlackjack = false;
   dom.app.classList.remove('mode-blackjack');
@@ -648,7 +669,7 @@ async function bjAdvanceOrFinish() {
 }
 
 async function bjHit() {
-  if (bjRuntime.phase !== 'PLAYING') return;
+  if (bjRuntime.phase !== 'PLAYING' || bjRuntime.actionLock) return;
   const h = bjRuntime.hands[bjRuntime.activeHandIdx];
   if (!h) return;
   bjEnsureShoe();
@@ -657,21 +678,31 @@ async function bjHit() {
   renderBlackjackHudAndTable(99, -1, bjRuntime.activeHandIdx, h.cards.length - 1);
   const ev = BJ.evaluateHand(h.cards);
   if (ev.isBust || ev.total === 21) {
-    await sleep(220);
-    bjRuntime.activeHandIdx++;
-    await bjAdvanceOrFinish();
+    bjRuntime.actionLock = true;
+    try {
+      await sleep(220);
+      bjRuntime.activeHandIdx++;
+      await bjAdvanceOrFinish();
+    } finally {
+      bjRuntime.actionLock = false;
+    }
   }
 }
 
 async function bjStand() {
-  if (bjRuntime.phase !== 'PLAYING') return;
-  sfx.unlock(); sfx.safeDialClick();
-  bjRuntime.activeHandIdx++;
-  await bjAdvanceOrFinish();
+  if (bjRuntime.phase !== 'PLAYING' || bjRuntime.actionLock) return;
+  bjRuntime.actionLock = true;
+  try {
+    sfx.unlock(); sfx.safeDialClick();
+    bjRuntime.activeHandIdx++;
+    await bjAdvanceOrFinish();
+  } finally {
+    bjRuntime.actionLock = false;
+  }
 }
 
 async function bjDouble() {
-  if (bjRuntime.phase !== 'PLAYING') return;
+  if (bjRuntime.phase !== 'PLAYING' || bjRuntime.actionLock) return;
   const bj = rootState.blackjack;
   const perks = bj.perks || {};
   const allowDas = (perks.splitMastery || 0) >= 1;
@@ -679,56 +710,73 @@ async function bjDouble() {
   if (!h || h.cards.length !== 2 || (h.fromSplit && !allowDas)) return;
   const isFree = BJ.canFreeDoubleHand(h.cards, perks);
   if (!isFree && bj.chips < h.bet) return;
-  if (isFree) {
-    h.freeDoubled = true;
-    h.freeDoubleBonus = h.bet;
-    showToast('FREE DOUBLE!', '9–11 doubled at 0 extra chip cost!');
-  } else {
-    bj.chips -= h.bet;
-    h.bet *= 2;
+  bjRuntime.actionLock = true;
+  try {
+    if (isFree) {
+      h.freeDoubled = true;
+      h.freeDoubleBonus = h.bet;
+      showToast('FREE DOUBLE!', '9–11 doubled at 0 extra chip cost!');
+    } else {
+      bj.chips -= h.bet;
+      h.bet *= 2;
+    }
+    h.doubled = true;
+    bjEnsureShoe();
+    h.cards.push(BJ.drawCard(bjRuntime.shoe));
+    sfx.unlock(); sfx.chipClink(); sfx.cardSlide();
+    renderBlackjackHudAndTable(99, -1, bjRuntime.activeHandIdx, h.cards.length - 1);
+    await sleep(320);
+    bjRuntime.activeHandIdx++;
+    await bjAdvanceOrFinish();
+  } finally {
+    bjRuntime.actionLock = false;
   }
-  h.doubled = true;
-  bjEnsureShoe();
-  h.cards.push(BJ.drawCard(bjRuntime.shoe));
-  sfx.unlock(); sfx.chipClink(); sfx.cardSlide();
-  renderBlackjackHudAndTable(99, -1, bjRuntime.activeHandIdx, h.cards.length - 1);
-  await sleep(320);
-  bjRuntime.activeHandIdx++;
-  await bjAdvanceOrFinish();
 }
 
 async function bjSplit() {
-  if (bjRuntime.phase !== 'PLAYING') return;
+  if (bjRuntime.phase !== 'PLAYING' || bjRuntime.actionLock) return;
   const bj = rootState.blackjack;
   const maxSplitHands = (bj.perks?.splitMastery || 0) >= 1 ? 3 : 2;
   const h = bjRuntime.hands[bjRuntime.activeHandIdx];
   if (!h || !BJ.canSplitHand(h.cards, bjRuntime.hands.length, maxSplitHands) || bj.chips < h.bet) return;
-  bj.chips -= h.bet;
-  const c2 = h.cards.pop();
-  h.fromSplit = true;
-  const h2 = { cards: [c2], bet: h.bet, doubled: false, surrendered: false, fromSplit: true, outcome: '', label: '', payout: 0, net: 0 };
-  bjEnsureShoe(); h.cards.push(BJ.drawCard(bjRuntime.shoe));
-  bjEnsureShoe(); h2.cards.push(BJ.drawCard(bjRuntime.shoe));
-  bjRuntime.hands.push(h2);
-  sfx.unlock(); sfx.chipClink(); sfx.cardSlide();
-  renderBlackjackHudAndTable(99, -1, bjRuntime.activeHandIdx, 1);
-  await sleep(220);
-  await bjAdvanceOrFinish();
+  bjRuntime.actionLock = true;
+  try {
+    bj.chips -= h.bet;
+    const c2 = h.cards.pop();
+    h.fromSplit = true;
+    const h2 = { cards: [c2], bet: h.bet, doubled: false, surrendered: false, fromSplit: true, outcome: '', label: '', payout: 0, net: 0 };
+    bjEnsureShoe(); h.cards.push(BJ.drawCard(bjRuntime.shoe));
+    bjEnsureShoe(); h2.cards.push(BJ.drawCard(bjRuntime.shoe));
+    bjRuntime.hands.push(h2);
+    sfx.unlock(); sfx.chipClink(); sfx.cardSlide();
+    renderBlackjackHudAndTable(99, -1, bjRuntime.activeHandIdx, 1);
+    await sleep(220);
+    await bjAdvanceOrFinish();
+  } finally {
+    bjRuntime.actionLock = false;
+  }
 }
 
 async function bjSurrender() {
-  if (bjRuntime.phase !== 'PLAYING') return;
+  if (bjRuntime.phase !== 'PLAYING' || bjRuntime.actionLock) return;
   const h = bjRuntime.hands[bjRuntime.activeHandIdx];
   if (!h || h.cards.length !== 2 || h.fromSplit || bjRuntime.hands.length !== 1) return;
-  h.surrendered = true;
-  sfx.unlock(); sfx.tableLose();
-  bjRuntime.activeHandIdx++;
-  await bjAdvanceOrFinish();
+  bjRuntime.actionLock = true;
+  try {
+    h.surrendered = true;
+    sfx.unlock(); sfx.tableLose();
+    bjRuntime.activeHandIdx++;
+    await bjAdvanceOrFinish();
+  } finally {
+    bjRuntime.actionLock = false;
+  }
 }
 
 async function bjFinishRound() {
+  if (bjRuntime.phase === 'DEALER' || bjRuntime.phase === 'RESULT') return;
   const bj = rootState.blackjack;
   bjRuntime.phase = 'DEALER';
+  bjRuntime.actionLock = true;
   bjRuntime.dealerHoleHidden = false;
   sfx.cardFlip();
   renderBlackjackHudAndTable(99, 1, -1, 99);
@@ -804,10 +852,14 @@ async function bjFinishRound() {
   bjRuntime.ppBet = 0;
   bjRuntime.t213Bet = 0;
   bjRuntime.insuranceBet = 0;
+  bjRuntime.actionLock = false;
   bjRuntime.phase = 'RESULT';
   uiHooks.recordResortActivity('bjHands', bjRuntime.hands.length, { wager: bjRuntime.hands.reduce((a, x) => a + x.bet, 0) });
   if (res.winHands > 0) uiHooks.recordResortActivity('bjWins', res.winHands);
   if (res.naturalBjCount > 0) uiHooks.recordResortActivity('bjNatural', res.naturalBjCount);
+  if (res.net > 0 && (res.naturalBjCount > 0 || res.net >= Math.max(250, bjLimits().min * 10))) {
+    uiHooks.recordResortActivity('bigWins', 1);
+  }
   checkTrophies();
   saveState();
   renderBlackjackAll();
@@ -829,6 +881,7 @@ function bjBreakBank() {
     showToast('Finish Current Hand', 'Complete your active casino hand before Breaking the Bank!');
     return;
   }
+  uiHooks.stopRouletteAutoTimer();
   const bj = rootState.blackjack;
   const target = BJ.getBankBreakTarget(bj.bankBreaks);
   if (bj.chips < target) return;
@@ -1038,6 +1091,7 @@ export {
   bjRebetAndDeal,
   bjRefundPendingBets,
   bjRenderCardsInto,
+  bjResetRuntime,
   bjResolveInsurance,
   bjRuntime,
   bjSplit,
