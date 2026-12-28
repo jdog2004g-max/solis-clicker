@@ -198,6 +198,16 @@ function spinMultiWheelRoulette(betsMap, opts = {}) {
   for (let i = 0; i < wheelCount; i++) {
     const pocket = order[randFn(order.length)];
     const strikes = generateLightningStrikes(rule.id, lightningId, randFn);
+    if (opts.extraStrikes > 0 && lightningId !== 'classic') {
+      const seen = new Set(strikes.map((s) => s.pocket));
+      const pool = order.filter((p) => !seen.has(p));
+      const tier = getLightningById(lightningId);
+      for (let e = 0; e < opts.extraStrikes && pool.length > 0; e++) {
+        const pick = pool.splice(randFn(pool.length), 1)[0];
+        const m = tier.mults[randFn(tier.mults.length)];
+        strikes.push({ pocket: pick, mult: m });
+      }
+    }
     const ev = evaluateRouletteBets(betsMap, pocket, strikes, {
       ruleId: rule.id,
       lightningId,

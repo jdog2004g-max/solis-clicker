@@ -57,8 +57,10 @@ test('Egypt P0-P1 onboarding rebalance constants match Wave 1 targets', () => {
   assert.equal(byId.hotStreak.baseCost, 95);
   assert.equal(byId.reelMotor.baseCost, 115);
   assert.equal(byId.wildMult.baseCost, 280);
-  assert.equal(byId.autoClaim.baseCost, 2400);
-  assert.equal(byId.autoBuy.baseCost, 6500);
+  // v54: autoClaim, autoBuy, and fastBonus are now account-wide QoL unlocks
+  assert.equal(byId.autoClaim, undefined);
+  assert.equal(byId.autoBuy, undefined);
+  assert.equal(byId.fastBonus, undefined);
 
   assert.equal(getPrestigeThreshold(0), 450);
   assert.equal(getPrestigeThreshold(1), 18000);

@@ -31,6 +31,7 @@ const FELT_THEMES = [
   { id: 'midnight', name: 'Sapphire Night',  cost: 40000,   swatch: '#0e2d5c', border: '#7dd3fc' },
   { id: 'obsidian', name: 'Obsidian Gold',   cost: 350000,  swatch: '#181c26', border: '#ffe484' },
   { id: 'royal',    name: 'Imperial Violet', cost: 2000000, swatch: '#35165c', border: '#e9d5ff' },
+  { id: 'noir',     name: 'Obsidian Noir',   cost: 0,       clubTier: 'noir', swatch: '#090a0d', border: '#f5d061' },
 ];
 
 const CARD_BACKS = [
@@ -39,6 +40,7 @@ const CARD_BACKS = [
   { id: 'deco',    name: 'Gilded Deco',     cost: 30000 },
   { id: 'quantum', name: 'Quantum Circuit', cost: 250000 },
   { id: 'diamond', name: 'Diamond Crown',   cost: 1500000 },
+  { id: 'noir',    name: 'Obsidian Noir',   cost: 0, clubTier: 'noir' },
 ];
 
 const VIP_PERKS = [
@@ -398,6 +400,15 @@ function resolveRoundPayouts(hands, dealerCards, streakBefore = 0, insuranceBet 
    <filter>-FREE CRISP SVG PLAYING CARD & LUXURY CARD BACK RENDERERS
    ========================================================================= */
 function renderCardBackSVG(backId = 'navy') {
+  if (backId === 'noir') {
+    return `<svg class="bj-card-svg" viewBox="0 0 100 140" aria-hidden="true">
+      <rect x="2" y="2" width="96" height="136" rx="10" fill="#090a0d" stroke="#f5d061" stroke-width="2.4"/>
+      <rect x="8" y="8" width="84" height="124" rx="7" fill="#12141b" stroke="#d4af37" stroke-width="1.5"/>
+      <polygon points="50,24 78,70 50,116 22,70" fill="#090a0d" stroke="#f5d061" stroke-width="2"/>
+      <polygon points="50,38 66,70 50,102 34,70" fill="#1f1a0d" stroke="#fde68a" stroke-width="1.2"/>
+      <circle cx="50" cy="70" r="8" fill="#f5d061"/>
+    </svg>`;
+  }
   if (backId === 'crimson') {
     return `<svg class="bj-card-svg" viewBox="0 0 100 140" aria-hidden="true">
       <rect x="2" y="2" width="96" height="136" rx="10" fill="#fffaf0" stroke="#991b1b" stroke-width="2"/>

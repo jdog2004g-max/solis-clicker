@@ -34,8 +34,8 @@ import { getBonusBuyDefs } from '../src/core/economy.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readSrc = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-test('All 39 TROPHY_DEFS have unique IDs and tMegabucks1 replaces duplicate tMega1', () => {
-  assert.equal(TROPHY_DEFS.length, 39);
+test('All 45 TROPHY_DEFS have unique IDs and tMegabucks1 replaces duplicate tMega1', () => {
+  assert.equal(TROPHY_DEFS.length, 45);
   const ids = TROPHY_DEFS.map((t) => t.id);
   assert.equal(new Set(ids).size, TROPHY_DEFS.length, 'TROPHY_DEFS contains duplicate IDs!');
   assert.ok(ids.includes('tMega1'), 'Mega Fortune trophy should keep tMega1');
@@ -85,7 +85,7 @@ test('Progressive jackpot pools are consumed at most once per Hold & Spin (inclu
   const gBuilt = buildEraStrips('greece', gSt);
   const gH = getEraHelpers('greece', gSt);
   const gProgs = { MINI: 50000, MINOR: 50000, MAJOR: 50000, GRAND: 50000, SUPER: 50000 };
-  for (let i = 0; i < 40; i++) simOlympusFsFast(gBuilt.fs, gH, 1, gProgs, 4, 2);
+  for (let i = 0; i < 250 && Object.values(gProgs).every((v) => v > 0); i++) simOlympusFsFast(gBuilt.fs, gH, 1, gProgs, 4, 2);
   const remaining = Object.values(gProgs).filter((v) => v > 0).length;
   assert.ok(remaining < 5, 'expected nested Hold & Spin inside simOlympusFsFast to consume at least one progressive tier');
 });
@@ -164,7 +164,7 @@ test('Static guards for v53 fixes: BJ race, Roulette hotkeys/rebet/wins, dot.sho
   assert.match(css, /\.tab-dot\.show\s*\{/, '.tab-dot.show CSS rule missing');
 
   const panels = readSrc('src/ui/panels.js');
-  assert.match(panels, /rootState\.casinoGame !== 'roulette'/, 'updateEraSwitcherUI must exclude roulette from Blackjack active state');
+  assert.match(panels, /!\[.*'roulette'.*\]\.includes\(rootState\.casinoGame\)/, 'updateEraSwitcherUI must exclude roulette from Blackjack active state');
   assert.match(panels, /h\.kind === 'jackpot' \? 'jackpot' : h\.kind === 'bonus' \? 'mega' : 'big'/, 'Desktop rail must map h.kind');
 
   const reels = readSrc('src/engine/reels.js');

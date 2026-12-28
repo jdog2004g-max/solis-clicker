@@ -1,6 +1,6 @@
 import { sfx, triggerHaptic } from '../core/audio.js';
 import { $, dom, runtime, setText } from '../core/dom.js';
-import { activeVolatility, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActiveSpinSpeed, getBonusSpeed, getPrestigeWinPct, hasMastery, scaleBonusMs } from '../core/economy.js';
+import { activeVolatility, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActiveSpinSpeed, getBonusSpeed, getMultiplierBreakdown, getPrestigeWinPct, hasMastery, scaleBonusMs } from '../core/economy.js';
 import { uiHooks } from '../core/hooks.js';
 import { fmtNum, rootState, saveState, state } from '../core/state.js';
 import { playCelebration } from './celebrations.js';
@@ -218,7 +218,7 @@ function runMobileSwipeTransition(dir, onMidpoint) {
   }, 105);
 }
 
-function showCabinetOverlay({ kicker, title, amount, sub, btnText = 'CONTINUE', autoMs = 2300, tierCls = '', forceShow = false }) {
+function showCabinetOverlay({ kicker, title, amount, sub, btnText = 'CONTINUE', autoMs = 2300, tierCls = '', forceShow = false, breakdown = null }) {
   if (state.fastBonusOn && !forceShow) return Promise.resolve();
   ensureMobilePlayForBonus();
   if (tierCls === 'tier-mega' || tierCls === 'tier-jackpot') triggerHaptic([28, 45, 38]);
@@ -232,6 +232,25 @@ function showCabinetOverlay({ kicker, title, amount, sub, btnText = 'CONTINUE', 
   dom.ovAmount.style.display = amount ? 'block' : 'none';
   dom.ovSub.textContent = sub;
   dom.ovBtn.textContent = btnText;
+  const bdList = Array.isArray(breakdown)
+    ? breakdown
+    : (tierCls === 'tier-big' || tierCls === 'tier-mega' || tierCls === 'tier-jackpot')
+      ? getMultiplierBreakdown().items.slice(0, 6)
+      : null;
+  if (dom.ovBreakdownArea) {
+    if (bdList && bdList.length) {
+      dom.ovBreakdownArea.innerHTML = bdList.map((b) => `<span class="ov-bd-chip">${b.label} ${typeof b.val === 'number' ? `${b.val.toFixed(2)}×` : b.val}</span>`).join('');
+      dom.ovBreakdownArea.style.display = 'flex';
+    } else {
+      dom.ovBreakdownArea.innerHTML = '';
+      dom.ovBreakdownArea.style.display = 'none';
+    }
+  }
+  if (dom.btnSaveWinCard) {
+    const showSave = Boolean(bdList && bdList.length);
+    dom.btnSaveWinCard.style.display = showSave ? 'inline-flex' : 'none';
+    runtime.lastWinBreakdown = showSave ? { era: eraMeta().name, label: title, amountText: amount, sub, breakdown: bdList, ts: Date.now() } : null;
+  }
   dom.cabinetOverlay.classList.remove('no-backdrop-dismiss');
   dom.cabinetOverlay.classList.add('active');
   return abortablePromise((resolve) => {
@@ -435,6 +454,7 @@ function recordBigHit(kind, title, amount) {
     amount,
     pct: getPrestigeWinPct(amount),
     short: meta.currencyShort,
+    breakdown: getMultiplierBreakdown().items.slice(0, 6),
     ts: Date.now(),
   };
   if (!Array.isArray(rootState.bigHits)) rootState.bigHits = [];

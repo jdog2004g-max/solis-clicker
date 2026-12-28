@@ -1,25 +1,29 @@
 import { registerUiHooks } from './core/hooks.js';
 import { SolisBlackjack } from './casino/blackjack-engine.js';
-import { bindBlackjackEvents, bjRefundPendingBets, bjResetRuntime, enterBlackjack, exitBlackjack, isBlackjackBusy, renderBlackjackSidePanels, syncBlackjackMasteryChips } from './casino/blackjack-ui.js';
+import { bindBlackjackEvents, bjRefundPendingBets, bjResetRuntime, enterBlackjack, exitBlackjack, isBlackjackBusy, renderBlackjackSidePanels, renderSharedCasinoHeader, syncBlackjackMasteryChips } from './casino/blackjack-ui.js';
 import { SolisVideoPoker } from './casino/videopoker-engine.js';
 import { bindVideoPokerEvents, enterVideoPoker, isVideoPokerBusy, refreshVideoPokerTick, renderVideoPokerAll, vpResetRuntime } from './casino/videopoker-ui.js';
 import { SolisRoulette } from './casino/roulette-engine.js';
 import { bindRouletteEvents, clearAutoRebetTimer, enterRoulette, isRouletteBusy, refreshRouletteTick, renderRouletteAll, rlResetRuntime } from './casino/roulette-ui.js';
+import { SolisBaccarat } from './casino/baccarat-engine.js';
+import { bcResetRuntime, bindBaccaratEvents, enterBaccarat, isBaccaratBusy, refreshBaccaratTick, renderBaccaratAll } from './casino/baccarat-ui.js';
+import { SolisCraps } from './casino/craps-engine.js';
+import { bindCrapsEvents, crResetRuntime, enterCraps, isCrapsBusy, refreshCrapsTick, refundCrapsPendingBets, renderCrapsAll } from './casino/craps-ui.js';
 import { SolisResort } from './casino/resort-engine.js';
-import { bindResortHubEvents, recordResortActivity, refreshResortHubTick, renderResortHub, resortResetRuntime } from './casino/resort-ui.js';
+import { bindResortHubEvents, recordCasinoWagerOutcome, recordResortActivity, refreshResortHubTick, renderResortHub, resortResetRuntime } from './casino/resort-ui.js';
 import { dom, runtime } from './core/dom.js';
 import { LIVE_BASE_STRIPS, activeVolatility, eraCfg, eraHelpers, eraMeta, getEffectiveStake, hasP1, isPrestigeReady, rebuildLiveStripsAndMath, setOnAsyncMathReady } from './core/economy.js';
 import { initPWA } from './core/pwa.js';
 import { rootState, saveState, state } from './core/state.js';
 import { playCelebration, stopCelebration, getCelebrationConfig } from './engine/celebrations.js';
-import { applyFxModeUI, startRollingCreditsLoop } from './engine/fx-bounties.js';
-import { applyMobileControlsUI, applyMobileSwipesUI, clearMobileBonusBanner, resetBaseModeHeader, scheduleMobileScrollLock } from './engine/overlays.js';
+import { applyFxModeUI, exportTrophyCardPNG, startRollingCreditsLoop } from './engine/fx-bounties.js';
+import { applyMobileControlsUI, clearMobileBonusBanner, resetBaseModeHeader, scheduleMobileScrollLock } from './engine/overlays.js';
 import { buildGrid, clearFxOverlay, clearSuspenseVisuals, drawActiveOrbPrize, hideCascadeMultPill, renderStaticGrid, sampleStops } from './engine/reels.js';
 import { gameTick } from './engine/spin.js';
 import { SolisEras } from './eras/index.js';
 import { SolisMath } from './math/index.js';
 import { bindAllEvents } from './ui/events.js';
-import { activatePatronBlessing, applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyVolatilityNow, applyWidescreenLayoutUI, centerActiveEraTab, checkOfflineProgress, patchUpgradeCardsInPlace, refreshShopAffordability, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderSaveSlots, renderSessionChartAndHistory, renderStats, renderTrophies, renderUpgrades, updateEraSwitcherUI, updateHud, updatePatronBarUI, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './ui/panels.js';
+import { activatePatronBlessing, applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyVolatilityNow, centerActiveEraTab, checkOfflineProgress, openEraRulesModal, patchUpgradeCardsInPlace, refreshShopAffordability, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderSaveSlots, renderSessionChartAndHistory, renderStats, renderTrophies, renderUpgrades, updateEraSwitcherUI, updateHud, updatePatronBarUI, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './ui/panels.js';
 
 // Register cross-layer callbacks before event binding or boot
 registerUiHooks({
@@ -60,6 +64,19 @@ registerUiHooks({
   renderRouletteAll,
   isRouletteBusy,
   refreshRouletteTick,
+  enterBaccarat,
+  renderBaccaratAll,
+  isBaccaratBusy,
+  refreshBaccaratTick,
+  enterCraps,
+  renderCrapsAll,
+  isCrapsBusy,
+  refreshCrapsTick,
+  refundCrapsPendingBets,
+  renderSharedCasinoHeader,
+  recordCasinoWagerOutcome,
+  exportTrophyCardPNG,
+  openEraRulesModal,
   renderResortHub,
   refreshResortHubTick,
   recordResortActivity,
@@ -67,6 +84,8 @@ registerUiHooks({
     bjResetRuntime();
     vpResetRuntime();
     rlResetRuntime();
+    bcResetRuntime();
+    crResetRuntime();
     resortResetRuntime();
   },
   stopRouletteAutoTimer: clearAutoRebetTimer,
@@ -79,6 +98,8 @@ window.SolisEras = SolisEras;
 window.SolisBlackjack = SolisBlackjack;
 window.SolisVideoPoker = SolisVideoPoker;
 window.SolisRoulette = SolisRoulette;
+window.SolisBaccarat = SolisBaccarat;
+window.SolisCraps = SolisCraps;
 window.SolisResort = SolisResort;
 window.SolisFX = { playCelebration, stopCelebration, getCelebrationConfig };
 
@@ -93,14 +114,18 @@ bindAllEvents();
 bindBlackjackEvents();
 bindVideoPokerEvents();
 bindRouletteEvents();
+bindBaccaratEvents();
+bindCrapsEvents();
 bindResortHubEvents();
 
 // Boot Sequence
 applyFxModeUI();
 applyHapticsUI();
-applyWidescreenLayoutUI();
 applyMobileControlsUI();
-applyMobileSwipesUI();
+if (dom.btnQuickMute) {
+  dom.btnQuickMute.textContent = rootState.soundOn ? '🔊' : '🔇';
+  dom.btnQuickMute.classList.toggle('active', rootState.soundOn !== false);
+}
 updateSpeedDialsUI();
 renderDesktopTelemetryRail();
 if (typeof ResizeObserver !== 'undefined') {
@@ -155,6 +180,8 @@ syncBlackjackMasteryChips(false);
 if (rootState.inBlackjack && rootState.blackjack?.unlocked) {
   if (rootState.casinoGame === 'videopoker') enterVideoPoker({ silent: true });
   else if (rootState.casinoGame === 'roulette') enterRoulette({ silent: true });
+  else if (rootState.casinoGame === 'baccarat') enterBaccarat({ silent: true });
+  else if (rootState.casinoGame === 'craps') enterCraps({ silent: true });
   else enterBlackjack({ silent: true });
 } else {
   updateEraSwitcherUI();

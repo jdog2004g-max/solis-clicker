@@ -75,7 +75,6 @@ async function executeSpin(isAuto = false) {
       }
     }
 
-    dom.winTickerStops.textContent = `STOPS: [${stops.join(', ')}]`;
     dom.winTickerMsg.textContent = vol === 'extreme'
       ? `EXTREME BONUS HUNT — scanning ${cols}×${rows} Blank Stones for Bonus Symbols...`
       : (isAuto ? `Auto-Play spinning the ${cols}×${rows} ${eraMeta().name} CSPRNG reels...`
@@ -84,6 +83,10 @@ async function executeSpin(isAuto = false) {
     // For Rome, evaluate Gladiator Duel multipliers before animating; hide badges on landing so swords clash & spring-reveal them!
     const preRomeEv = id === 'rome' ? E.evaluateRomeGrid(grid.map((c) => [...c]), h, h.baseEraMult, stake, null) : null;
     await animateReelsToTarget(activeBaseStrips, stops, grid, orbPrizes, h.wildMult, stake);
+
+    const preRunCr = state.runCredits;
+    const preVaults = state.stats.vaults || 0;
+    const prePops = state.stats.vesselPops || 0;
 
     state.stats.spins++;
     if (vol === 'high') state.stats.highVolSpins = (state.stats.highVolSpins || 0) + 1;
@@ -109,6 +112,18 @@ async function executeSpin(isAuto = false) {
     } else {
       await resolveModernSpin(activeBaseStrips, stops, orbPrizes, h, vol, stake);
     }
+
+    // Track Session Luck Meter & Bonus Drought
+    const luck = runtime.sessionLuck || (runtime.sessionLuck = { spins: 0, totalStake: 0, totalWin: 0, spinsSinceHold: 0, spinsSinceFs: 0, recentMults: [] });
+    const spinWinDelta = Math.max(0, state.runCredits - preRunCr);
+    luck.spins++;
+    luck.totalStake += Math.max(0.01, stake);
+    luck.totalWin += spinWinDelta;
+    luck.spinsSinceHold = (state.stats.vaults || 0) > preVaults ? 0 : luck.spinsSinceHold + 1;
+    luck.spinsSinceFs = (state.stats.vesselPops || 0) > prePops ? 0 : luck.spinsSinceFs + 1;
+    luck.recentMults.push(Math.min(50, spinWinDelta / Math.max(0.01, stake)));
+    if (luck.recentMults.length > 50) luck.recentMults.shift();
+    if (runtime.activeTab === 'paneMath') uiHooks.renderLiveMathTab();
 
     sampleSessionPoint(true);
     const readyNow = isPrestigeReady();
@@ -870,10 +885,15 @@ function gameTick() {
   if (rootState.inBlackjack) {
     if (!document.hidden) {
       uiHooks.updateEraSwitcherUI();
+      uiHooks.renderSharedCasinoHeader();
       if (rootState.casinoGame === 'videopoker') {
         uiHooks.refreshVideoPokerTick();
       } else if (rootState.casinoGame === 'roulette') {
         uiHooks.refreshRouletteTick();
+      } else if (rootState.casinoGame === 'baccarat') {
+        uiHooks.refreshBaccaratTick();
+      } else if (rootState.casinoGame === 'craps') {
+        uiHooks.refreshCrapsTick();
       } else {
         if (dom.bjChipsVal) dom.bjChipsVal.textContent = fmtNum(rootState.blackjack.chips, 0);
         if (dom.bjChipsSub) {
@@ -976,7 +996,8 @@ async function executeBonusBuy(kind) {
     showToast('Bonus Buy Locked', `Requires Prestige ${def.minP} in ${eraMeta().name}!`);
     return false;
   }
-  if (state.credits < def.cost) {
+  const useVoucher = (rootState.resortHub?.freeBonusVouchers || 0) > 0;
+  if (!useVoucher && state.credits < def.cost) {
     showToast('Insufficient Currency', `Need ${fmtNum(def.cost)} ${eraMeta().currencyShort} for ${def.label}.`);
     return false;
   }
@@ -985,7 +1006,12 @@ async function executeBonusBuy(kind) {
   hideSymbolPopover();
   cleanupTransientFx();
   syncFastBonusFlag();
-  state.credits -= def.cost;
+  if (useVoucher) {
+    rootState.resortHub.freeBonusVouchers = Math.max(0, rootState.resortHub.freeBonusVouchers - 1);
+    showToast('Free Bonus Voucher Used!', `${def.label} unlocked FREE via Solis Players Club!`);
+  } else {
+    state.credits -= def.cost;
+  }
   rootState.bonusBuysTotal = (rootState.bonusBuysTotal || 0) + 1;
   const buyToken = runtime.runToken;
   runtime.phase = 'BONUS';

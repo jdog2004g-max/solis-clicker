@@ -8,12 +8,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="Solis Clicker" />
   <meta name="theme-color" content="#120e0a" />
-  <title>Solis Clicker — 10-Era Slot &amp; VIP Casino Incremental</title>
+  <title>Solis Clicker — 14-Wing Slot &amp; VIP Casino Incremental</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png" />
   <link rel="icon" type="image/png" sizes="180x180" href="icon-180.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a1208'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23f6d378'/%3E%3Cpolygon points='16,6 19,16 16,26 13,16' fill='%23b82328'/%3E%3C/svg%3E" />
-  <meta name="description" content="Authentic Web Crypto CSPRNG incremental slot game across 9 historical eras (Ancient Egypt through Modern Silicon Valley) plus X. Grand VIP Blackjack." />
+  <meta name="description" content="Authentic Web Crypto CSPRNG incremental slot game across 9 historical eras plus 5 Grand VIP Casino games: Blackjack, Video Poker, Roulette, Baccarat, and Craps." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -124,53 +124,64 @@
           <span class="era-tab-title">XII. Roulette 🔒</span>
           <span id="eraSubRoulette" class="era-tab-sub">Modern P4</span>
         </button>
+        <button id="eraBtnBaccarat" class="era-tab locked era-tab-bc" data-era="baccarat" type="button">
+          <span class="era-tab-title">XIII. Baccarat 🔒</span>
+          <span id="eraSubBaccarat" class="era-tab-sub">Modern P4</span>
+        </button>
+        <button id="eraBtnCraps" class="era-tab locked era-tab-cr" data-era="craps" type="button">
+          <span class="era-tab-title">XIV. Craps 🔒</span>
+          <span id="eraSubCraps" class="era-tab-sub">Modern P4</span>
+        </button>
         </div>
       </div>
 
-      <button id="btnMobileSettings" class="mobile-settings-btn" type="button" aria-label="Settings" aria-expanded="false" title="Settings (FX, Format, SFX, Fast Bonus)">
+      <button id="btnMobileSettings" class="mobile-settings-btn" type="button" aria-label="Settings" aria-expanded="false" title="Settings">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
       </button>
 
       <div class="top-actions" id="topActionsDrawer">
+        <button id="btnQuickMute" class="pill-btn active" type="button" title="Quick Mute / Unmute SFX" aria-label="Toggle Sound">🔊</button>
         <button id="btnDesktopSpeed" class="pill-btn desktop-only-speed" type="button" aria-expanded="false" title="Adjust Regular Spin Speed &amp; Bonus / Pop-up Speed">Speed: 1×</button>
-        <button id="btnWidescreenMode" class="pill-btn desktop-only-speed" type="button" title="Toggle 3-Column Widescreen Telemetry Layout on large displays">Layout: Auto</button>
-        <div id="speedDialsPanel" class="speed-dials-panel" aria-label="Spin and Bonus Speed Settings">
-          <div class="speed-dial-row">
-            <div class="speed-dial-head">
-              <span>Regular Spin Speed</span>
-              <strong id="spinSpeedVal">1.0×</strong>
+        <button id="btnSettingsPopover" class="pill-btn" type="button" aria-expanded="false" aria-controls="settingsPopover" title="Open Settings &amp; Preferences">⚙ Settings</button>
+        <div id="settingsPopover" class="settings-popover" aria-label="Game Settings">
+          <div id="speedDialsPanel" class="speed-dials-panel" aria-label="Spin and Bonus Speed Settings">
+            <div class="speed-dial-row">
+              <div class="speed-dial-head">
+                <span>Regular Spin Speed</span>
+                <strong id="spinSpeedVal">1.0×</strong>
+              </div>
+              <input id="rngSpinSpeed" class="speed-range" type="range" min="0" max="4" step="1" value="2" aria-label="Regular Spin Speed" />
+              <div class="speed-ticks"><span>0.5×</span><span>0.75×</span><span>1×</span><span>1.5×</span><span>2.25×</span></div>
             </div>
-            <input id="rngSpinSpeed" class="speed-range" type="range" min="0" max="4" step="1" value="2" aria-label="Regular Spin Speed" />
-            <div class="speed-ticks"><span>0.5×</span><span>0.75×</span><span>1×</span><span>1.5×</span><span>2.25×</span></div>
-          </div>
-          <div class="speed-dial-row">
-            <div class="speed-dial-head">
-              <span>Bonus &amp; Pop-up Speed</span>
-              <strong id="bonusSpeedVal">1.0×</strong>
+            <div class="speed-dial-row">
+              <div class="speed-dial-head">
+                <span>Bonus &amp; Pop-up Speed</span>
+                <strong id="bonusSpeedVal">1.0×</strong>
+              </div>
+              <input id="rngBonusSpeed" class="speed-range" type="range" min="0" max="4" step="1" value="2" aria-label="Bonus and Pop-up Speed" />
+              <div class="speed-ticks"><span>0.5×</span><span>0.75×</span><span>1×</span><span>1.5×</span><span>2.25×</span></div>
             </div>
-            <input id="rngBonusSpeed" class="speed-range" type="range" min="0" max="4" step="1" value="2" aria-label="Bonus and Pop-up Speed" />
-            <div class="speed-ticks"><span>0.5×</span><span>0.75×</span><span>1×</span><span>1.5×</span><span>2.25×</span></div>
-          </div>
-          <div class="speed-dial-row">
-            <div class="speed-dial-head">
-              <span>Master SFX Volume</span>
-              <strong id="masterVolVal">75%</strong>
+            <div class="speed-dial-row">
+              <div class="speed-dial-head">
+                <span>Master SFX Volume</span>
+                <strong id="masterVolVal">75%</strong>
+              </div>
+              <input id="rngMasterVol" class="speed-range" type="range" min="0" max="100" step="5" value="75" aria-label="Master SFX Volume" />
+              <div class="speed-ticks"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
             </div>
-            <input id="rngMasterVol" class="speed-range" type="range" min="0" max="100" step="5" value="75" aria-label="Master SFX Volume" />
-            <div class="speed-ticks"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
           </div>
+          <div class="settings-grid">
+            <button id="btnFastBonus" class="pill-btn" type="button" title="Cycle Bonus Mode: Interactive · Auto-Watch · Fast Skip">Bonus: Interactive</button>
+            <button id="btnFxMode" class="pill-btn active" type="button" title="Toggle Full or Low visual effects">FX: Full</button>
+            <button id="btnNotation" class="pill-btn" type="button" title="Switch K/M/B/T and Scientific notation">Format: K/M/B</button>
+            <button id="btnSound" class="pill-btn active" type="button" title="Toggle synthesized audio">SFX: On</button>
+            <button id="btnHaptics" class="pill-btn active" type="button" title="Toggle mobile haptic vibration feedback">Haptics: On</button>
+            <button id="btnWakeLock" class="pill-btn" type="button" title="Keep screen awake while Auto-Play is running">Wake Lock: On</button>
+          </div>
+          <div id="appVersionBadge" class="app-version-tag" title="Solis Clicker Build Version">Version v54</div>
         </div>
-        <button id="btnFastBonus" class="pill-btn" type="button" title="Cycle Bonus Mode: Interactive (click choices) · Auto-Watch (auto-picks while showing full bonus) · Fast Skip (when unlocked)">Bonus: Interactive</button>
-        <button id="btnFxMode" class="pill-btn active" type="button" title="Toggle Full or Low visual effects for maximum FPS">FX: Full</button>
-        <button id="btnNotation" class="pill-btn" type="button" title="Switch K/M/B/T and Scientific notation">Format: K/M/B</button>
-        <button id="btnSound" class="pill-btn active" type="button" title="Toggle synthesized audio">SFX: On</button>
-        <button id="btnHaptics" class="pill-btn active" type="button" title="Toggle mobile haptic vibration feedback">Haptics: On</button>
-        <button id="btnWakeLock" class="pill-btn mobile-only-reload" type="button" title="Keep screen awake while Auto-Play is running">Wake Lock: On</button>
-        <button id="btnMobileSwipes" class="pill-btn mobile-only-reload active" type="button" title="Top swipe switches Era; bottom swipe switches page tab">Swipes: On</button>
-        <button id="btnReloadApp" class="pill-btn mobile-only-reload" type="button" title="Save progress and reload latest version">↻ Refresh App</button>
-        <div id="appVersionBadge" class="app-version-tag" title="Solis Clicker Build Version">Version v53</div>
       </div>
     </header>
 
@@ -213,6 +224,13 @@
         <div class="rail-card">
           <div class="rail-kicker">CROSS-ERA TRIBUTE FEED</div>
           <div id="railErasFeed" class="rail-eras-feed"></div>
+        </div>
+        <div class="rail-card">
+          <div class="rail-kicker">SESSION LUCK &amp; DROUGHT</div>
+          <div class="rail-stat-pair">
+            <div><span class="rail-lbl">Session vs Theory</span><strong id="railLuckVal">—</strong></div>
+            <div><span class="rail-lbl">Bonus Drought</span><strong id="railDroughtVal">0 sp</strong></div>
+          </div>
         </div>
         <div class="rail-card">
           <div class="rail-kicker">RECENT BIG HITS</div>
@@ -339,6 +357,7 @@
             <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
               <span id="cascadeMultPill" class="cascade-mult-pill" style="display:none;">1.0× ZEUS</span>
               <div id="modeRight" style="font-family:var(--font-mono);color:#ffe484;white-space:nowrap;">243 WAYS</div>
+              <button id="btnEraRules" class="rules-help-btn" type="button" title="Era Paytable &amp; Bonus Rules" aria-label="Era Paytable and Rules">? Rules</button>
             </div>
           </div>
 
@@ -362,8 +381,12 @@
               <h2 id="ovTitle" class="overlay-title">BIG WIN!</h2>
               <div id="ovAmount" class="overlay-amount">+0</div>
               <div id="ovSub" class="overlay-sub">Click or press Space</div>
+              <div id="ovBreakdownArea" class="ov-breakdown-area" style="display:none;"></div>
               <div id="ovCustomArea"></div>
-              <button id="ovBtn" class="overlay-cta" type="button">CONTINUE</button>
+              <div class="ov-btn-row">
+                <button id="btnSaveWinCard" class="pill-btn" type="button" style="display:none;">📷 Save Card</button>
+                <button id="ovBtn" class="overlay-cta" type="button">CONTINUE</button>
+              </div>
             </div>
           </div>
 
@@ -374,9 +397,10 @@
               <span id="winTallyNum" class="win-tally-num">0</span>
             </div>
             <div id="winTickerMsg" class="win-ways-msg">Pull SPIN REELS or press Spacebar — zero-cost authentic CSPRNG slot spins!</div>
-            <div id="winTickerStops" class="win-stops-tag">STOPS: [—]</div>
           </div>
         </div>
+
+        <div id="slotEventBanner" class="daily-event-banner" style="display:none;"></div>
 
         <!-- Mobile-Only Compact Toggle Pill for Patron Bar & Volatility Deck -->
         <button id="btnMobileControlsToggle" class="mobile-controls-toggle" type="button" aria-expanded="false" title="Show or hide Patron God, Volatility, and Auto-Stop controls">
@@ -406,9 +430,13 @@
         <!-- Spin-Centric Control Deck: Volatility Selector, Hot-Streak & Buffs, Auto Smart Stops, SPIN -->
         <div class="spin-deck">
           <div class="deck-status-panel">
-            <div class="deck-head">
+            <div class="deck-head" style="position:relative;">
               <span id="volStatusTitle" class="vol-status-title">VOLATILITY · MEDIUM</span>
-              <span id="totalMultReadout" style="font-family:var(--font-mono);color:#ffe484;">Total Mult: 1.00×</span>
+              <button id="totalMultReadout" class="mult-breakdown-trigger" type="button" aria-expanded="false" title="Click for full Multiplier Breakdown">Total Mult: 1.00× ▾</button>
+              <div id="multBreakdownPopover" class="mult-breakdown-popover" role="dialog" aria-label="Active Multiplier Breakdown">
+                <div class="mbp-title">MULTIPLIER BREAKDOWN</div>
+                <div id="multBreakdownList" class="mbp-list"></div>
+              </div>
             </div>
             <div class="deck-mid-row">
               <div class="vol-toggle-group" role="group" aria-label="Slot Volatility Mode">
@@ -418,7 +446,7 @@
               </div>
               <div class="buff-pills">
                 <span class="buff-chip" id="chipStreak">Hot Streak: 0</span>
-                <span class="buff-chip" id="chipTrophy">Trophies: +0%</span>
+                <span class="buff-chip" id="chipTrophy" style="display:none;">Trophies: +0%</span>
                 <span class="buff-chip" id="chipTribute" style="display:none;">Tribute: +0%</span>
                 <span class="buff-chip" id="chipVipEmpire" style="display:none;">VIP Empire: +0%</span>
                 <span class="buff-chip" id="chipChallenge" style="display:none;">Trial Active</span>
@@ -501,39 +529,14 @@
             <div id="upgradeList" class="upgrade-list"></div>
           </div>
 
-          <!-- TAB 2: VOLATILITY TIERS & TACTICAL RELIC CRAFTING -->
+          <!-- TAB 2: TACTICAL RELIC CRAFTING -->
           <div id="paneCraft" class="shop-pane">
-            <div class="section-h">Slot Volatility Tier</div>
-            <div class="vol-card-grid">
-              <button id="volCardMedium" class="vol-card vol-medium active" data-vol="medium" type="button">
-                <div class="vol-card-head">
-                  <span class="vol-card-name" style="color:#82f0bf;">Medium</span>
-                  <span class="vol-card-tag">BALANCED</span>
-                </div>
-                <div class="vol-card-desc">Full 243-Ways strips · +15% 3/4-of-a-kind pays · +20% stronger Hot Streaks.</div>
-              </button>
-              <button id="volCardHigh" class="vol-card vol-high" data-vol="high" type="button">
-                <div class="vol-card-head">
-                  <span class="vol-card-name" style="color:#ffe484;">High</span>
-                  <span class="vol-card-tag">BLANK STONES</span>
-                </div>
-                <div class="vol-card-desc">Blank Stones replace low J/10 glyphs · +45% 4/5-of-a-kind pays · +25% Wilds &amp; Bonuses.</div>
-              </button>
-              <button id="volCardExtreme" class="vol-card vol-extreme" data-vol="extreme" type="button">
-                <div class="vol-card-head">
-                  <span class="vol-card-name" style="color:#ff8a8d;">Extreme</span>
-                  <span id="volExtremeBadge" class="vol-card-tag">PRESTIGE I</span>
-                </div>
-                <div class="vol-card-desc"><strong>BONUS SYMBOLS ONLY</strong> in Base (Orbs &amp; Relics) · ~2× Bonus Odds · <strong>2.2× Bonus Payouts</strong> (full symbols restored in Free Spins!).</div>
-              </button>
-            </div>
-
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
               <div class="section-h" style="margin:0;">Targeted Reel Strip Crafting</div>
               <button id="btnAutoPlaceAllCraft" class="pill-btn" type="button" style="display:none;padding:3px 9px;font-size:11px;border-color:#ffe484;color:#fff4cc;">Auto-Place All</button>
             </div>
             <p style="margin:0 0 8px;font-size:12px;color:#d6c3a1;">
-              Choose <strong>WHICH virtual reel</strong> gets each crafted Wild, Sun Orb, or Bonus Relic! All placements recalculate exact combinatorial RTP live.
+              Choose <strong>WHICH virtual reel</strong> gets each crafted Wild, Sun Orb, or Bonus Relic! Change Volatility anytime directly on the Spin Deck.
             </p>
             <div id="craftPresetsBar" class="craft-presets-bar" aria-label="Saved Craft Loadouts"></div>
             <div id="craftBody" class="upgrade-list"></div>
@@ -554,7 +557,7 @@
               <div id="gateFeatRow" class="gate-row"><span id="gateFeatLabel">Milestone Gate</span><span id="gateFeatVal" style="font-family:var(--font-mono);">0 / 3</span></div>
               <div class="progress-bar-track"><div id="ascFeatFill" class="progress-bar-fill"></div></div>
               <p id="ascDesc" style="margin:6px 0 9px;font-size:11px;color:#d6c3a1;">
-                Resets Credits, basic upgrades &amp; Sanctum unlock (re-unlockable at 40% Prestige discount). Keeps unlocked Bonuses, Trophies, Relics &amp; Shards — and boosts Base Stake by 1.85×!
+                Resets Credits &amp; basic upgrades. Keeps unlocked Bonuses, Trophies, Relics &amp; Shards — boosts Base Stake by 1.85× AND automatically upgrades your Temple Sanctum tier!
               </p>
               <button id="btnAscend" class="buy-btn" type="button" style="width:100%;" disabled>Complete Credits &amp; Milestone Gate</button>
               <div id="masteryChallengeBox" class="mastery-challenge-box" style="display:none;"></div>
@@ -567,9 +570,6 @@
               <div class="section-h">Prestige V+ Solar Relics (Mastery)</div>
               <div id="solarRelicsList" class="upgrade-list" style="margin-bottom:12px;"></div>
             </div>
-
-            <div class="section-h">Temple Sanctums (Re-Unlock Each Run · -40% Discount)</div>
-            <div id="sanctumList" class="upgrade-list" style="margin-bottom:12px;"></div>
 
             <div class="section-h">Astral Shard Perks</div>
             <div id="astralList" class="upgrade-list"></div>
@@ -638,6 +638,20 @@
               <span id="mcVerifyStatus" style="font-family:var(--font-mono);font-size:12px;color:#b8a68a;">Idle</span>
             </div>
             <div id="mcVerifyOut" style="display:none;padding:9px 11px;border-radius:9px;background:rgba(12,9,6,0.8);border:1px solid var(--border-stone);font-family:var(--font-mono);font-size:11px;line-height:1.55;"></div>
+
+            <div class="section-h">Session Luck &amp; Bonus Drought</div>
+            <div id="sessionLuckCard" class="luck-card">
+              <div class="luck-top">
+                <div class="luck-stat"><span class="kpi-label">Actual RTP</span><strong id="luckActualRtp">—</strong></div>
+                <div class="luck-stat"><span class="kpi-label">Exact Theory</span><strong id="luckExpectedRtp">—</strong></div>
+                <span id="luckDeltaBadge" class="luck-delta-badge">Warming up</span>
+              </div>
+              <div class="luck-drought-row">
+                <span>Since Hold &amp; Spin: <strong id="luckSinceHold">0 sp</strong></span>
+                <span>Since Free Spins: <strong id="luckSinceFs">0 sp</strong></span>
+              </div>
+              <svg id="luckSparkSvg" class="session-chart-svg" viewBox="0 0 320 56" preserveAspectRatio="none" aria-label="Last 50 Spins Win Multiplier Distribution"></svg>
+            </div>
           </div>
 
           <!-- TAB 6: STATS, TROPHIES & SAVE -->
@@ -690,7 +704,7 @@
               <div id="cabinetSkinsGrid" class="skins-grid"></div>
               <div class="section-h">Temple Trophies</div>
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;">
-                <span>Unlocked: <strong id="trophyCount" style="color:#ffe484;">0 / 39</strong></span>
+                <span>Unlocked: <strong id="trophyCount" style="color:#ffe484;">0 / 45</strong></span>
                 <span>Permanent Bonus: <strong id="trophyBonusVal" style="color:#52e3a4;">+0%</strong></span>
               </div>
               <div id="trophyGrid" class="trophy-grid"></div>
@@ -700,14 +714,40 @@
       </aside>
     </main>
 
-    <!-- X. GRAND VIP BLACKJACK & XI. VIDEO POKER WORKSPACE (Hidden while playing Slots I–IX) -->
+    <!-- GRAND VIP CASINO WORKSPACE (Hidden while playing Slots I–IX) -->
     <main id="blackjackWorkspace" class="bj-workspace" data-casino-game="blackjack" aria-label="Grand VIP Casino Salon">
       <section class="bj-left-pane">
-        <div id="casinoFloorTabs" class="casino-floor-tabs" role="tablist" aria-label="VIP Casino Floor Games">
-          <button id="btnCasinoFloorBj" class="casino-floor-btn active" type="button">♠ BLACKJACK</button>
-          <button id="btnCasinoFloorVp" class="casino-floor-btn" type="button">♦ VIDEO POKER</button>
-          <button id="btnCasinoFloorRl" class="casino-floor-btn" type="button">🎡 ROULETTE</button>
+        <div id="casinoFloorTabs" class="casino-floor-tabs five-games" role="tablist" aria-label="VIP Casino Floor Games">
+          <button id="btnCasinoFloorBj" class="casino-floor-btn active" type="button">♠ BJ</button>
+          <button id="btnCasinoFloorVp" class="casino-floor-btn" type="button">♦ VP</button>
+          <button id="btnCasinoFloorRl" class="casino-floor-btn" type="button">🎡 RL</button>
+          <button id="btnCasinoFloorBc" class="casino-floor-btn" type="button">🎴 BACC</button>
+          <button id="btnCasinoFloorCr" class="casino-floor-btn" type="button">🎲 CRAPS</button>
         </div>
+
+        <div id="casinoEventBanner" class="daily-event-banner" style="display:none;"></div>
+
+        <!-- Unified Shared Casino Bankroll & Bank-Break Header -->
+        <div id="casinoSharedHeader" class="casino-shared-header" aria-label="Shared VIP Bankroll and Bank Break Progress">
+          <div class="csh-bankroll">
+            <span class="csh-lbl">VIP CHIPS</span>
+            <strong id="casinoSharedChipsVal" class="csh-val">0</strong>
+            <span id="casinoSharedChipsSub" class="csh-sub">Crowns: 👑 0</span>
+          </div>
+          <div class="csh-break">
+            <div class="csh-break-top">
+              <span class="csh-break-kicker">BREAK THE BANK</span>
+              <span id="casinoSharedBankCount" class="bj-bank-badge">×0</span>
+            </div>
+            <div id="casinoSharedBankDesc" class="csh-break-desc">Reach 25.0M Chips to scale all 5 VIP games!</div>
+            <div class="bounty-bar-row">
+              <div class="bounty-track"><div id="casinoSharedBankFill" class="bounty-fill"></div></div>
+              <span id="casinoSharedBankProgTxt" style="font-family:var(--font-mono);font-size:10.5px;color:#d6c3a1;">0%</span>
+              <button id="casinoSharedBankBreakBtn" class="buy-btn" type="button" disabled style="min-width:68px;padding:3px 7px;font-size:10.5px;">BREAK</button>
+            </div>
+          </div>
+        </div>
+
         <div id="casinoMegabucksBar" class="casino-megabucks-bar" style="display:none;" aria-label="Solis Linked Megabucks Progressive">
           <span class="cmb-left">
             <span class="cmb-kicker">SOLIS MEGABUCKS</span>
@@ -956,52 +996,161 @@
             </div>
           </div>
         </div><!-- /rlLeftStage -->
+
+        <div id="bcLeftStage" class="casino-stage bc-stage">
+          <div class="resource-hud bj-hud bc-hud">
+            <div class="res-box">
+              <span class="res-label">Salon</span>
+              <span id="bcTableVal" class="res-val">Classic</span>
+            </div>
+            <div class="res-box">
+              <span class="res-label">8-Deck Shoe</span>
+              <span id="bcShoeVal" class="res-val" style="color:#7dd3fc;">416</span>
+            </div>
+            <div class="res-box">
+              <span class="res-label">Total Wager</span>
+              <span id="bcBetTotalVal" class="res-val" style="color:#52e3a4;">0</span>
+            </div>
+          </div>
+
+          <div id="bcCabinet" class="vp-cabinet bc-cabinet">
+            <div class="bj-table-top-row">
+              <span id="bcHeaderTag" class="bj-table-tag">CLASSIC PUNTO BANCO · 8-DECK</span>
+              <span id="bcSqueezeBadge" class="vp-mode-badge mode-classic">SQUEEZE ON</span>
+            </div>
+
+            <div id="bcLightningBar" class="rl-lightning-bar"></div>
+
+            <div class="bc-cards-stage">
+              <div class="bc-hand-zone bc-player-zone">
+                <div class="bj-zone-hdr">
+                  <span class="bj-zone-label">PLAYER</span>
+                  <span id="bcPlayerTotal" class="bj-total-badge">—</span>
+                </div>
+                <div id="bcPlayerCards" class="bc-cards-row"></div>
+              </div>
+              <div class="bc-vs-divider">VS</div>
+              <div class="bc-hand-zone bc-banker-zone">
+                <div class="bj-zone-hdr">
+                  <span class="bj-zone-label">BANKER</span>
+                  <span id="bcBankerTotal" class="bj-total-badge">—</span>
+                </div>
+                <div id="bcBankerCards" class="bc-cards-row"></div>
+              </div>
+            </div>
+
+            <div id="bcSqueezePrompt" class="bc-squeeze-prompt" style="display:none;">
+              <button id="btnBcSqueezeReveal" class="vp-deal-btn" type="button">🤏 TAP TO SQUEEZE &amp; REVEAL</button>
+            </div>
+
+            <div id="bcBannerMsg" class="vp-banner-msg">Place bets on Player, Banker, Tie or Side Bets &amp; press DEAL!</div>
+
+            <div id="bcBetGrid" class="bc-bet-grid" aria-label="Baccarat Betting Spots"></div>
+
+            <div class="bc-roads-wrap" aria-label="Baccarat Scoreboard Roadmaps">
+              <div class="bc-road-box">
+                <div class="bc-road-lbl">BEAD PLATE</div>
+                <div id="bcBeadGrid" class="bc-bead-grid"></div>
+              </div>
+              <div class="bc-road-box">
+                <div class="bc-road-lbl">BIG ROAD</div>
+                <div id="bcBigRoadGrid" class="bc-bigroad-grid"></div>
+              </div>
+            </div>
+
+            <div class="rl-controls-bar">
+              <div id="bcChipRack" class="vp-denom-rack"></div>
+              <div class="rl-action-row">
+                <button id="bcClearBtn" class="bj-util-btn" type="button">Clear</button>
+                <button id="bcRebetBtn" class="bj-util-btn" type="button">Rebet</button>
+                <button id="bcDoubleBtn" class="bj-util-btn" type="button">2×</button>
+                <button id="bcSqueezeToggle" class="bj-util-btn" type="button">Squeeze: ON</button>
+                <button id="bcDealBtn" class="vp-deal-btn" type="button">DEAL (0)</button>
+              </div>
+            </div>
+
+            <div id="bcRebuyBar" class="bj-rebuy-bar" style="display:none;">
+              <span>Running low on VIP Chips?</span>
+              <button id="bcRebuyBtn" class="bj-util-btn" type="button">Lounge Comp (+100 Chips)</button>
+            </div>
+          </div>
+        </div><!-- /bcLeftStage -->
+
+        <div id="crLeftStage" class="casino-stage cr-stage">
+          <div class="resource-hud bj-hud cr-hud">
+            <div class="res-box">
+              <span class="res-label">Table Odds</span>
+              <span id="crTableVal" class="res-val">3-4-5×</span>
+            </div>
+            <div class="res-box">
+              <span class="res-label">Point Puck</span>
+              <span id="crPointVal" class="res-val" style="color:#7dd3fc;">OFF</span>
+            </div>
+            <div class="res-box">
+              <span class="res-label">Working Bets</span>
+              <span id="crBetTotalVal" class="res-val" style="color:#52e3a4;">0</span>
+            </div>
+          </div>
+
+          <div id="crCabinet" class="vp-cabinet cr-cabinet">
+            <div class="bj-table-top-row">
+              <span id="crHeaderTag" class="bj-table-tag">DOWNTOWN CRAPS · 3-4-5× TRUE ODDS</span>
+              <span id="crPhaseBadge" class="vp-mode-badge mode-classic">COME-OUT ROLL</span>
+            </div>
+
+            <div class="cr-dice-stage">
+              <div class="cr-dice-tray">
+                <div id="crDie1" class="cr-die-wrap"></div>
+                <div id="crDie2" class="cr-die-wrap"></div>
+                <div id="crDiceTotal" class="cr-dice-total">—</div>
+              </div>
+              <div class="cr-msg-side">
+                <div id="crBannerMsg" class="vp-banner-msg">Place a Pass Line, Field or Place bet &amp; ROLL!</div>
+                <div id="crDetailMsg" class="vp-hint-msg">Come-Out: 7/11 wins Pass · 2/3/12 craps · 4/5/6/8/9/10 sets the Point!</div>
+                <div id="crFireBar" class="cr-fire-bar" style="display:none;"></div>
+              </div>
+            </div>
+
+            <div id="crFeltGrid" class="cr-felt-grid" aria-label="Craps Betting Layout"></div>
+
+            <div class="rl-controls-bar">
+              <div id="crChipRack" class="vp-denom-rack"></div>
+              <div class="rl-action-row">
+                <button id="crClearBtn" class="bj-util-btn" type="button">Clear</button>
+                <button id="crRebetBtn" class="bj-util-btn" type="button">Rebet</button>
+                <button id="crDoubleBtn" class="bj-util-btn" type="button">2×</button>
+                <button id="crRollBtn" class="vp-deal-btn" type="button">ROLL DICE</button>
+              </div>
+            </div>
+
+            <div id="crRebuyBar" class="bj-rebuy-bar" style="display:none;">
+              <span>Running low on VIP Chips?</span>
+              <button id="crRebuyBtn" class="bj-util-btn" type="button">Lounge Comp (+100 Chips)</button>
+            </div>
+          </div>
+        </div><!-- /crLeftStage -->
       </section>
 
-      <aside class="right-pane bj-right-pane" aria-label="VIP Tables, Video Poker Machines, Roulette Wheels, Missions, Salon Cosmetics, Mastery Chips and Casino Stats">
-        <nav class="shop-tabs bj-shop-tabs" role="tablist">
+      <aside class="right-pane bj-right-pane" aria-label="VIP Tables, Missions, Empire, Salon and Stats">
+        <nav class="shop-tabs bj-shop-tabs four-tabs" role="tablist">
           <button id="bjTablesTabBtn" class="bj-tab-btn bj-only-tab active" data-bj-pane="bjPaneTables" type="button">Tables</button>
           <button id="vpMachinesTabBtn" class="bj-tab-btn vp-only-tab" data-bj-pane="vpPaneMachines" type="button">Machines</button>
           <button id="rlTablesTabBtn" class="bj-tab-btn rl-only-tab" data-bj-pane="rlPaneTables" type="button">Wheel</button>
+          <button id="bcTablesTabBtn" class="bj-tab-btn bc-only-tab" data-bj-pane="bcPaneTables" type="button">Salons</button>
+          <button id="crTablesTabBtn" class="bj-tab-btn cr-only-tab" data-bj-pane="crPaneTables" type="button">Craps</button>
           <button id="casinoMissionsTabBtn" class="bj-tab-btn" data-bj-pane="bjPaneMissions" type="button">Missions<span id="dotCasinoMissions" class="tab-dot"></span></button>
           <button class="bj-tab-btn" data-bj-pane="bjPaneEmpire" type="button">Empire</button>
-          <button class="bj-tab-btn" data-bj-pane="bjPaneCosmetics" type="button">Salon</button>
-          <button class="bj-tab-btn" data-bj-pane="bjPaneMastery" type="button">Mastery</button>
           <button class="bj-tab-btn" data-bj-pane="bjPaneStats" type="button">Stats</button>
         </nav>
 
         <div class="shop-body">
           <div id="bjPaneTables" class="bj-pane active">
-            <div id="bjBankBreakCard" class="bj-bank-card">
-              <div class="bj-bank-top">
-                <span class="bj-bank-kicker">GRAND MASTERY · BREAK THE BANK</span>
-                <span id="bjBankCount" class="bj-bank-badge">×0</span>
-              </div>
-              <div id="bjBankDesc" class="bj-bank-desc">Reach 25.0M Chips to Break the Bank — scales all VIP Table limits &amp; crowns your Salon!</div>
-              <div class="bounty-bar-row">
-                <div class="bounty-track"><div id="bjBankFill" class="bounty-fill"></div></div>
-                <span id="bjBankProgTxt" style="font-family:var(--font-mono);font-size:11px;color:#d6c3a1;">0%</span>
-                <button id="bjBankBreakBtn" class="buy-btn" type="button" disabled style="min-width:82px;padding:4px 8px;">BREAK</button>
-              </div>
-            </div>
-            <div class="section-h">5 Escalating VIP Tables</div>
+            <div class="section-h" style="margin-top:0;">5 Escalating VIP Tables</div>
             <div id="bjTablesList" class="bj-tables-list"></div>
           </div>
 
           <div id="vpPaneMachines" class="bj-pane">
-            <div class="bj-bank-card">
-              <div class="bj-bank-top">
-                <span class="bj-bank-kicker">GRAND MASTERY · BREAK THE BANK</span>
-                <span id="vpBankCount" class="bj-bank-badge">×0</span>
-              </div>
-              <div id="vpBankDesc" class="bj-bank-desc">Reach 25.0M Chips to Break the Bank — scales all VIP tables &amp; Video Poker denoms!</div>
-              <div class="bounty-bar-row">
-                <div class="bounty-track"><div id="vpBankFill" class="bounty-fill"></div></div>
-                <span id="vpBankProgTxt" style="font-family:var(--font-mono);font-size:11px;color:#d6c3a1;">0%</span>
-                <button id="vpBankBreakBtn" class="buy-btn" type="button" disabled style="min-width:82px;padding:4px 8px;">BREAK</button>
-              </div>
-            </div>
-            <div class="section-h">Paytable Variants</div>
+            <div class="section-h" style="margin-top:0;">Paytable Variants</div>
             <div id="vpVariantsList" class="bj-tables-list"></div>
             <div class="section-h">Multi-Hand Cabinets</div>
             <div id="vpPlayCountsList" class="bj-tables-list"></div>
@@ -1010,19 +1159,7 @@
           </div>
 
           <div id="rlPaneTables" class="bj-pane">
-            <div class="bj-bank-card">
-              <div class="bj-bank-top">
-                <span class="bj-bank-kicker">GRAND MASTERY · BREAK THE BANK</span>
-                <span id="rlBankCount" class="bj-bank-badge">×0</span>
-              </div>
-              <div id="rlBankDesc" class="bj-bank-desc">Reach 25.0M Chips to Break the Bank — scales all VIP tables, Poker &amp; Roulette chips!</div>
-              <div class="bounty-bar-row">
-                <div class="bounty-track"><div id="rlBankFill" class="bounty-fill"></div></div>
-                <span id="rlBankProgTxt" style="font-family:var(--font-mono);font-size:11px;color:#d6c3a1;">0%</span>
-                <button id="rlBankBreakBtn" class="buy-btn" type="button" disabled style="min-width:82px;padding:4px 8px;">BREAK</button>
-              </div>
-            </div>
-            <div class="section-h">Wheel Rules</div>
+            <div class="section-h" style="margin-top:0;">Wheel Rules</div>
             <div id="rlRulesList" class="bj-tables-list"></div>
             <div class="section-h">Multi-Wheel Cabinets</div>
             <div id="rlWheelsList" class="bj-tables-list"></div>
@@ -1030,7 +1167,38 @@
             <div id="rlLightningList" class="bj-tables-list"></div>
           </div>
 
+          <div id="bcPaneTables" class="bj-pane">
+            <div class="section-h" style="margin-top:0;">4 VIP Baccarat Salons</div>
+            <div id="bcTablesList" class="bj-tables-list"></div>
+          </div>
+
+          <div id="crPaneTables" class="bj-pane">
+            <div class="section-h" style="margin-top:0;">4 VIP Craps Tables</div>
+            <div id="crTablesList" class="bj-tables-list"></div>
+          </div>
+
           <div id="bjPaneMissions" class="bj-pane">
+            <!-- Solis Players Club VIP Tier Card -->
+            <div id="clubCard" class="club-card tier-bronze">
+              <div class="club-top">
+                <div>
+                  <span class="club-kicker">SOLIS PLAYERS CLUB</span>
+                  <div id="clubTierName" class="club-tier-name">Bronze Member</div>
+                </div>
+                <span id="clubTierBadge" class="club-tier-badge">BRONZE</span>
+              </div>
+              <div class="club-prog-meta">
+                <span id="clubPtsVal">0 / 500 pts</span>
+                <span id="clubVouchersVal" class="club-vouchers">🎁 0 Vouchers</span>
+              </div>
+              <div class="bounty-track"><div id="clubProgFill" class="bounty-fill club-prog-fill"></div></div>
+              <div id="clubPerksText" class="club-perks-txt">Earn Comp Points from every Slot spin &amp; Casino wager.</div>
+              <div class="club-rebate-row">
+                <span id="clubRebateVal" class="club-rebate-val">Loss Rebate Bank: 0</span>
+                <button id="btnClaimRebate" class="buy-btn" type="button" disabled style="min-width:96px;padding:4px 8px;font-size:10.5px;">CLAIM REBATE</button>
+              </div>
+            </div>
+
             <div class="bj-empire-synergy">
               <div class="bj-bank-top">
                 <span class="bj-bank-kicker">SOLIS MEGABUCKS PROGRESSIVE</span>
@@ -1057,55 +1225,89 @@
           </div>
 
           <div id="bjPaneEmpire" class="bj-pane">
-            <div id="bjEmpireSynergyCard" class="bj-empire-synergy">
-              <div class="bj-bank-top">
-                <span class="bj-bank-kicker">TWO-WAY VIP EMPIRE SYNERGY</span>
-                <span id="bjCrownTokensBadge" class="bj-bank-badge">👑 0</span>
-              </div>
-              <div id="bjEmpireSynergyStats" class="bj-synergy-grid"></div>
+            <div class="subtab-bar">
+              <button id="empireSubPerksBtn" class="subtab-btn active" type="button">Perks &amp; Resort</button>
+              <button id="empireSubSalonBtn" class="subtab-btn" type="button">Salon Felts &amp; Backs</button>
             </div>
-            <div class="section-h">VIP Crown Perk Tree (Bank Break Tokens)</div>
-            <div id="bjPerksList" class="bj-tables-list"></div>
-            <div class="section-h">VIP Penthouse &amp; Resort Builder</div>
-            <div id="bjResortList" class="bj-tables-list"></div>
-          </div>
-
-          <div id="bjPaneCosmetics" class="bj-pane">
-            <div class="section-h" style="margin-top:0;">Luxury Table Felts</div>
-            <div id="bjFeltsGrid" class="bj-cosmetics-grid"></div>
-            <div class="section-h">Luxury Card Backs</div>
-            <div id="bjBacksGrid" class="bj-cosmetics-grid"></div>
-          </div>
-
-          <div id="bjPaneMastery" class="bj-pane">
-            <div class="pantheon-hero">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <span style="font-family:var(--font-display);font-size:13px;font-weight:800;color:#fde047;">9-SLOT MASTERY CHIP LEDGER</span>
-                <span id="bjMasteryTotalVal" style="font-family:var(--font-mono);font-size:12px;font-weight:800;color:#52e3a4;">+0</span>
+            <div id="empirePerksView">
+              <div id="bjEmpireSynergyCard" class="bj-empire-synergy">
+                <div class="bj-bank-top">
+                  <span class="bj-bank-kicker">TWO-WAY VIP EMPIRE SYNERGY</span>
+                  <span id="bjCrownTokensBadge" class="bj-bank-badge">👑 0</span>
+                </div>
+                <div id="bjEmpireSynergyStats" class="bj-synergy-grid"></div>
+                <div id="empireMasterySummary" class="empire-mastery-inline">9-Era Mastery Chips: +0 earned</div>
               </div>
-              <p style="margin:4px 0 0;font-size:11px;color:#d6c3a1;">
-                Every Mastery level (Prestige V+) on ANY of the 9 slots awards <strong>50 × Mastery Tier</strong> Blackjack Chips (retroactive + live!).
-              </p>
+              <div class="section-h">VIP Crown Perk Tree (Bank Break Tokens)</div>
+              <div id="bjPerksList" class="bj-tables-list"></div>
+              <div class="section-h">VIP Penthouse &amp; Resort Builder</div>
+              <div id="bjResortList" class="bj-tables-list"></div>
             </div>
-            <div id="bjMasteryLedger" class="bj-mastery-ledger"></div>
+            <div id="empireSalonView" style="display:none;">
+              <div class="section-h" style="margin-top:0;">Luxury Table Felts</div>
+              <div id="bjFeltsGrid" class="bj-cosmetics-grid"></div>
+              <div class="section-h">Luxury Card Backs</div>
+              <div id="bjBacksGrid" class="bj-cosmetics-grid"></div>
+            </div>
           </div>
 
           <div id="bjPaneStats" class="bj-pane">
-            <div id="bjStatsGrid" class="kpi-grid"></div>
-            <div class="section-h">High-Roller Hall of Fame (Last 20)</div>
-            <div id="bjHallOfFame" class="big-hits-list"></div>
-            <div class="section-h">Grand Video Poker Stats</div>
-            <div id="vpStatsGrid" class="kpi-grid"></div>
-            <div class="section-h">Video Poker Hall of Fame (Last 20)</div>
-            <div id="vpHallOfFame" class="big-hits-list"></div>
-            <div class="section-h">Lightning Roulette Stats</div>
-            <div id="rlStatsGrid" class="kpi-grid"></div>
-            <div class="section-h">Roulette Big Spins (Last 20)</div>
-            <div id="rlHallOfFame" class="big-hits-list"></div>
+            <div id="casinoStatsFilterBar" class="casino-stats-filter" role="tablist" aria-label="Filter Casino Stats by Game">
+              <button class="csf-pill active" data-cfilter="all" type="button">All</button>
+              <button class="csf-pill" data-cfilter="blackjack" type="button">BJ</button>
+              <button class="csf-pill" data-cfilter="videopoker" type="button">VP</button>
+              <button class="csf-pill" data-cfilter="roulette" type="button">RL</button>
+              <button class="csf-pill" data-cfilter="baccarat" type="button">BACC</button>
+              <button class="csf-pill" data-cfilter="craps" type="button">CRAPS</button>
+            </div>
+            <div class="cs-section" data-cs-game="blackjack">
+              <div class="section-h">Grand VIP Blackjack</div>
+              <div id="bjStatsGrid" class="kpi-grid"></div>
+              <div class="section-h">High-Roller Hall of Fame</div>
+              <div id="bjHallOfFame" class="big-hits-list"></div>
+            </div>
+            <div class="cs-section" data-cs-game="videopoker">
+              <div class="section-h">Grand Video Poker</div>
+              <div id="vpStatsGrid" class="kpi-grid"></div>
+              <div class="section-h">Video Poker Hall of Fame</div>
+              <div id="vpHallOfFame" class="big-hits-list"></div>
+            </div>
+            <div class="cs-section" data-cs-game="roulette">
+              <div class="section-h">Lightning Roulette</div>
+              <div id="rlStatsGrid" class="kpi-grid"></div>
+              <div class="section-h">Roulette Big Spins</div>
+              <div id="rlHallOfFame" class="big-hits-list"></div>
+            </div>
+            <div class="cs-section" data-cs-game="baccarat">
+              <div class="section-h">Grand VIP Baccarat</div>
+              <div id="bcStatsGrid" class="kpi-grid"></div>
+              <div class="section-h">Baccarat Big Hands</div>
+              <div id="bcHallOfFame" class="big-hits-list"></div>
+            </div>
+            <div class="cs-section" data-cs-game="craps">
+              <div class="section-h">Grand VIP Craps</div>
+              <div id="crStatsGrid" class="kpi-grid"></div>
+              <div class="section-h">Craps Big Rolls</div>
+              <div id="crHallOfFame" class="big-hits-list"></div>
+            </div>
           </div>
         </div>
       </aside>
     </main>
+
+    <!-- Era Paytable & Rules Modal -->
+    <div id="eraRulesModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Era Paytable and Bonus Rules">
+      <div class="modal-card era-rules-card">
+        <div class="era-rules-head">
+          <div>
+            <div class="overlay-kicker">PAYTABLE &amp; BONUS GUIDE</div>
+            <h2 id="eraRulesTitle" class="overlay-title" style="font-size:20px;margin:0;">I. Ancient Egypt</h2>
+          </div>
+          <button id="btnCloseEraRules" class="pill-btn" type="button" aria-label="Close Rules">✕</button>
+        </div>
+        <div id="eraRulesBody" class="era-rules-body"></div>
+      </div>
+    </div>
 
     <!-- Offline Progress Modal -->
     <div id="offlineModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Offline Progress Summary">
@@ -1178,7 +1380,7 @@
           <span>Stats</span>
         </button>
       </nav>
-      <nav id="bjMobileNav" class="bj-mobile-nav" role="tablist" aria-label="Blackjack Mobile Navigation">
+      <nav id="bjMobileNav" class="bj-mobile-nav" role="tablist" aria-label="Casino Mobile Navigation">
         <button class="bj-mob-btn active" data-bj-mob="table" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="3"/></svg>
           <span>Table</span>
@@ -1195,10 +1397,6 @@
         <button class="bj-mob-btn" data-bj-mob="bjPaneEmpire" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18l2-10 5 4 3-6 3 6 5-4 2 10z"/><line x1="2" y1="21" x2="22" y2="21"/></svg>
           <span>Empire</span>
-        </button>
-        <button class="bj-mob-btn" data-bj-mob="bjPaneCosmetics" type="button">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-          <span>Salon</span>
         </button>
         <button class="bj-mob-btn" data-bj-mob="bjPaneStats" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>

@@ -1,19 +1,20 @@
 import { bjDealHand, bjDouble, bjHit, bjRebetAndDeal, bjRuntime, bjSplit, bjStand, enterBlackjack } from '../casino/blackjack-ui.js';
 import { enterVideoPoker, vpDealOrDraw, vpStartDoubleUp, vpToggleAutoHold, vpToggleHold } from '../casino/videopoker-ui.js';
 import { enterRoulette, rlSpin } from '../casino/roulette-ui.js';
+import { bcDealOrReveal, enterBaccarat } from '../casino/baccarat-ui.js';
+import { crRollDice, enterCraps } from '../casino/craps-ui.js';
 import { sfx, syncWakeLock, triggerHaptic } from '../core/audio.js';
 import { $, dom, makeInitialGridForEra, runtime } from '../core/dom.js';
 import { CABINET_SKINS, LIVE_BASE_STRIPS, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, getAstralCost, getEffAutoLevel, getEffectiveStake, getUnspentCraftTokens, hasMastery, hasP1, isAutoBuyUnlocked, isAutoClaimUnlocked, isCabinetSkinUnlocked, isFastBonusUnlocked, isPrestigeReady, rebuildLiveStripsAndMath } from '../core/economy.js';
 import { uiHooks } from '../core/hooks.js';
-import { forceRefreshApp } from '../core/pwa.js';
 import { STORAGE_KEY, clearSaveSlot, decodeSaveCodeOrJson, defaultRootState, encodeSaveCode, fmtNum, hydrateRootState, loadRootFromSlot, rootState, saveRootToSlot, saveState, scheduleSaveState, setRootState, state } from '../core/state.js';
-import { abortActiveSpinOrBonus, applyFxModeUI, awardCredits, checkTrophies, claimBounty, getBonusMode, showToast, syncFastBonusFlag, triggerCabinetShake } from '../engine/fx-bounties.js';
-import { activateShopPane, applyMobileControlsUI, applyMobileSwipesUI, clearWorkspaceSwipeStyles, dismissCabinetOverlay, runMobileSwipeTransition, scheduleMobileScrollLock, setMobileView, updateSmartStopsUI } from '../engine/overlays.js';
+import { abortActiveSpinOrBonus, applyFxModeUI, awardCredits, claimBounty, getBonusMode, showToast, syncFastBonusFlag } from '../engine/fx-bounties.js';
+import { activateShopPane, applyMobileControlsUI, clearWorkspaceSwipeStyles, dismissCabinetOverlay, runMobileSwipeTransition, scheduleMobileScrollLock, setMobileView, updateSmartStopsUI } from '../engine/overlays.js';
 import { buildGrid, drawActiveOrbPrize, getPinnedPopoverCell, hideSymbolPopover, renderStaticGrid, sampleStops, setPinnedPopoverCell, showSymbolPopover } from '../engine/reels.js';
 import { resetBaseModeHeader } from '../engine/overlays.js';
 import { executeBonusBuy, handleSpinAction } from '../engine/spin.js';
-import { ASTRAL_PERKS, ERA_ORDER, SOLAR_RELIC_DEFS, getSanctumCost } from '../math/index.js';
-import { activatePatronBlessing, applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, applyWidescreenLayoutUI, buildWonder, buyAllAffordableUpgrades, buyPantheonNode, buyUpgrade, closeEraPicker, performAscension, refreshShopAffordability, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderPantheonTab, renderPrestigeTab, renderSaveSlots, renderStats, renderTrophies, renderUpgrades, runLive25kVerifier, selectPatronGod, setVolatility, switchEra, updateEraSwitcherUI, updateHud, updatePatronBarUI, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './panels.js';
+import { ASTRAL_PERKS, ERA_ORDER, SOLAR_RELIC_DEFS } from '../math/index.js';
+import { activatePatronBlessing, applyEraLayoutAndTheme, applyHapticsUI, applyProgressiveRevealUI, buildWonder, buyAllAffordableUpgrades, buyPantheonNode, buyUpgrade, closeEraPicker, openEraRulesModal, performAscension, refreshShopAffordability, renderCraftTab, renderDesktopTelemetryRail, renderLiveMathTab, renderMultiplierBreakdown, renderPantheonTab, renderPrestigeTab, renderSaveSlots, renderStats, renderTrophies, renderUpgrades, runLive25kVerifier, selectPatronGod, setVolatility, switchEra, updateEraSwitcherUI, updateHud, updatePatronBarUI, updateSpeedDialsUI, updateSpinDeckUI, updateTabNotificationDots, updateVesselsUI } from './panels.js';
 
 function bindAllEvents() {
   /* =========================================================================
@@ -31,19 +32,27 @@ function bindAllEvents() {
   if (dom.eraBtnRoulette) {
     dom.eraBtnRoulette.addEventListener('click', () => enterRoulette());
   }
+  if (dom.eraBtnBaccarat) {
+    dom.eraBtnBaccarat.addEventListener('click', () => enterBaccarat());
+  }
+  if (dom.eraBtnCraps) {
+    dom.eraBtnCraps.addEventListener('click', () => enterCraps());
+  }
 
   const stepUnlockedWing = (dir) => {
     const wings = ERA_ORDER.filter((id) => rootState.unlockedEras[id]);
-    if (rootState.blackjack?.unlocked) wings.push('blackjack', 'videopoker', 'roulette');
+    if (rootState.blackjack?.unlocked) wings.push('blackjack', 'videopoker', 'roulette', 'baccarat', 'craps');
     if (wings.length <= 1) return;
     const curKey = rootState.inBlackjack
-      ? (rootState.casinoGame === 'videopoker' ? 'videopoker' : rootState.casinoGame === 'roulette' ? 'roulette' : 'blackjack')
+      ? (['videopoker', 'roulette', 'baccarat', 'craps'].includes(rootState.casinoGame) ? rootState.casinoGame : 'blackjack')
       : eraId();
     const curIdx = Math.max(0, wings.indexOf(curKey));
     const nextKey = wings[(curIdx + dir + wings.length) % wings.length];
     if (nextKey === 'blackjack') enterBlackjack();
     else if (nextKey === 'videopoker') enterVideoPoker();
     else if (nextKey === 'roulette') enterRoulette();
+    else if (nextKey === 'baccarat') enterBaccarat();
+    else if (nextKey === 'craps') enterCraps();
     else switchEra(nextKey);
   };
   if (dom.btnEraPrev) dom.btnEraPrev.addEventListener('click', () => { closeEraPicker(); stepUnlockedWing(-1); });
@@ -71,14 +80,62 @@ function bindAllEvents() {
       showToast(rootState.hapticsOn ? 'Haptics ON' : 'Haptics OFF', rootState.hapticsOn ? 'Tactile feedback enabled on supported devices.' : 'Vibration feedback muted.');
     });
   }
-  if (dom.btnWidescreenMode) {
-    dom.btnWidescreenMode.addEventListener('click', () => {
-      const order = ['auto', 'wide', 'classic'];
-      const cur = order.includes(rootState.widescreenMode) ? rootState.widescreenMode : 'auto';
-      rootState.widescreenMode = order[(order.indexOf(cur) + 1) % order.length];
-      applyWidescreenLayoutUI();
-      renderDesktopTelemetryRail();
-      saveState();
+  if (dom.btnSettingsPopover && dom.settingsPopover) {
+    dom.btnSettingsPopover.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const open = dom.settingsPopover.classList.toggle('open');
+      dom.btnSettingsPopover.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.addEventListener('click', (ev) => {
+      if (dom.settingsPopover.classList.contains('open') && !dom.settingsPopover.contains(ev.target) && ev.target !== dom.btnSettingsPopover) {
+        dom.settingsPopover.classList.remove('open');
+        dom.btnSettingsPopover.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+  if (dom.btnQuickMute) {
+    dom.btnQuickMute.addEventListener('click', () => {
+      rootState.soundOn = !rootState.soundOn;
+      sfx.on = rootState.soundOn;
+      if (rootState.soundOn) sfx.unlock();
+      dom.btnQuickMute.textContent = rootState.soundOn ? '🔊' : '🔇';
+      dom.btnQuickMute.classList.toggle('active', rootState.soundOn);
+      updateHud(); saveState();
+    });
+  }
+  if (dom.btnEraRules) dom.btnEraRules.addEventListener('click', () => openEraRulesModal());
+  if (dom.btnCloseEraRules && dom.eraRulesModal) {
+    dom.btnCloseEraRules.addEventListener('click', () => dom.eraRulesModal.classList.remove('open'));
+    dom.eraRulesModal.addEventListener('click', (ev) => {
+      if (ev.target === dom.eraRulesModal) dom.eraRulesModal.classList.remove('open');
+    });
+  }
+  if (dom.totalMultReadout && dom.multBreakdownPopover) {
+    dom.totalMultReadout.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const open = dom.multBreakdownPopover.classList.toggle('open');
+      dom.totalMultReadout.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) renderMultiplierBreakdown();
+    });
+    document.addEventListener('click', (ev) => {
+      if (dom.multBreakdownPopover.classList.contains('open') && !dom.multBreakdownPopover.contains(ev.target) && ev.target !== dom.totalMultReadout) {
+        dom.multBreakdownPopover.classList.remove('open');
+        dom.totalMultReadout.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+  if (dom.btnSaveWinCard) {
+    dom.btnSaveWinCard.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (runtime.lastWinBreakdown) uiHooks.exportTrophyCardPNG(runtime.lastWinBreakdown);
+    });
+  }
+  if (dom.bigHitsList) {
+    dom.bigHitsList.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-slot-card]');
+      if (!btn) return;
+      const h = rootState.bigHits?.[Number(btn.dataset.slotCard)];
+      if (h) uiHooks.exportTrophyCardPNG({ era: h.eraName || h.era, label: h.title, amountText: `+${fmtNum(h.amount)} ${h.short || 'cr'}`, breakdown: h.breakdown, ts: h.ts });
     });
   }
 
@@ -216,15 +273,6 @@ function bindAllEvents() {
     });
   }
 
-  if (dom.btnMobileSwipes) {
-    dom.btnMobileSwipes.addEventListener('click', () => {
-      rootState.mobileSwipesOn = rootState.mobileSwipesOn === false;
-      applyMobileSwipesUI();
-      saveState();
-      showToast(rootState.mobileSwipesOn ? 'Mobile Swipes On' : 'Mobile Swipes Off', rootState.mobileSwipesOn ? 'Top swipe switches Era · bottom swipe switches tab.' : 'Horizontal swipe gestures disabled.');
-    });
-  }
-
   if (dom.mobileBonusBanner) {
     dom.mobileBonusBanner.addEventListener('click', () => {
       closeMobileSettings();
@@ -240,12 +288,6 @@ function bindAllEvents() {
       rootState.mobileControlsExpanded = !rootState.mobileControlsExpanded;
       applyMobileControlsUI();
       saveState();
-    });
-  }
-
-  if (dom.btnReloadApp) {
-    dom.btnReloadApp.addEventListener('click', () => {
-      forceRefreshApp({ onBeforeReload: saveState });
     });
   }
 
@@ -291,10 +333,6 @@ function bindAllEvents() {
     });
   });
   if (dom.btnBuyAllAff) dom.btnBuyAllAff.addEventListener('click', () => buyAllAffordableUpgrades());
-
-  dom.volCardMedium.addEventListener('click', () => setVolatility('medium'));
-  dom.volCardHigh.addEventListener('click', () => setVolatility('high'));
-  dom.volCardExtreme.addEventListener('click', () => setVolatility('extreme'));
 
   dom.craftBody.addEventListener('click', (ev) => {
     const placeBtn = ev.target.closest('[data-craft-type]');
@@ -353,6 +391,10 @@ function bindAllEvents() {
   dom.btnSound.addEventListener('click', () => {
     rootState.soundOn = !rootState.soundOn; sfx.on = rootState.soundOn;
     if (rootState.soundOn) sfx.unlock();
+    if (dom.btnQuickMute) {
+      dom.btnQuickMute.textContent = rootState.soundOn ? '🔊' : '🔇';
+      dom.btnQuickMute.classList.toggle('active', rootState.soundOn);
+    }
     updateHud(); saveState();
   });
 
@@ -450,32 +492,6 @@ function bindAllEvents() {
     state.solarRelics[def.id] = true;
     rebuildLiveStripsAndMath(); renderPrestigeTab(); renderLiveMathTab(); updateHud(); saveState();
     showToast(`Mastery Relic Claimed: ${def.name}`, def.desc);
-  });
-
-  dom.sanctumList.addEventListener('click', (ev) => {
-    const sanctums = eraCfg().sanctums;
-    const uBtn = ev.target.closest('[data-unlock-sanctum]');
-    if (uBtn && !uBtn.disabled) {
-      const sid = Number(uBtn.dataset.unlockSanctum), s = sanctums[sid];
-      const cost = getSanctumCost(s, state.highestSanctumEver);
-      if (s && state.credits >= cost) {
-        sfx.unlock(); state.credits -= cost;
-        state.sanctumUnlocked = Math.max(state.sanctumUnlocked, sid);
-        state.highestSanctumEver = Math.max(state.highestSanctumEver, sid);
-        state.activeSanctum = sid;
-        sfx.ascend(); triggerCabinetShake(); applyEraLayoutAndTheme(); checkTrophies();
-        renderPrestigeTab(); renderLiveMathTab(); updateHud(); saveState();
-        showToast(`SANCTUM UNLOCKED: ${s.name}!`, `ALL earnings multiplied by ${s.mult}× this run!`);
-      }
-      return;
-    }
-    const eBtn = ev.target.closest('[data-enter-sanctum]');
-    if (eBtn) {
-      const sid = Number(eBtn.dataset.enterSanctum);
-      if (sid <= state.sanctumUnlocked) {
-        state.activeSanctum = sid; applyEraLayoutAndTheme(); renderPrestigeTab(); renderLiveMathTab(); updateHud(); saveState();
-      }
-    }
   });
 
   dom.btnAscend.addEventListener('click', () => performAscension());
@@ -633,7 +649,11 @@ function bindAllEvents() {
     runtime.activeRuneSpots = null; runtime.activeRadarLocks = null; runtime.activeLockedSplits = null;
     runtime.wasPrestigeReady = isPrestigeReady();
     runtime.sessionPoints = [state.runCredits];
+    runtime.sessionLuck = { spins: 0, totalStake: 0, totalWin: 0, spinsSinceHold: 0, spinsSinceFs: 0, recentMults: [] };
     runtime.currentGrid = makeInitialGridForEra(eraId());
+    if (dom.settingsPopover) dom.settingsPopover.classList.remove('open');
+    if (dom.multBreakdownPopover) dom.multBreakdownPopover.classList.remove('open');
+    if (dom.eraRulesModal) dom.eraRulesModal.classList.remove('open');
     importModalEl.classList.remove('open');
 
     rebuildLiveStripsAndMath();
@@ -656,6 +676,8 @@ function bindAllEvents() {
     if (wantCasino) {
       if (wantGame === 'videopoker') enterVideoPoker({ silent: true });
       else if (wantGame === 'roulette') enterRoulette({ silent: true });
+      else if (wantGame === 'baccarat') enterBaccarat({ silent: true });
+      else if (wantGame === 'craps') enterCraps({ silent: true });
       else enterBlackjack({ silent: true });
     }
     const gameLabel = wantGame === 'videopoker' ? 'Video Poker' : wantGame === 'roulette' ? 'Roulette' : 'Blackjack';
@@ -777,6 +799,10 @@ function bindAllEvents() {
     runtime.patronActiveUntil = 0; runtime.patronCooldownUntil = 0; runtime.patronActiveKind = null;
     runtime.pendingVolatility = null; runtime.activeFeatureMask = 0;
     runtime.wasPrestigeReady = false; runtime.sessionPoints = [0];
+    runtime.sessionLuck = { spins: 0, totalStake: 0, totalWin: 0, spinsSinceHold: 0, spinsSinceFs: 0, recentMults: [] };
+    if (dom.settingsPopover) dom.settingsPopover.classList.remove('open');
+    if (dom.multBreakdownPopover) dom.multBreakdownPopover.classList.remove('open');
+    if (dom.eraRulesModal) dom.eraRulesModal.classList.remove('open');
     runtime.activeRuneSpots = null; runtime.activeRadarLocks = null; runtime.activeLockedSplits = null;
     runtime.currentGrid = makeInitialGridForEra('egypt');
     dom.btnHardReset.textContent = 'Hard Reset All Progress';
@@ -931,7 +957,14 @@ function bindAllEvents() {
   window.addEventListener('scroll', () => hideSymbolPopover(), { passive: true });
 
   window.addEventListener('keydown', (ev) => {
-    if (ev.code === 'Escape') { hideSymbolPopover(); closeEraPicker(); return; }
+    if (ev.code === 'Escape') {
+      hideSymbolPopover();
+      closeEraPicker();
+      if (dom.settingsPopover) dom.settingsPopover.classList.remove('open');
+      if (dom.multBreakdownPopover) dom.multBreakdownPopover.classList.remove('open');
+      if (dom.eraRulesModal) dom.eraRulesModal.classList.remove('open');
+      return;
+    }
     const tag = document.activeElement && document.activeElement.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
     if (rootState.inBlackjack) {
@@ -951,6 +984,20 @@ function bindAllEvents() {
         if ((ev.code === 'Space' || ev.code === 'Enter') && !ev.repeat) {
           ev.preventDefault();
           rlSpin();
+        }
+        return;
+      }
+      if (rootState.casinoGame === 'baccarat') {
+        if ((ev.code === 'Space' || ev.code === 'Enter') && !ev.repeat) {
+          ev.preventDefault();
+          bcDealOrReveal();
+        }
+        return;
+      }
+      if (rootState.casinoGame === 'craps') {
+        if ((ev.code === 'Space' || ev.code === 'Enter') && !ev.repeat) {
+          ev.preventDefault();
+          crRollDice();
         }
         return;
       }

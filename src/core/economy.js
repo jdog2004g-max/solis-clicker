@@ -1,4 +1,5 @@
 import { getVipCrossEraBonuses } from '../casino/blackjack-engine.js';
+import { getDailyGrandEvent, getPlayersClubBonuses } from '../casino/resort-engine.js';
 import { runtime } from './dom.js';
 import { rootState, state } from './state.js';
 import { SolisEras as E } from '../eras/index.js';
@@ -17,6 +18,8 @@ const eraVolModes = () => getEraVolatilityModes(eraId());
 const getMeta = () => ({ pantheonNodes: rootState.pantheon.nodes, wonders: rootState.wonders });
 const getPB = () => getPantheonBonuses(rootState.pantheon.nodes, rootState.wonders);
 const getVipBonuses = () => getVipCrossEraBonuses(rootState.blackjack);
+const getClubBonuses = () => getPlayersClubBonuses(rootState.resortHub);
+const getTodayEvent = () => getDailyGrandEvent();
 const getActiveChallenge = (erSt = state) => getMasteryChallenge((erSt?.ascensions || 0) >= 5 ? erSt?.activeChallenge : 'none');
 function getActivePatron(id = eraId(), erSt = state) {
   const list = PATRON_GODS[id] || PATRON_GODS.egypt;
@@ -33,7 +36,9 @@ function getEffectivePopPermille(h) {
   const surgeMult = (typeof runtime !== 'undefined' && runtime.resonanceBuffUntil > now) ? 3.0 : 1.0;
   const vipPop = getVipBonuses().popScale;
   const chPop = getActiveChallenge().popMult;
-  return Math.min(600, Math.round(h.basePopPermille * passivePop * activePop * surgeMult * vipPop * chPop));
+  const ev = getTodayEvent();
+  const evPop = (ev.id === 'pharaohGold' && eraId() === 'egypt') ? 1.15 : 1.0;
+  return Math.min(600, Math.round(h.basePopPermille * passivePop * activePop * surgeMult * vipPop * chPop * evPop));
 }
 function getEffectiveHoldHitPermille(h) {
   const lockAdd = isPatronActiveKind('holdBoost') ? (getActivePatron().active?.lockAdd || 20) : 0;
@@ -59,7 +64,13 @@ const eraHelpers = () => {
     if (typeof h.orbCrownMult === 'number') h.orbCrownMult *= ch.bonusPayMult;
     if (typeof h.jackpotMult === 'number') h.jackpotMult *= ch.bonusPayMult;
   }
-  h.patronOrbMult = (p.orbMult || 1) * (isPatronActiveKind('holdBoost') ? (patron.active?.orbMult || 1.3) : 1);
+  const ev = getTodayEvent();
+  const evOrbBoost = (ev.id === 'pharaohGold' && id === 'egypt') ? 1.30 : 1.0;
+  if (ev.id === 'olympusStorm' && id === 'greece') {
+    if (typeof h.cascadeStep === 'number') h.cascadeStep *= 1.35;
+    if (typeof h.bonusPayMult === 'number') h.bonusPayMult *= 1.35;
+  }
+  h.patronOrbMult = (p.orbMult || 1) * (isPatronActiveKind('holdBoost') ? (patron.active?.orbMult || 1.3) : 1) * evOrbBoost;
   h.effectiveHoldHitPermille = getEffectiveHoldHitPermille(h);
   h.effectivePopPermille = getEffectivePopPermille(h);
   return h;
@@ -141,10 +152,17 @@ const CABINET_SKINS = [
   { id: 'starlight', name: 'Allied Starlight',   reqEra: 'wwii',       reqText: 'WWII P4' },
   { id: 'apollo',    name: 'Apollo Gold Foil',       reqEra: 'apollo',     reqText: 'Space Age P4' },
   { id: 'modern',    name: 'Silicon Glass-Aluminum', reqEra: 'modern',     reqText: 'Modern Age P4' },
+  { id: 'noir',      name: 'Obsidian Noir VIP',      reqClubTier: 'noir',  reqText: 'Players Club Noir' },
 ];
 function isCabinetSkinUnlocked(sk) {
-  if (!sk || !sk.reqEra) return true;
+  if (!sk) return true;
+  if (sk.reqClubTier === 'noir') return getClubBonuses().noirUnlocked;
+  if (!sk.reqEra) return true;
   return (rootState.eras[sk.reqEra]?.ascensions || 0) >= 4;
+}
+
+function hasAnyEraPrestige(minP) {
+  return ERA_ORDER.some((id) => (rootState.eras[id]?.ascensions || 0) >= minP);
 }
 
 function getAutoIntervalMs(erSt = state) { return AUTO_INTERVALS_MS[getEffAutoLevel(erSt)]; }
@@ -152,9 +170,9 @@ function getMotorMult(erSt = state) {
   const speedBoost = (erSt === state ? (getActivePatron().passive?.speedMult || 1) : 1);
   return MOTOR_STEPS[getEffMotorLevel(erSt)] * speedBoost * getEraMasterySpeedMult() * getActiveChallenge(erSt).speedMult;
 }
-function isFastBonusUnlocked() { return (hasP2() && (state.upg.fastBonus || 0) >= 1) || getPB().eternalQol; }
-function isAutoClaimUnlocked() { return hasP1() && (state.upg.autoClaim || 0) >= 1; }
-function isAutoBuyUnlocked()   { return hasP1() && (state.upg.autoBuy || 0) >= 1; }
+function isFastBonusUnlocked() { return hasAnyEraPrestige(2) || getPB().eternalQol || (state.upg?.fastBonus || 0) >= 1; }
+function isAutoClaimUnlocked() { return hasAnyEraPrestige(1) || (state.upg?.autoClaim || 0) >= 1; }
+function isAutoBuyUnlocked()   { return hasAnyEraPrestige(1) || (state.upg?.autoBuy || 0) >= 1; }
 function isAutoPatronUnlocked() { return hasP1() || getEffAutoLevel() >= 1; }
 
 const BONUS_BUY_K = {
@@ -226,7 +244,8 @@ function getTributeMult() { return 1 + getTributeBonusPct() / 100; }
 function getShardMult(erSt = state) { return 1 + (erSt.totalShardsEarned || 0) * 0.15; }
 function getSanctumMult(id = eraId(), erSt = state) {
   const list = E.getEraConfig(id).sanctums;
-  return list[erSt.activeSanctum]?.mult || 1;
+  const idx = Math.min(list.length - 1, Math.max(erSt.activeSanctum || 0, erSt.ascensions || 0));
+  return list[idx]?.mult || 1;
 }
 function getPrestigeStakeMult(erSt = state) {
   const asc = erSt.ascensions || 0;
@@ -241,7 +260,37 @@ function getGlobalPermMult(id = eraId(), erSt = state) {
   const momentumMult = 1 + (erSt.astral?.aStreak || 0) * 0.15;
   const masterySigilMult = Math.pow(1.35, erSt.astral?.aMastery || 0);
   const wheelSlotMult = 1 + ((rootState.resortHub?.wheelSlotBoostPct || 0) / 100);
-  return getSanctumMult(id, erSt) * getShardMult(erSt) * getTrophyMult() * momentumMult * masterySigilMult * getTributeMult() * getEraMasteryBonusMult() * getVipBonuses().slotPayMult * wheelSlotMult;
+  const clubMult = getClubBonuses().slotPayMult;
+  return getSanctumMult(id, erSt) * getShardMult(erSt) * getTrophyMult() * momentumMult * masterySigilMult * getTributeMult() * getEraMasteryBonusMult() * getVipBonuses().slotPayMult * wheelSlotMult * clubMult;
+}
+function getMultiplierBreakdown() {
+  const now = performance.now();
+  const sanc = getSanctumMult();
+  const shards = getShardMult();
+  const trophies = getTrophyMult();
+  const momentum = 1 + (state.astral?.aStreak || 0) * 0.15;
+  const masterySigil = Math.pow(1.35, state.astral?.aMastery || 0);
+  const tribute = getTributeMult();
+  const eraMastery = getEraMasteryBonusMult();
+  const vipEmpire = getVipBonuses().slotPayMult;
+  const wheel = 1 + ((rootState.resortHub?.wheelSlotBoostPct || 0) / 100);
+  const club = getClubBonuses().slotPayMult;
+  const items = [
+    { label: 'Prestige Sanctum (Auto)', val: sanc, active: false },
+    { label: 'Solar Shards', val: shards, active: false },
+    { label: `Trophies (${getTrophyCount()})`, val: trophies, active: false },
+    { label: 'Astral Momentum', val: momentum, active: false },
+    { label: 'Mastery Sigil', val: masterySigil, active: false },
+    { label: 'Cross-Era Tribute', val: tribute, active: false },
+    { label: 'Era Mastery Bonus', val: eraMastery, active: false },
+    { label: 'VIP Empire Synergy', val: vipEmpire, active: false },
+    { label: 'Prize Wheel Boost', val: wheel, active: false },
+    { label: `Players Club (${getClubBonuses().tier.short})`, val: club, active: false },
+  ];
+  if (runtime.bountyBuffUntil > now) items.push({ label: 'Bounty Blessing', val: 1.5, active: true });
+  if (runtime.goldenBuffUntil > now) items.push({ label: 'Golden Blessing', val: 2.5, active: true });
+  if (isPatronActiveKind('waysBoost')) items.push({ label: 'Patron Blessing', val: getActivePatron().active?.mult || 2.0, active: true });
+  return { total: getLiveActiveMult(), items: items.filter((it) => it.val > 1.0001 || it.active) };
 }
 function getLiveActiveMult() {
   const now = performance.now();
@@ -407,6 +456,7 @@ export {
   getAutoIntervalMs,
   getBonusBuyDefs,
   getBonusSpeed,
+  getClubBonuses,
   getEffAutoLevel,
   getEffMotorLevel,
   getEffectiveHoldHitPermille,
@@ -422,6 +472,7 @@ export {
   getMasteredEraCount,
   getMeta,
   getMotorMult,
+  getMultiplierBreakdown,
   getPB,
   getPassiveRateForEra,
   getPendingPantheonPts,
@@ -432,6 +483,7 @@ export {
   getSanctumMult,
   getShardMult,
   getStakeBase,
+  getTodayEvent,
   getTotalMasteryRanks,
   getTributeBonusPct,
   getTributeMult,
@@ -439,6 +491,7 @@ export {
   getTrophyMult,
   getUnspentCraftTokens,
   getVipBonuses,
+  hasAnyEraPrestige,
   hasEmerald,
   hasMastery,
   hasP1,

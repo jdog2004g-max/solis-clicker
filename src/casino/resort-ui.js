@@ -6,10 +6,15 @@ import { playCelebration } from '../engine/celebrations.js';
 import { checkTrophies, showToast, triggerCabinetShake } from '../engine/fx-bounties.js';
 import {
   PRIZE_WHEEL_WEDGES,
+  computeCompPointsEarned,
   computeMegabucksContribution,
   computeMissionReward,
+  getDailyGrandEvent,
   getMegabucksSeed,
   getMissionDef,
+  getNextPlayersClubTier,
+  getPlayersClubBonuses,
+  getPlayersClubTier,
   rollMegabucksDrop,
   rollResortMissions,
   spinPrizeWheel,
@@ -87,10 +92,84 @@ function awardMegabucksJackpot(sourceLabel) {
   renderResortHub();
 }
 
+function awardClubPoints(source, unitsOrWager) {
+  const bj = rootState.blackjack;
+  const hub = rootState.resortHub;
+  if (!hub) return;
+  const ev = getDailyGrandEvent();
+  const evMult = ev.id === 'megabucksRush' ? 1.5 : 1.0;
+  const pts = computeCompPointsEarned(source, unitsOrWager, bj?.bankBreaks || 0, evMult);
+  hub.clubPoints = (hub.clubPoints || 0) + pts;
+  const curTier = getPlayersClubTier(hub.clubPoints);
+  if (curTier.idx > (hub.clubClaimedTier || 0)) {
+    const prevIdx = hub.clubClaimedTier || 0;
+    hub.clubClaimedTier = curTier.idx;
+    if (curTier.vouchers > 0) {
+      hub.freeBonusVouchers = (hub.freeBonusVouchers || 0) + curTier.vouchers;
+    }
+    if (curTier.id === 'noir' && bj) {
+      bj.unlockedFelts.noir = true;
+      bj.unlockedCardBacks.noir = true;
+    }
+    sfx.ascend();
+    triggerHaptic('bigWin');
+    showToast(`PLAYERS CLUB: ${curTier.name.toUpperCase()}!`, `${curTier.desc}${prevIdx < curTier.idx && curTier.vouchers ? ` (+${curTier.vouchers} Free Bonus Voucher${curTier.vouchers > 1 ? 's' : ''}!)` : ''}`);
+    checkTrophies();
+    uiHooks.updateHud();
+  }
+}
+
+function recordCasinoWagerOutcome(game, wager, totalReturn) {
+  const bj = rootState.blackjack;
+  const hub = rootState.resortHub;
+  if (!bj?.unlocked || !hub) return;
+  const w = Math.max(0, Number(wager) || 0);
+  const ret = Math.max(0, Number(totalReturn) || 0);
+  if (w <= 0) return;
+  awardClubPoints(game, w);
+  const club = getPlayersClubBonuses(hub);
+  if (ret < w && club.rebatePct > 0) {
+    hub.lossRebateBank = (hub.lossRebateBank || 0) + Math.round((w - ret) * club.rebatePct);
+  }
+  refreshResortHubTick();
+}
+
+function claimLossRebate() {
+  const bj = rootState.blackjack;
+  const hub = rootState.resortHub;
+  const amt = Math.floor(Number(hub?.lossRebateBank) || 0);
+  if (!bj?.unlocked || !hub || amt <= 0) return;
+  bj.chips += amt;
+  hub.lossRebateBank = 0;
+  hub.totalRebateClaimed = (hub.totalRebateClaimed || 0) + amt;
+  sfx.win(1, 3);
+  triggerHaptic('win');
+  showToast('Loss Rebate Claimed!', `+${fmtNum(amt, 0)} VIP Chips returned from Solis Players Club!`);
+  saveState();
+  uiHooks.renderSharedCasinoHeader();
+  renderResortHub();
+}
+
 function recordResortActivity(type, delta = 1, meta = {}) {
   const bj = rootState.blackjack;
   const hub = rootState.resortHub;
-  if (!bj?.unlocked || !hub || !delta) return;
+  if (!hub || !delta) return;
+
+  if (type === 'slotSpins' || type === 'slotBonuses') {
+    awardClubPoints(type, delta);
+  }
+
+  if (!bj?.unlocked) return;
+
+  const ev = getDailyGrandEvent();
+  const club = getPlayersClubBonuses(hub);
+  const megaOddsMult = (club.megaOddsMult || 1) * (ev.id === 'megabucksRush' ? 2.0 : 1.0);
+
+  if (type === 'megabucksRoll') {
+    if (rollMegabucksDrop(delta, undefined, megaOddsMult)) awardMegabucksJackpot(String(delta).toUpperCase());
+    refreshResortHubTick();
+    return;
+  }
 
   // 1. Feed wide-area Megabucks progressive
   const contrib = computeMegabucksContribution(type, meta.wager || delta, bj.bankBreaks || 0);
@@ -104,18 +183,18 @@ function recordResortActivity(type, delta = 1, meta = {}) {
     m.prog = Math.min(def.goal, m.prog + delta);
     if (m.prog >= def.goal) {
       completedNow = true;
-      showToast('VIP MISSION READY!', `"${def.label}" — Claim in Wing X Missions!`);
+      showToast('VIP MISSION READY!', `"${def.label}" — Claim in Missions!`);
       sfx.upgrade();
     }
   }
 
   // 3. Roll Megabucks drop on major events
-  if (type === 'slotBonuses' && rollMegabucksDrop('slotBonus')) awardMegabucksJackpot('Slot Bonus');
-  else if (type === 'bjNatural' && rollMegabucksDrop('bjNatural')) awardMegabucksJackpot('Blackjack 21');
-  else if (type === 'vpQuad' && rollMegabucksDrop('vpQuad')) awardMegabucksJackpot('Video Poker Quad');
-  else if (type === 'vpRoyal' && rollMegabucksDrop('vpRoyal')) awardMegabucksJackpot('Video Poker Royal');
-  else if (type === 'rlLightning' && rollMegabucksDrop('rlLightning')) awardMegabucksJackpot('Lightning Strike');
-  else if (type === 'rlSpins' && rollMegabucksDrop('rlSpin')) awardMegabucksJackpot('Roulette Spin');
+  if (type === 'slotBonuses' && rollMegabucksDrop('slotBonus', undefined, megaOddsMult)) awardMegabucksJackpot('Slot Bonus');
+  else if (type === 'bjNatural' && rollMegabucksDrop('bjNatural', undefined, megaOddsMult)) awardMegabucksJackpot('Blackjack 21');
+  else if (type === 'vpQuad' && rollMegabucksDrop('vpQuad', undefined, megaOddsMult)) awardMegabucksJackpot('Video Poker Quad');
+  else if (type === 'vpRoyal' && rollMegabucksDrop('vpRoyal', undefined, megaOddsMult)) awardMegabucksJackpot('Video Poker Royal');
+  else if (type === 'rlLightning' && rollMegabucksDrop('rlLightning', undefined, megaOddsMult)) awardMegabucksJackpot('Lightning Strike');
+  else if (type === 'rlSpins' && rollMegabucksDrop('rlSpin', undefined, megaOddsMult)) awardMegabucksJackpot('Roulette Spin');
 
   if (completedNow) renderResortHub();
   refreshResortHubTick();
@@ -143,10 +222,50 @@ function refreshResortHubTick() {
   const readyCount = unlocked
     ? (hub.missions || []).filter((m) => m.prog >= getMissionDef(m.id).goal).length
     : 0;
-  if (dom.dotCasinoMissions) dom.dotCasinoMissions.classList.toggle('show', readyCount > 0 || (hub?.goldenTickets || 0) > 0);
-  if (dom.mobDotCasinoMissions) dom.mobDotCasinoMissions.classList.toggle('show', readyCount > 0 || (hub?.goldenTickets || 0) > 0);
+  const hasRebate = unlocked && Math.floor(hub.lossRebateBank || 0) > 0;
+  if (dom.dotCasinoMissions) dom.dotCasinoMissions.classList.toggle('show', readyCount > 0 || (hub?.goldenTickets || 0) > 0 || hasRebate);
+  if (dom.mobDotCasinoMissions) dom.mobDotCasinoMissions.classList.toggle('show', readyCount > 0 || (hub?.goldenTickets || 0) > 0 || hasRebate);
   if (dom.btnSpinPrizeWheel) {
     dom.btnSpinPrizeWheel.disabled = resortRuntime.wheelSpinning || !unlocked || (hub?.goldenTickets || 0) < 1;
+  }
+
+  // Daily Grand Event banners
+  const ev = getDailyGrandEvent();
+  const evHtml = `<span class="deb-badge">TODAY · ${ev.badge}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span class="deb-title">${ev.title}:</span> ${ev.desc}</span>`;
+  if (dom.slotEventBanner) {
+    dom.slotEventBanner.style.display = 'flex';
+    if (dom.slotEventBanner.dataset.ev !== ev.id) {
+      dom.slotEventBanner.innerHTML = evHtml;
+      dom.slotEventBanner.dataset.ev = ev.id;
+    }
+  }
+  if (dom.casinoEventBanner) {
+    dom.casinoEventBanner.style.display = 'flex';
+    if (dom.casinoEventBanner.dataset.ev !== ev.id) {
+      dom.casinoEventBanner.innerHTML = evHtml;
+      dom.casinoEventBanner.dataset.ev = ev.id;
+    }
+  }
+
+  // Solis Players Club Card
+  if (hub && dom.clubCard) {
+    const pts = hub.clubPoints || 0;
+    const tier = getPlayersClubTier(pts);
+    const next = getNextPlayersClubTier(pts);
+    dom.clubCard.className = `club-card tier-${tier.id}`;
+    setText(dom.clubTierName, tier.name);
+    setText(dom.clubTierBadge, tier.short);
+    setText(dom.clubPtsVal, next ? `${fmtNum(pts, 0)} / ${fmtNum(next.minPts, 0)} pts` : `${fmtNum(pts, 0)} pts · MAX TIER`);
+    setText(dom.clubVouchersVal, `🎁 ${hub.freeBonusVouchers || 0} Voucher${(hub.freeBonusVouchers || 0) === 1 ? '' : 's'}`);
+    const pct = next ? Math.min(100, ((pts - tier.minPts) / Math.max(1, next.minPts - tier.minPts)) * 100) : 100;
+    if (dom.clubProgFill) dom.clubProgFill.style.width = `${pct.toFixed(1)}%`;
+    setText(dom.clubPerksText, tier.desc);
+    const rebate = Math.floor(hub.lossRebateBank || 0);
+    setText(dom.clubRebateVal, `Loss Rebate Bank: ${fmtNum(rebate, 0)}`);
+    if (dom.btnClaimRebate) {
+      dom.btnClaimRebate.disabled = rebate <= 0;
+      dom.btnClaimRebate.classList.toggle('can-buy', rebate > 0);
+    }
   }
 }
 
@@ -210,8 +329,10 @@ function claimResortMission(idx) {
   if (m.prog < def.goal) return;
 
   const reward = computeMissionReward(def, bj.bankBreaks || 0);
+  const ticketMult = getDailyGrandEvent().id === 'olympusStorm' ? 2 : 1;
+  const ticketsWon = reward.tickets * ticketMult;
   bj.chips += reward.chips;
-  hub.goldenTickets = (hub.goldenTickets || 0) + reward.tickets;
+  hub.goldenTickets = (hub.goldenTickets || 0) + ticketsWon;
   if (reward.crowns > 0) {
     bj.crownTokens = (bj.crownTokens || 0) + reward.crowns;
     bj.totalCrownTokensEarned = (bj.totalCrownTokensEarned || 0) + reward.crowns;
@@ -224,7 +345,7 @@ function claimResortMission(idx) {
 
   sfx.win(1, 3);
   triggerHaptic('win');
-  showToast('Mission Complete!', `+${fmtNum(reward.chips, 0)} Chips, +${reward.tickets} 🎟${reward.crowns ? ` & +${reward.crowns} 👑` : ''}!`);
+  showToast('Mission Complete!', `+${fmtNum(reward.chips, 0)} Chips, +${ticketsWon} 🎟${reward.crowns ? ` & +${reward.crowns} 👑` : ''}!`);
   checkTrophies();
   saveState();
   renderResortHub();
@@ -300,6 +421,9 @@ function handleSpinPrizeWheel() {
 }
 
 function bindResortHubEvents() {
+  if (dom.btnClaimRebate) {
+    dom.btnClaimRebate.addEventListener('click', claimLossRebate);
+  }
   if (dom.btnSpinPrizeWheel) {
     dom.btnSpinPrizeWheel.addEventListener('click', handleSpinPrizeWheel);
   }
@@ -314,8 +438,10 @@ function bindResortHubEvents() {
 
 export {
   bindResortHubEvents,
+  claimLossRebate,
   claimResortMission,
   handleSpinPrizeWheel,
+  recordCasinoWagerOutcome,
   recordResortActivity,
   refreshResortHubTick,
   renderResortHub,

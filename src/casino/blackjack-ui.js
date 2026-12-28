@@ -1,4 +1,5 @@
 import { SolisBlackjack as BJ } from './blackjack-engine.js';
+import { getDailyGrandEvent } from './resort-engine.js';
 import { sfx, triggerHaptic } from '../core/audio.js';
 import { dom, runtime, setText } from '../core/dom.js';
 import { fmtNum, rootState, saveState } from '../core/state.js';
@@ -136,6 +137,15 @@ function enterBlackjack(opts = {}) {
     showToast('Spin In Progress', 'Wait for your Roulette spin to finish before switching tables!');
     return;
   }
+  if (uiHooks.isBaccaratBusy()) {
+    showToast('Squeeze In Progress', 'Reveal your Baccarat hand before switching tables!');
+    return;
+  }
+  if (uiHooks.isCrapsBusy()) {
+    showToast('Roll In Progress', 'Wait for your Craps roll to finish before switching tables!');
+    return;
+  }
+  uiHooks.refundCrapsPendingBets();
   uiHooks.stopRouletteAutoTimer();
   if (runtime.phase !== 'IDLE') abortActiveSpinOrBonus();
   if (runtime.activeScarabEl) { runtime.activeScarabEl.remove(); runtime.activeScarabEl = null; }
@@ -152,7 +162,9 @@ function enterBlackjack(opts = {}) {
   if (dom.btnCasinoFloorBj) dom.btnCasinoFloorBj.classList.add('active');
   if (dom.btnCasinoFloorVp) dom.btnCasinoFloorVp.classList.remove('active');
   if (dom.btnCasinoFloorRl) dom.btnCasinoFloorRl.classList.remove('active');
-  if (dom.bjWorkspace?.querySelector('#vpPaneMachines.active, #rlPaneTables.active')) {
+  if (dom.btnCasinoFloorBc) dom.btnCasinoFloorBc.classList.remove('active');
+  if (dom.btnCasinoFloorCr) dom.btnCasinoFloorCr.classList.remove('active');
+  if (dom.bjWorkspace?.querySelector('#vpPaneMachines.active, #rlPaneTables.active, #bcPaneTables.active, #crPaneTables.active')) {
     dom.bjWorkspace.querySelectorAll('.bj-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.bjPane === 'bjPaneTables'));
     dom.bjWorkspace.querySelectorAll('.bj-pane').forEach((p) => p.classList.toggle('active', p.id === 'bjPaneTables'));
     bjRuntime.activePane = 'bjPaneTables';
@@ -163,6 +175,7 @@ function enterBlackjack(opts = {}) {
   if (!opts.silent) { sfx.unlock(); sfx.chipClink(); }
   saveState();
   updateEraSwitcherUI();
+  renderSharedCasinoHeader();
   renderBlackjackAll();
   uiHooks.renderResortHub();
   scheduleMobileScrollLock();
@@ -181,8 +194,17 @@ function exitBlackjack() {
     showToast('Spin In Progress', 'Wait for your Roulette spin to finish before leaving the VIP floor!');
     return false;
   }
+  if (uiHooks.isBaccaratBusy()) {
+    showToast('Squeeze In Progress', 'Reveal your Baccarat hand before leaving the VIP floor!');
+    return false;
+  }
+  if (uiHooks.isCrapsBusy()) {
+    showToast('Roll In Progress', 'Wait for your Craps roll to finish before leaving the VIP floor!');
+    return false;
+  }
   uiHooks.stopRouletteAutoTimer();
   bjRefundPendingBets();
+  uiHooks.refundCrapsPendingBets();
   rootState.inBlackjack = false;
   dom.app.classList.remove('mode-blackjack');
   if (dom.bjWorkspace) dom.bjWorkspace.removeAttribute('data-casino-game');
@@ -339,23 +361,45 @@ function renderBlackjackHudAndTable(animateDealerFrom = 99, flippedDealerIdx = -
   scheduleMobileScrollLock();
 }
 
-function renderBlackjackSidePanels() {
+function renderSharedCasinoHeader() {
   if (!BJ) return;
   const bj = rootState.blackjack;
+  const vip = BJ.getVipCrossEraBonuses(bj);
   const target = BJ.getBankBreakTarget(bj.bankBreaks);
   const pct = Math.min(100, (bj.chips / Math.max(1, target)) * 100);
-  setText(dom.bjBankCount, `×${bj.bankBreaks}`);
-  setText(dom.bjBankDesc, `Reach ${fmtNum(target, 0)} Chips to Break the Bank — scales all VIP Table limits & crowns your Salon!`);
-  if (dom.bjBankFill) dom.bjBankFill.style.width = `${pct.toFixed(1)}%`;
-  setText(dom.bjBankProgTxt, `${pct.toFixed(1)}%`);
-  const bjBusy = isBlackjackBusy();
-  const vpBusy = uiHooks.isVideoPokerBusy();
-  const rlBusy = uiHooks.isRouletteBusy();
-  if (dom.bjBankBreakBtn) {
-    const canBreak = bj.chips >= target && !bjBusy && !vpBusy && !rlBusy;
-    dom.bjBankBreakBtn.disabled = !canBreak;
-    dom.bjBankBreakBtn.classList.toggle('can-buy', canBreak);
+  setText(dom.casinoSharedChipsVal, fmtNum(bj.chips, 0));
+  setText(dom.casinoSharedChipsSub, vip.passiveChipsPerSec > 0
+    ? `👑 ${bj.crownTokens || 0} · +${fmtNum(vip.passiveChipsPerSec, 0)}/s`
+    : `Crowns: 👑 ${bj.crownTokens || 0}`);
+  setText(dom.casinoSharedBankCount, `×${bj.bankBreaks || 0}`);
+  setText(dom.casinoSharedBankDesc, `Reach ${fmtNum(target, 0)} Chips to scale all 5 VIP games & earn +1 Crown!`);
+  if (dom.casinoSharedBankFill) dom.casinoSharedBankFill.style.width = `${pct.toFixed(1)}%`;
+  setText(dom.casinoSharedBankProgTxt, `${pct.toFixed(1)}%`);
+  const busy = isBlackjackBusy() || uiHooks.isVideoPokerBusy() || uiHooks.isRouletteBusy() || uiHooks.isBaccaratBusy() || uiHooks.isCrapsBusy();
+  if (dom.casinoSharedBankBreakBtn) {
+    const canBreak = bj.chips >= target && !busy;
+    dom.casinoSharedBankBreakBtn.disabled = !canBreak;
+    dom.casinoSharedBankBreakBtn.classList.toggle('can-buy', canBreak);
   }
+}
+
+function applyCasinoStatsFilter() {
+  const f = runtime.casinoStatsFilter || 'all';
+  if (dom.casinoStatsFilterBar) {
+    dom.casinoStatsFilterBar.querySelectorAll('[data-cfilter]').forEach((b) => b.classList.toggle('active', b.dataset.cfilter === f));
+  }
+  if (dom.bjWorkspace) {
+    dom.bjWorkspace.querySelectorAll('.cs-section[data-cs-game]').forEach((sec) => {
+      sec.style.display = (f === 'all' || sec.dataset.csGame === f) ? 'block' : 'none';
+    });
+  }
+}
+
+function renderBlackjackSidePanels() {
+  if (!BJ) return;
+  renderSharedCasinoHeader();
+  const bj = rootState.blackjack;
+  const bjBusy = isBlackjackBusy();
 
   if (dom.bjTablesList) {
     dom.bjTablesList.innerHTML = BJ.VIP_TABLES.map((t) => {
@@ -382,12 +426,15 @@ function renderBlackjackSidePanels() {
     dom.bjFeltsGrid.innerHTML = BJ.FELT_THEMES.map((f) => {
       const owned = Boolean(bj.unlockedFelts[f.id]);
       const active = bj.activeFelt === f.id;
-      const canBuy = !owned && bj.chips >= f.cost;
+      const lockedClub = Boolean(f.clubTier && !owned);
+      const canBuy = !owned && !lockedClub && bj.chips >= f.cost;
       const btn = active
         ? `<button class="buy-btn" type="button" disabled style="width:100%;">EQUIPPED</button>`
         : owned
           ? `<button class="buy-btn can-buy" data-bj-felt="${f.id}" type="button" style="width:100%;">USE</button>`
-          : `<button class="buy-btn${canBuy ? ' can-buy' : ''}" data-bj-buy-felt="${f.id}" type="button" style="width:100%;" ${canBuy ? '' : 'disabled'}>${fmtNum(f.cost, 0)}</button>`;
+          : lockedClub
+            ? `<button class="buy-btn" type="button" disabled style="width:100%;">CLUB NOIR</button>`
+            : `<button class="buy-btn${canBuy ? ' can-buy' : ''}" data-bj-buy-felt="${f.id}" type="button" style="width:100%;" ${canBuy ? '' : 'disabled'}>${fmtNum(f.cost, 0)}</button>`;
       return `<div class="bj-cosm-card${active ? ' active' : ''}">
         <div class="bj-felt-swatch" style="background:${f.swatch};border-color:${f.border};"></div>
         <div class="bj-cosm-name">${f.name}</div>
@@ -400,12 +447,15 @@ function renderBlackjackSidePanels() {
     dom.bjBacksGrid.innerHTML = BJ.CARD_BACKS.map((cb) => {
       const owned = Boolean(bj.unlockedCardBacks[cb.id]);
       const active = bj.activeCardBack === cb.id;
-      const canBuy = !owned && bj.chips >= cb.cost;
+      const lockedClub = Boolean(cb.clubTier && !owned);
+      const canBuy = !owned && !lockedClub && bj.chips >= cb.cost;
       const btn = active
         ? `<button class="buy-btn" type="button" disabled style="width:100%;">EQUIPPED</button>`
         : owned
           ? `<button class="buy-btn can-buy" data-bj-back="${cb.id}" type="button" style="width:100%;">USE</button>`
-          : `<button class="buy-btn${canBuy ? ' can-buy' : ''}" data-bj-buy-back="${cb.id}" type="button" style="width:100%;" ${canBuy ? '' : 'disabled'}>${fmtNum(cb.cost, 0)}</button>`;
+          : lockedClub
+            ? `<button class="buy-btn" type="button" disabled style="width:100%;">CLUB NOIR</button>`
+            : `<button class="buy-btn${canBuy ? ' can-buy' : ''}" data-bj-buy-back="${cb.id}" type="button" style="width:100%;" ${canBuy ? '' : 'disabled'}>${fmtNum(cb.cost, 0)}</button>`;
       return `<div class="bj-cosm-card${active ? ' active' : ''}">
         <div class="bj-back-prev">${BJ.renderCardBackSVG(cb.id)}</div>
         <div class="bj-cosm-name">${cb.name}</div>
@@ -414,23 +464,10 @@ function renderBlackjackSidePanels() {
     }).join('');
   }
 
-  if (dom.bjMasteryTotalVal) setText(dom.bjMasteryTotalVal, `+${fmtNum(bj.totalMasteryChipsEarned, 0)} Chips`);
-  if (dom.bjMasteryLedger) {
-    dom.bjMasteryLedger.innerHTML = ERA_ORDER.map((id) => {
-      const asc = rootState.eras[id]?.ascensions || 0;
-      const m = Math.max(0, asc - 4);
-      const earned = BJ.getMasteryChipsCumulative(m);
-      const nextRew = BJ.getMasteryLevelReward(m + 1);
-      const meta = ERA_META[id];
-      return `<div class="bj-mastery-row">
-        <div class="bj-m-info">
-          <div class="bj-table-name">${meta.roman}. ${meta.name} · Mastery ${m}</div>
-          <div class="bj-table-sub">Claimed: +${fmtNum(earned, 0)} Chips · Next (M${m + 1}): +${fmtNum(nextRew, 0)} Chips</div>
-        </div>
-        <button class="buy-btn can-buy" data-bj-jump-era="${id}" type="button" style="min-width:74px;">Play →</button>
-      </div>`;
-    }).join('');
+  if (dom.empireMasterySummary) {
+    setText(dom.empireMasterySummary, `9-Era Mastery Chips Earned: +${fmtNum(bj.totalMasteryChipsEarned || 0, 0)} (50 × Mastery Tier per Era)`);
   }
+  applyCasinoStatsFilter();
 
   if (dom.bjStatsGrid) {
     const s = bj.stats;
@@ -448,7 +485,7 @@ function renderBlackjackSidePanels() {
 
   if (dom.bjHallOfFame) {
     dom.bjHallOfFame.innerHTML = bj.bigHands.length
-      ? bj.bigHands.map((h) => `<div class="big-hit-row"><span class="big-hit-title">${h.label}</span><strong style="color:#fde047;">+${fmtNum(h.amount, 0)}</strong></div>`).join('')
+      ? bj.bigHands.map((h, i) => `<div class="big-hit-row"><span class="big-hit-title">${h.label}</span><strong style="color:#fde047;">+${fmtNum(h.amount, 0)}<button class="hof-card-btn" type="button" data-bj-card="${i}" title="Save Trophy Card PNG">📷</button></strong></div>`).join('')
       : `<div style="font-size:11px;color:#b8a68a;padding:8px 0;">Play hands at the VIP tables to fill your Hall of Fame!</div>`;
   }
 
@@ -848,13 +885,20 @@ async function bjFinishRound() {
     sfx.tableLose();
   }
 
+  const handWager = bjRuntime.hands.reduce((a, x) => a + x.bet, 0);
+  const bjEv = getDailyGrandEvent();
+  if (bjEv.id === 'blackjackRoyale' && res.net > 0) {
+    const bonus = Math.round(res.net * 0.20);
+    if (bonus > 0) { rootState.blackjack.chips += bonus; res.net += bonus; }
+  }
+  uiHooks.recordCasinoWagerOutcome('blackjack', handWager, Math.max(0, handWager + res.net));
   bjRuntime.mainBet = 0;
   bjRuntime.ppBet = 0;
   bjRuntime.t213Bet = 0;
   bjRuntime.insuranceBet = 0;
   bjRuntime.actionLock = false;
   bjRuntime.phase = 'RESULT';
-  uiHooks.recordResortActivity('bjHands', bjRuntime.hands.length, { wager: bjRuntime.hands.reduce((a, x) => a + x.bet, 0) });
+  uiHooks.recordResortActivity('bjHands', bjRuntime.hands.length, { wager: handWager });
   if (res.winHands > 0) uiHooks.recordResortActivity('bjWins', res.winHands);
   if (res.naturalBjCount > 0) uiHooks.recordResortActivity('bjNatural', res.naturalBjCount);
   if (res.net > 0 && (res.naturalBjCount > 0 || res.net >= Math.max(250, bjLimits().min * 10))) {
@@ -862,6 +906,7 @@ async function bjFinishRound() {
   }
   checkTrophies();
   saveState();
+  renderSharedCasinoHeader();
   renderBlackjackAll();
   uiHooks.renderVideoPokerAll();
   uiHooks.renderRouletteAll();
@@ -877,11 +922,12 @@ function bjRebetAndDeal() {
 }
 
 function bjBreakBank() {
-  if (isBlackjackBusy() || uiHooks.isVideoPokerBusy() || uiHooks.isRouletteBusy()) {
+  if (isBlackjackBusy() || uiHooks.isVideoPokerBusy() || uiHooks.isRouletteBusy() || uiHooks.isBaccaratBusy() || uiHooks.isCrapsBusy()) {
     showToast('Finish Current Hand', 'Complete your active casino hand before Breaking the Bank!');
     return;
   }
   uiHooks.stopRouletteAutoTimer();
+  uiHooks.refundCrapsPendingBets();
   const bj = rootState.blackjack;
   const target = BJ.getBankBreakTarget(bj.bankBreaks);
   if (bj.chips < target) return;
@@ -902,9 +948,12 @@ function bjBreakBank() {
   checkTrophies();
   updateHud();
   saveState();
+  renderSharedCasinoHeader();
   renderBlackjackAll();
   uiHooks.renderVideoPokerAll();
   uiHooks.renderRouletteAll();
+  uiHooks.renderBaccaratAll();
+  uiHooks.renderCrapsAll();
   uiHooks.renderResortHub();
 }
 
@@ -924,7 +973,11 @@ function bindBlackjackEvents() {
         dom.bjWorkspace.querySelectorAll('.bj-pane').forEach((p) => p.classList.toggle('active', p.id === bjRuntime.activePane));
         renderBlackjackSidePanels();
         if (bjRuntime.activePane === 'bjPaneMissions') uiHooks.renderResortHub();
-        if (bjRuntime.activePane === 'bjPaneStats') uiHooks.renderRouletteAll();
+        if (bjRuntime.activePane === 'bjPaneStats') {
+          uiHooks.renderRouletteAll();
+          uiHooks.renderBaccaratAll();
+          uiHooks.renderCrapsAll();
+        }
         return;
       }
       const unlTbl = ev.target.closest('[data-bj-unlock-table]');
@@ -1045,7 +1098,37 @@ function bindBlackjackEvents() {
     bjRuntime.bannerMsg = 'Place your wager and press DEAL'; bjRuntime.bannerCls = ''; bjRuntime.sideBetMsg = '';
     renderBlackjackHudAndTable();
   });
-  if (dom.bjBankBreakBtn) dom.bjBankBreakBtn.addEventListener('click', bjBreakBank);
+  if (dom.casinoSharedBankBreakBtn) dom.casinoSharedBankBreakBtn.addEventListener('click', bjBreakBank);
+  if (dom.empireSubPerksBtn && dom.empireSubSalonBtn) {
+    dom.empireSubPerksBtn.addEventListener('click', () => {
+      dom.empireSubPerksBtn.classList.add('active');
+      dom.empireSubSalonBtn.classList.remove('active');
+      if (dom.empirePerksView) dom.empirePerksView.style.display = 'block';
+      if (dom.empireSalonView) dom.empireSalonView.style.display = 'none';
+    });
+    dom.empireSubSalonBtn.addEventListener('click', () => {
+      dom.empireSubSalonBtn.classList.add('active');
+      dom.empireSubPerksBtn.classList.remove('active');
+      if (dom.empirePerksView) dom.empirePerksView.style.display = 'none';
+      if (dom.empireSalonView) dom.empireSalonView.style.display = 'block';
+    });
+  }
+  if (dom.casinoStatsFilterBar) {
+    dom.casinoStatsFilterBar.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-cfilter]');
+      if (!b) return;
+      runtime.casinoStatsFilter = b.dataset.cfilter || 'all';
+      applyCasinoStatsFilter();
+    });
+  }
+  if (dom.bjHallOfFame) {
+    dom.bjHallOfFame.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-bj-card]');
+      if (!btn) return;
+      const h = rootState.blackjack.bigHands?.[Number(btn.dataset.bjCard)];
+      if (h) uiHooks.exportTrophyCardPNG({ era: 'X. VIP Blackjack', label: h.label, amount: h.amount, ts: h.ts });
+    });
+  }
   if (dom.bjMobileNav) {
     dom.bjMobileNav.addEventListener('click', (ev) => {
       const btn = ev.target.closest('[data-bj-mob]');
@@ -1056,17 +1139,16 @@ function bindBlackjackEvents() {
       dom.app.setAttribute('data-bj-mob', view);
       dom.bjMobileNav.querySelectorAll('.bj-mob-btn').forEach((b) => b.classList.toggle('active', b === btn));
       if (view !== 'table') {
-        const mapped = (view === 'bjPaneTables' && rootState.casinoGame === 'videopoker')
-          ? 'vpPaneMachines'
-          : (view === 'bjPaneTables' && rootState.casinoGame === 'roulette')
-            ? 'rlPaneTables'
-            : view;
+        const gameMap = { videopoker: 'vpPaneMachines', roulette: 'rlPaneTables', baccarat: 'bcPaneTables', craps: 'crPaneTables' };
+        const mapped = (view === 'bjPaneTables' && gameMap[rootState.casinoGame]) ? gameMap[rootState.casinoGame] : view;
         bjRuntime.activePane = mapped;
         dom.bjWorkspace.querySelectorAll('.bj-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.bjPane === mapped));
         dom.bjWorkspace.querySelectorAll('.bj-pane').forEach((p) => p.classList.toggle('active', p.id === mapped));
         renderBlackjackSidePanels();
         if (rootState.casinoGame === 'videopoker') uiHooks.renderVideoPokerAll();
         if (rootState.casinoGame === 'roulette') uiHooks.renderRouletteAll();
+        if (rootState.casinoGame === 'baccarat') uiHooks.renderBaccaratAll();
+        if (rootState.casinoGame === 'craps') uiHooks.renderCrapsAll();
         if (mapped === 'bjPaneMissions') uiHooks.renderResortHub();
       }
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -1104,5 +1186,6 @@ export {
   renderBlackjackAll,
   renderBlackjackHudAndTable,
   renderBlackjackSidePanels,
+  renderSharedCasinoHeader,
   syncBlackjackMasteryChips,
 };

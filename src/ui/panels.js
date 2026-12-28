@@ -2,7 +2,7 @@ import { applyAstralTripleChain, applyFeatureTransformsToGrid } from '../bonuses
 import { SolisBlackjack as BJ } from '../casino/blackjack-engine.js';
 import { sfx, syncWakeLock, triggerHaptic } from '../core/audio.js';
 import { dom, makeInitialGridForEra, runtime, setText } from '../core/dom.js';
-import { CABINET_SKINS, LIVE_BASE_STRIPS, LIVE_FS_STRIPS, LIVE_MATH, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActiveChallenge, getActivePatron, getAstralCost, getAutoIntervalMs, getBonusBuyDefs, getBonusSpeed, getEffAutoLevel, getEffectivePopPermille, getEffectiveStake, getEraMasteryBonusMult, getEraMilestone, getEraThreshold, getGlobalPermMult, getHotStreakMult, getLiveActiveMult, getMasteredEraCount, getMeta, getPB, getPassiveRateForEra, getPendingPantheonPts, getPendingShards, getRegularSpinSpeed, getStakeBase, getTotalMasteryRanks, getTributeBonusPct, getTrophyCount, getUnspentCraftTokens, getVipBonuses, hasMastery, hasP1, hasP2, hasP3, isAutoBuyUnlocked, isAutoClaimUnlocked, isAutoPatronUnlocked, isCabinetSkinUnlocked, isPrestigeReady, rebuildLiveStripsAndMath, unlockedVesselKeys } from '../core/economy.js';
+import { CABINET_SKINS, LIVE_BASE_STRIPS, LIVE_FS_STRIPS, LIVE_MATH, activeVolatility, canBuildWonder, eraCfg, eraHelpers, eraId, eraMeta, eraVolModes, getActiveChallenge, getActivePatron, getAstralCost, getAutoIntervalMs, getBonusBuyDefs, getBonusSpeed, getEffAutoLevel, getEffectivePopPermille, getEffectiveStake, getEraMasteryBonusMult, getEraMilestone, getEraThreshold, getGlobalPermMult, getHotStreakMult, getLiveActiveMult, getMasteredEraCount, getMeta, getMultiplierBreakdown, getPB, getPassiveRateForEra, getPendingPantheonPts, getPendingShards, getRegularSpinSpeed, getStakeBase, getTotalMasteryRanks, getTrophyCount, getUnspentCraftTokens, getVipBonuses, hasMastery, hasP1, hasP2, hasP3, isAutoBuyUnlocked, isAutoClaimUnlocked, isAutoPatronUnlocked, isCabinetSkinUnlocked, isPrestigeReady, rebuildLiveStripsAndMath, unlockedVesselKeys } from '../core/economy.js';
 import { uiHooks } from '../core/hooks.js';
 import { fmtNum, getSaveSlotMeta, rootState, saveState, scheduleSaveState, setActiveEraState, state } from '../core/state.js';
 import { playCelebration } from '../engine/celebrations.js';
@@ -10,7 +10,7 @@ import { abortActiveSpinOrBonus, applyFxModeUI, checkTrophies, getActiveBountyDe
 import { resetBaseModeHeader, showCabinetOverlay, syncMobileBonusBanner, updateSmartStopsUI } from '../engine/overlays.js';
 import { buildGrid, clearFxOverlay, drawActiveOrbPrize, hideCascadeMultPill, hideSymbolPopover, rebuildEraAmbience, renderStaticGrid, sampleStops, setAmbienceIntensity } from '../engine/reels.js';
 import { SolisEras as E } from '../eras/index.js';
-import { ASTRAL_PERKS, BIT_B, BIT_G, BIT_R, ERA_META, ERA_ORDER, ERA_WONDERS, FEATURE_INFO, JACKPOTS, MASTERY_CHALLENGES, MID_POP_EXTRA_SPINS, PANTHEON_NODES, PATRON_GODS, POP_INIT_FS, SCATTER_FS_INIT, SCATTER_FS_RETRIG, SOLAR_RELIC_DEFS, TROPHY_DEFS, VOLATILITY_MODES, computeBulkBuy, csprngInt, evaluateWaysGrid, getMasteryChallenge, getSanctumCost } from '../math/index.js';
+import { ASTRAL_PERKS, BIT_B, BIT_G, BIT_R, ERA_META, ERA_ORDER, ERA_WONDERS, FEATURE_INFO, JACKPOTS, MASTERY_CHALLENGES, MID_POP_EXTRA_SPINS, PANTHEON_NODES, PATRON_GODS, POP_INIT_FS, SCATTER_FS_INIT, SCATTER_FS_RETRIG, SOLAR_RELIC_DEFS, TROPHY_DEFS, VOLATILITY_MODES, computeBulkBuy, csprngInt, evaluateWaysGrid, getMasteryChallenge } from '../math/index.js';
 
 function updateSpeedDialsUI() {
   const rSpd = getRegularSpinSpeed();
@@ -172,7 +172,7 @@ function updateEraSwitcherUI() {
   if (dom.eraBtnBlackjack && dom.eraSubBlackjack) {
     const bj = rootState.blackjack;
     const unlocked = Boolean(bj && bj.unlocked);
-    const active = Boolean(rootState.inBlackjack && rootState.casinoGame !== 'videopoker' && rootState.casinoGame !== 'roulette' && unlocked);
+    const active = Boolean(rootState.inBlackjack && !['videopoker', 'roulette', 'baccarat', 'craps'].includes(rootState.casinoGame) && unlocked);
     dom.eraBtnBlackjack.classList.toggle('active', active);
     dom.eraBtnBlackjack.classList.toggle('locked', !unlocked);
     const tEl = dom.eraBtnBlackjack.querySelector('.era-tab-title');
@@ -205,9 +205,38 @@ function updateEraSwitcherUI() {
     else if (active) setText(dom.eraSubRoulette, 'Wheel Active');
     else setText(dom.eraSubRoulette, `${fmtNum(bj.chips, 0)} Chips`);
   }
+  if (dom.eraBtnBaccarat && dom.eraSubBaccarat) {
+    const bj = rootState.blackjack;
+    const unlocked = Boolean(bj && bj.unlocked);
+    const active = Boolean(rootState.inBlackjack && rootState.casinoGame === 'baccarat' && unlocked);
+    dom.eraBtnBaccarat.classList.toggle('active', active);
+    dom.eraBtnBaccarat.classList.toggle('locked', !unlocked);
+    const tEl = dom.eraBtnBaccarat.querySelector('.era-tab-title');
+    if (tEl) setText(tEl, unlocked ? 'XIII. Baccarat' : 'XIII. Baccarat 🔒');
+    if (!unlocked) setText(dom.eraSubBaccarat, 'Modern P4');
+    else if (active) setText(dom.eraSubBaccarat, 'Salon Active');
+    else setText(dom.eraSubBaccarat, `${fmtNum(bj.chips, 0)} Chips`);
+  }
+  if (dom.eraBtnCraps && dom.eraSubCraps) {
+    const bj = rootState.blackjack;
+    const unlocked = Boolean(bj && bj.unlocked);
+    const active = Boolean(rootState.inBlackjack && rootState.casinoGame === 'craps' && unlocked);
+    dom.eraBtnCraps.classList.toggle('active', active);
+    dom.eraBtnCraps.classList.toggle('locked', !unlocked);
+    const tEl = dom.eraBtnCraps.querySelector('.era-tab-title');
+    if (tEl) setText(tEl, unlocked ? 'XIV. Craps' : 'XIV. Craps 🔒');
+    if (!unlocked) setText(dom.eraSubCraps, 'Modern P4');
+    else if (active) setText(dom.eraSubCraps, 'Dice Active');
+    else setText(dom.eraSubCraps, `${fmtNum(bj.chips, 0)} Chips`);
+  }
   if (dom.eraPickerTitle && dom.eraPickerSub) {
     if (rootState.inBlackjack) {
-      setText(dom.eraPickerTitle, rootState.casinoGame === 'videopoker' ? 'XI. Video Poker' : rootState.casinoGame === 'roulette' ? 'XII. Roulette' : 'X. Blackjack');
+      const cTitle = rootState.casinoGame === 'videopoker' ? 'XI. Video Poker'
+        : rootState.casinoGame === 'roulette' ? 'XII. Roulette'
+          : rootState.casinoGame === 'baccarat' ? 'XIII. Baccarat'
+            : rootState.casinoGame === 'craps' ? 'XIV. Craps'
+              : 'X. Blackjack';
+      setText(dom.eraPickerTitle, cTitle);
       setText(dom.eraPickerSub, `${fmtNum(rootState.blackjack?.chips || 0, 0)} Chips`);
     } else {
       const curId = eraId();
@@ -335,6 +364,7 @@ function switchEra(targetId) {
   runtime.activeFeatureMask = 0;
   runtime.activeRuneSpots = null;
   runtime.pendingVolatility = null;
+  runtime.sessionLuck = { spins: 0, totalStake: 0, totalWin: 0, spinsSinceHold: 0, spinsSinceFs: 0, recentMults: [] };
   runtime.currentGrid = makeInitialGridForEra(targetId);
 
   rebuildLiveStripsAndMath({ eraSwitch: true, immediate: true });
@@ -358,7 +388,6 @@ function switchEra(targetId) {
   dom.winCalloutBar.classList.remove('has-win');
   dom.winTallyNum.textContent = '0';
   dom.winTickerMsg.textContent = `Welcome to ${ERA_META[targetId].name} — click SPIN REELS or hover any symbol to inspect live payouts!`;
-  dom.winTickerStops.textContent = '';
   dom.cabinetOuter.classList.remove('era-switch-anim');
   void dom.cabinetOuter.offsetWidth;
   dom.cabinetOuter.classList.add('era-switch-anim');
@@ -419,9 +448,7 @@ function updateTabNotificationDots() {
   if (dom.mobDotCraft) dom.mobDotCraft.className = craftDotCls;
 
   const pReady = isPrestigeReady();
-  const nextSanctum = eraCfg().sanctums[state.sanctumUnlocked + 1];
-  const sanctumAffordable = Boolean(nextSanctum && state.credits >= getSanctumCost(nextSanctum, state.highestSanctumEver));
-  const pDotCls = 'tab-dot' + (pReady ? ' dot-blue' : sanctumAffordable ? ' dot-gold' : '');
+  const pDotCls = 'tab-dot' + (pReady ? ' dot-blue' : '');
   dom.dotPrestige.className = pDotCls;
   dom.tabPrestigeBtn.classList.toggle('ready-glow', pReady);
   if (dom.mobDotPrestige) dom.mobDotPrestige.className = pDotCls;
@@ -492,15 +519,17 @@ function updateSpinDeckUI() {
   dom.volStatusTitle.textContent = qVm
     ? `VOLATILITY · ${curVm.name.toUpperCase()} → ${qVm.name.toUpperCase()} NEXT`
     : `VOLATILITY · ${curVm.name.toUpperCase()} (${curVm.tag})`;
-  dom.totalMultReadout.textContent = `Total Mult: ${fmtNum(getLiveActiveMult(), 2)}×`;
+  dom.totalMultReadout.textContent = `Total Mult: ${fmtNum(getLiveActiveMult(), 2)}× ▾`;
 
   const sm = getHotStreakMult(runtime.hotStreak);
   dom.chipStreak.textContent = runtime.hotStreak >= 2 ? `Hot Streak: ${runtime.hotStreak} (${sm.toFixed(2)}×)` : `Hot Streak: ${runtime.hotStreak}`;
   dom.chipStreak.className = runtime.hotStreak >= 2 ? 'buff-chip streak' : 'buff-chip';
   if (runtime.phase === 'IDLE') setAmbienceIntensity(runtime.hotStreak >= 2);
-  dom.chipTrophy.textContent = `Trophies: +${getTrophyCount() * 4}%`;
+  // Passive multipliers live inside the clickable Total Mult breakdown popover
+  if (dom.chipTrophy) dom.chipTrophy.style.display = 'none';
   if (dom.bonusBuyRow && hasP1()) {
     const bbDefs = getBonusBuyDefs(eraId());
+    const vouchers = rootState.resortHub?.freeBonusVouchers || 0;
     const btnMap = { hold: dom.btnBonusBuyHold, fs: dom.btnBonusBuyFs, super: dom.btnBonusBuySuper };
     for (const d of bbDefs) {
       const btn = btnMap[d.id];
@@ -508,30 +537,16 @@ function updateSpinDeckUI() {
       const unlocked = state.ascensions >= d.minP;
       btn.style.display = unlocked ? 'inline-flex' : 'none';
       if (unlocked) {
-        const canAff = runtime.phase === 'IDLE' && state.credits >= d.cost;
+        const canAff = runtime.phase === 'IDLE' && (vouchers > 0 || state.credits >= d.cost);
         btn.disabled = !canAff;
         btn.classList.toggle('can-buy', canAff);
-        setText(btn, `${d.label} · ${fmtNum(d.cost)}`);
+        setText(btn, vouchers > 0 ? `${d.label} · FREE (🎁)` : `${d.label} · ${fmtNum(d.cost)}`);
       }
     }
   }
 
-  const tribPct = getTributeBonusPct();
-  dom.chipTribute.style.display = tribPct > 0 ? 'inline-block' : 'none';
-  if (tribPct > 0) {
-    dom.chipTribute.className = 'buff-chip streak';
-    dom.chipTribute.textContent = `Era Tribute: +${tribPct}%`;
-  }
-
-  const vip = getVipBonuses();
-  if (dom.chipVipEmpire) {
-    const showVip = vip.slotPayMult > 1.001;
-    dom.chipVipEmpire.style.display = showVip ? 'inline-block' : 'none';
-    if (showVip) {
-      dom.chipVipEmpire.className = 'buff-chip streak';
-      dom.chipVipEmpire.textContent = `👑 VIP: ${vip.slotPayMult.toFixed(2)}×`;
-    }
-  }
+  if (dom.chipTribute) dom.chipTribute.style.display = 'none';
+  if (dom.chipVipEmpire) dom.chipVipEmpire.style.display = 'none';
   if (dom.chipChallenge) {
     const actCh = getActiveChallenge(state);
     const showCh = state.ascensions >= 5 && actCh.id !== 'none';
@@ -908,7 +923,6 @@ function renderUpgrades(forceRebuild = false) {
 
 function patchPrestigeTabInPlace() {
   const id = eraId();
-  const cfg = eraCfg();
   const meta = eraMeta();
   const thresh = getEraThreshold();
   const gate = getEraMilestone();
@@ -941,21 +955,6 @@ function patchPrestigeTabInPlace() {
       ? `ASCEND (+${fmtNum(pending, 0)} Shards · +${panPts} Pantheon Pts)`
       : (!crMet && !featMet ? 'Complete Credits & Milestone Gate' : !crMet ? `Earn ${fmtNum(thresh)} Run ${meta.currencyShort}` : `Complete: ${gate.label}`);
     if (dom.btnAscend.textContent !== ascTxt) dom.btnAscend.textContent = ascTxt;
-  }
-
-  // Patch Sanctum unlock button affordability in-place without rebuilding DOM
-  const nextSanctumBtn = dom.sanctumList.querySelector('[data-unlock-sanctum]');
-  if (nextSanctumBtn) {
-    const sid = Number(nextSanctumBtn.dataset.unlockSanctum);
-    const s = cfg.sanctums[sid];
-    if (s) {
-      const cost = getSanctumCost(s, state.highestSanctumEver);
-      const canUnlock = state.credits >= cost;
-      if (nextSanctumBtn.disabled !== !canUnlock) nextSanctumBtn.disabled = !canUnlock;
-      nextSanctumBtn.classList.toggle('can-buy', canUnlock);
-      const card = nextSanctumBtn.closest('.upg-card');
-      if (card) card.classList.toggle('affordable', canUnlock);
-    }
   }
 
   // Patch Mastery Relics & Astral Perks affordability in-place
@@ -1204,32 +1203,9 @@ function setVolatility(mode) {
 }
 
 function renderCraftTab() {
-  const vol = activeVolatility();
-  const qVol = runtime.pendingVolatility;
-  const extremeUnlocked = hasP1();
   const cfg = eraCfg();
   const cols = eraMeta().cols;
   const allReels = Array.from({ length: cols }, (_, i) => i);
-  const vm = eraVolModes();
-
-  dom.volCardMedium.classList.toggle('active', vol === 'medium');
-  dom.volCardHigh.classList.toggle('active', vol === 'high');
-  dom.volCardExtreme.classList.toggle('active', vol === 'extreme');
-  dom.volCardMedium.classList.toggle('vol-queued', qVol === 'medium');
-  dom.volCardHigh.classList.toggle('vol-queued', qVol === 'high');
-  dom.volCardExtreme.classList.toggle('vol-queued', qVol === 'extreme');
-  dom.volCardExtreme.classList.toggle('locked-vol', !extremeUnlocked);
-
-  const syncVolCard = (card, meta, locked, isQueued) => {
-    if (!card || !meta) return;
-    const tagEl = card.querySelector('.vol-card-tag');
-    const descEl = card.querySelector('.vol-card-desc');
-    if (tagEl) tagEl.textContent = locked ? 'PRESTIGE I 🔒' : (isQueued ? `NEXT SPIN · ${meta.tag}` : meta.tag);
-    if (descEl) descEl.innerHTML = meta.desc;
-  };
-  syncVolCard(dom.volCardMedium, vm.medium, false, qVol === 'medium');
-  syncVolCard(dom.volCardHigh, vm.high, false, qVol === 'high');
-  syncVolCard(dom.volCardExtreme, vm.extreme, !extremeUnlocked, qVol === 'extreme');
 
   const tok = getUnspentCraftTokens();
   if (dom.craftPresetsBar) {
@@ -1386,24 +1362,6 @@ function renderPrestigeTab() {
         </button></div>`;
     }).join('');
   }
-
-  dom.sanctumList.innerHTML = cfg.sanctums.map((s) => {
-    const unlocked = s.id <= state.sanctumUnlocked, active = s.id === state.activeSanctum;
-    const isNext = s.id === state.sanctumUnlocked + 1;
-    const cost = getSanctumCost(s, state.highestSanctumEver);
-    const discounted = s.id > 0 && s.id <= state.highestSanctumEver;
-    const canUnlock = isNext && state.credits >= cost;
-    let btnHtml = '';
-    if (active) btnHtml = `<button class="buy-btn" type="button" disabled>ACTIVE</button>`;
-    else if (unlocked) btnHtml = `<button class="buy-btn can-buy" data-enter-sanctum="${s.id}" type="button">ENTER</button>`;
-    else if (isNext) btnHtml = `<button class="buy-btn${canUnlock ? ' can-buy' : ''}" data-unlock-sanctum="${s.id}" type="button" ${canUnlock ? '' : 'disabled'}>${fmtNum(cost, 0)}</button>`;
-    else btnHtml = `<button class="buy-btn" type="button" disabled>LOCKED</button>`;
-    return `<div class="upg-card${active ? ' maxed' : canUnlock ? ' affordable' : ''}">
-      <div class="upg-meta">
-        <div class="upg-head"><span class="upg-name">${s.name}</span><span class="upg-lvl">${s.mult}×${discounted ? ' (-40%)' : ''}</span></div>
-        <div class="upg-desc">${s.desc}</div>
-      </div>${btnHtml}</div>`;
-  }).join('');
 
   dom.astralList.innerHTML = ASTRAL_PERKS.filter((a) => !a.minMastery || hasMastery()).map((a) => {
     const lvl = state.astral[a.id] || 0, maxed = lvl >= a.max, cost = getAstralCost(a);
@@ -1611,6 +1569,7 @@ async function performAscension() {
   runtime.bountyBuffUntil = 0;
   runtime.wasPrestigeReady = false;
   runtime.sessionPoints = [0];
+  runtime.sessionLuck = { spins: 0, totalStake: 0, totalWin: 0, spinsSinceHold: 0, spinsSinceFs: 0, recentMults: [] };
 
   rebuildLiveStripsAndMath({ eraSwitch: true, immediate: true });
   applyEraLayoutAndTheme();
@@ -1678,6 +1637,96 @@ function renderLiveMathTab() {
       <td class="num" style="color:#9e8d73;">${cnt('BLANK')}</td>
     </tr>`;
   }).join('');
+  renderSessionLuckMeter();
+}
+
+function renderMultiplierBreakdown() {
+  if (!dom.multBreakdownList) return;
+  const bd = getMultiplierBreakdown();
+  const rows = bd.items.length
+    ? bd.items.map((it) => `<div class="mbp-row${it.active ? ' live' : ''}"><span>${it.label}</span><span>${it.val.toFixed(2)}×</span></div>`).join('')
+    : '<div class="mbp-row"><span>Base Stake</span><span>1.00×</span></div>';
+  dom.multBreakdownList.innerHTML = `${rows}<div class="mbp-row total"><span>TOTAL ACTIVE</span><span>${fmtNum(bd.total, 2)}×</span></div>`;
+}
+
+function renderSessionLuckMeter() {
+  const luck = runtime.sessionLuck || { spins: 0, totalStake: 0, totalWin: 0, spinsSinceHold: 0, spinsSinceFs: 0, recentMults: [] };
+  const theory = LIVE_MATH ? LIVE_MATH.rawRtp * 100 : 0;
+  const actual = luck.spins > 0 && luck.totalStake > 0 ? (luck.totalWin / luck.totalStake) * 100 : null;
+  const delta = actual !== null ? actual - theory : 0;
+  if (dom.luckActualRtp) setText(dom.luckActualRtp, actual !== null ? `${actual.toFixed(1)}%` : '—');
+  if (dom.luckExpectedRtp) setText(dom.luckExpectedRtp, `${theory.toFixed(1)}%`);
+  if (dom.luckDeltaBadge) {
+    if (actual === null || luck.spins < 3) {
+      dom.luckDeltaBadge.className = 'luck-delta-badge';
+      setText(dom.luckDeltaBadge, `Warming up (${luck.spins}/3)`);
+    } else if (delta >= 2) {
+      dom.luckDeltaBadge.className = 'luck-delta-badge hot';
+      setText(dom.luckDeltaBadge, `🔥 HOT +${delta.toFixed(1)}%`);
+    } else if (delta <= -2) {
+      dom.luckDeltaBadge.className = 'luck-delta-badge cold';
+      setText(dom.luckDeltaBadge, `❄ COLD ${delta.toFixed(1)}%`);
+    } else {
+      dom.luckDeltaBadge.className = 'luck-delta-badge';
+      setText(dom.luckDeltaBadge, `ON THEORY (${delta >= 0 ? '+' : ''}${delta.toFixed(1)}%)`);
+    }
+  }
+  if (dom.luckSinceHold) setText(dom.luckSinceHold, `${luck.spinsSinceHold} sp`);
+  if (dom.luckSinceFs) setText(dom.luckSinceFs, `${luck.spinsSinceFs} sp`);
+  if (dom.railLuckVal) setText(dom.railLuckVal, actual !== null && luck.spins >= 3 ? `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}%` : '—');
+  if (dom.railDroughtVal) setText(dom.railDroughtVal, `${Math.max(luck.spinsSinceHold, luck.spinsSinceFs)} sp`);
+
+  if (dom.luckSparkSvg) {
+    const arr = luck.recentMults || [];
+    if (!arr.length) {
+      dom.luckSparkSvg.innerHTML = '<text x="160" y="32" text-anchor="middle" fill="#6b7280" font-size="10" font-family="monospace">Spin reels to populate luck distribution</text>';
+    } else {
+      const W = 320, H = 56;
+      const bw = Math.max(3, (W - 8) / Math.max(arr.length, 20));
+      const maxM = Math.max(3, ...arr);
+      dom.luckSparkSvg.innerHTML = arr.map((m, i) => {
+        const h = Math.max(2, (Math.min(m, maxM) / maxM) * (H - 8));
+        const x = 4 + i * bw;
+        const color = m >= 5 ? '#fde047' : m >= 1 ? '#4ade80' : m > 0 ? '#60a5fa' : 'rgba(255,255,255,0.12)';
+        return `<rect x="${x.toFixed(1)}" y="${(H - 4 - h).toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${color}"/>`;
+      }).join('');
+    }
+  }
+}
+
+function openEraRulesModal() {
+  if (!dom.eraRulesModal || !dom.eraRulesTitle || !dom.eraRulesBody) return;
+  const meta = eraMeta();
+  const cfg = eraCfg();
+  const ladder = cfg.prestigeLadder || [];
+  const pays = cfg.paytable || cfg.pays || {};
+  const payRows = Object.entries(pays).slice(0, 12).map(([sym, arr]) => {
+    const nums = Array.isArray(arr)
+      ? arr.filter((v) => typeof v === 'number')
+      : (arr && typeof arr === 'object'
+        ? Object.values(arr).filter((v) => typeof v === 'number')
+        : (typeof arr === 'number' ? [arr] : []));
+    if (!nums.length) return '';
+    const top = Math.max(...nums);
+    const label = cfg.symNames?.[sym] || sym;
+    return `<div class="er-sym-item"><span>${label}</span><strong style="color:#fde047;">${top.toFixed(2)}×</strong></div>`;
+  }).filter(Boolean).join('');
+  dom.eraRulesTitle.textContent = `${meta.roman}. ${meta.name} (${meta.cols}×${meta.rows})`;
+  dom.eraRulesBody.innerHTML = `
+    <div class="er-box">
+      <h4>Core Mechanic · ${meta.waysLabel}</h4>
+      <div>${eraVolModes().medium?.desc || 'Authentic Web Crypto CSPRNG ways evaluation with zero-cost incremental spins.'}</div>
+    </div>
+    ${payRows ? `<div class="er-box"><h4>Top Symbol Multipliers (Full-Reel Match)</h4><div class="er-sym-grid">${payRows}</div></div>` : ''}
+    <div class="er-box">
+      <h4>Bonus &amp; Mastery Unlocks</h4>
+      ${ladder.map((l) => `<div style="margin-bottom:4px;"><strong style="color:#7dd3fc;">P${l.tier} — ${l.title}:</strong> ${l.short || l.desc}</div>`).join('')}
+    </div>
+    <div class="er-box">
+      <h4>Special Volatility Rules</h4>
+      <div><strong>Medium:</strong> Balanced ways &amp; Hot Streaks. · <strong>High:</strong> Blanks replace lows, bigger top hits. · <strong>Extreme (P1+):</strong> Bonus symbols only in Base, ~2× bonus odds &amp; <strong>2.2× Bonus Payouts</strong>!</div>
+    </div>`;
+  dom.eraRulesModal.classList.add('open');
 }
 
 function runLive25kVerifier() {
@@ -1861,7 +1910,7 @@ function renderSessionChartAndHistory() {
     const hits = rootState.bigHits || [];
     const hitsHtml = !hits.length
       ? `<div style="font-size:11px;color:#9d8c70;padding:8px 10px;border:1px dashed var(--border-stone);border-radius:8px;text-align:center;">Land a Big Win (5%+ Prestige Goal) or complete any Bonus Round to populate your Hall of Hits!</div>`
-      : hits.map((h) => {
+      : hits.map((h, i) => {
         const cls = h.kind === 'jackpot' ? 'hit-jackpot' : h.kind === 'bonus' ? 'hit-bonus' : '';
         return `<div class="big-hit-row ${cls}">
           <div class="big-hit-left">
@@ -1871,6 +1920,7 @@ function renderSessionChartAndHistory() {
           <div class="big-hit-right">
             <span class="big-hit-amt">+${fmtNum(h.amount)} ${h.short || 'cr'}</span>
             <span class="big-hit-pct">${(h.pct || 0).toFixed(1)}%</span>
+            <button class="hof-card-btn" type="button" data-slot-card="${i}" title="Save Trophy Card PNG">📷</button>
           </div>
         </div>`;
       }).join('');
@@ -1919,19 +1969,6 @@ function applyHapticsUI() {
   const on = rootState.hapticsOn !== false;
   setText(dom.btnHaptics, on ? 'Haptics: On' : 'Haptics: Off');
   dom.btnHaptics.classList.toggle('active', on);
-}
-
-function applyWidescreenLayoutUI() {
-  const mode = (rootState.widescreenMode === 'wide' || rootState.widescreenMode === 'classic') ? rootState.widescreenMode : 'auto';
-  if (dom.app) {
-    dom.app.classList.toggle('layout-wide', mode === 'wide');
-    dom.app.classList.toggle('layout-classic', mode === 'classic');
-  }
-  if (dom.btnWidescreenMode) {
-    const label = mode === 'wide' ? 'Layout: Wide' : mode === 'classic' ? 'Layout: Classic' : 'Layout: Auto';
-    setText(dom.btnWidescreenMode, label);
-    dom.btnWidescreenMode.classList.toggle('active', mode !== 'auto');
-  }
 }
 
 let lastRailErasHtml = '';
@@ -2011,6 +2048,7 @@ function renderDesktopTelemetryRail() {
       dom.railRecentHits.innerHTML = html;
     }
   }
+  renderSessionLuckMeter();
 }
 
 function checkOfflineProgress() {
@@ -2087,7 +2125,6 @@ export {
   applyHapticsUI,
   applyProgressiveRevealUI,
   applyVolatilityNow,
-  applyWidescreenLayoutUI,
   buildWonder,
   buyAllAffordableUpgrades,
   buyPantheonNode,
@@ -2095,6 +2132,7 @@ export {
   centerActiveEraTab,
   checkOfflineProgress,
   closeEraPicker,
+  openEraRulesModal,
   patchPantheonTabInPlace,
   patchPrestigeTabInPlace,
   patchUpgradeCardsInPlace,
@@ -2103,11 +2141,13 @@ export {
   renderCraftTab,
   renderDesktopTelemetryRail,
   renderLiveMathTab,
+  renderMultiplierBreakdown,
   renderPantheonTab,
   renderPatronBar,
   renderPrestigeTab,
   renderSaveSlots,
   renderSessionChartAndHistory,
+  renderSessionLuckMeter,
   renderStats,
   renderTrophies,
   renderUpgrades,

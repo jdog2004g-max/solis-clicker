@@ -815,16 +815,6 @@ const UPGRADE_DEFS = [
     effectText: (lvl) => `${Math.pow(1.22, lvl).toFixed(2)}× → ${Math.pow(1.22, lvl + 1).toFixed(2)}× All Orbs & Jackpots`,
   },
   {
-    id: 'autoClaim', minPrestige: 1, cat: 'AUTO', name: 'Auto-Claim Bounties', max: 1,
-    baseCost: 2400, growth: 1,
-    effectText: (lvl) => lvl ? 'Unlocked — toggle on Bounty card!' : 'Unlocks automatic Bounty claiming for Egypt',
-  },
-  {
-    id: 'autoBuy', minPrestige: 1, cat: 'AUTO', name: 'Auto-Buy Upgrades', max: 1,
-    baseCost: 6500, growth: 1,
-    effectText: (lvl) => lvl ? 'Unlocked — toggle in Upgrades bar!' : 'Unlocks automatic cheapest-upgrade buying for Egypt',
-  },
-  {
     id: 'addRelics', minPrestige: 2, cat: 'MATH', name: 'Relic Shrine (+Craft Relic)', max: 6,
     baseCost: 6500, growth: 4.90,
     effectText: (lvl) => `+${lvl} → +${lvl + 1} crafted Bonus Relics (choose reel in Craft tab!)`,
@@ -838,11 +828,6 @@ const UPGRADE_DEFS = [
     id: 'vesselPower', minPrestige: 2, cat: 'BONUS', name: 'Sanctum Vessel Empowerment', max: 6,
     baseCost: 9500, growth: 4.60,
     effectText: (lvl) => `Sapphire ${(2.5 + lvl * 0.75).toFixed(2)}× · FS Ways ${(1 + lvl * 0.35).toFixed(2)}× · Em +${4 + lvl}sp · Ru ${1 + Math.floor((lvl + 1) / 3)}W`,
-  },
-  {
-    id: 'fastBonus', minPrestige: 2, cat: 'BONUS', name: 'Fast-Bonus Automator', max: 1,
-    baseCost: 65000, growth: 1,
-    effectText: (lvl) => lvl ? 'Unlocked — toggle in header!' : 'Optional instant bonus-resolve toggle',
   },
 ];
 
@@ -895,6 +880,12 @@ const TROPHY_DEFS = [
   { id: 'tBonusBuy1',     name: 'High-Roller Buy-In', desc: 'Purchase any Slot Bonus Buy.',                      check: (s, rs) => (rs?.bonusBuysTotal || 0) >= 1 },
   { id: 'tMission3',      name: 'Solis VIP Concierge', desc: 'Complete 3 Cross-Wing VIP Missions.',              check: (s, rs) => (rs?.resortHub?.missionsCompleted || 0) >= 3 },
   { id: 'tMegabucks1',    name: 'Megabucks Winner',   desc: 'Spin the High-Roller Prize Wheel or hit Megabucks.', check: (s, rs) => (rs?.resortHub?.wheelSpins || 0) >= 1 || (rs?.resortHub?.megabucksWins || 0) >= 1 },
+  { id: 'tBcHand1',       name: 'Punto Banco Debut',  desc: 'Complete your first VIP Baccarat hand.',            check: (s, rs) => (rs?.baccarat?.stats?.hands || 0) >= 1 },
+  { id: 'tBcSide1',       name: 'Dragon & Lightning', desc: 'Hit a Dragon 7, Panda 8, or Lightning win in Baccarat.', check: (s, rs) => ((rs?.baccarat?.stats?.dragon7s || 0) + (rs?.baccarat?.stats?.panda8s || 0) + (rs?.baccarat?.stats?.lightningHits || 0)) >= 1 },
+  { id: 'tCrRoll1',       name: 'Shooter Coming Out', desc: 'Roll the dice in Grand VIP Craps.',                 check: (s, rs) => (rs?.craps?.stats?.rolls || 0) >= 1 },
+  { id: 'tCrPoint1',      name: 'Hot Shooter',        desc: 'Make a Point or hit a Hardway in VIP Craps.',       check: (s, rs) => ((rs?.craps?.stats?.pointsMade || 0) + (rs?.craps?.stats?.hardways || 0)) >= 1 },
+  { id: 'tClubSilver',    name: 'Silver Select VIP',  desc: 'Reach Silver Select (500 pts) in the Players Club.', check: (s, rs) => (rs?.resortHub?.clubPoints || 0) >= 500 },
+  { id: 'tClubNoir',      name: 'Obsidian Noir Legend', desc: 'Reach Obsidian Noir (35K pts) in the Players Club.', check: (s, rs) => (rs?.resortHub?.clubPoints || 0) >= 35000 },
 ];
 
 const MASTERY_CHALLENGES = [

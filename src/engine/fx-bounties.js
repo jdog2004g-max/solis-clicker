@@ -401,6 +401,75 @@ function renderBountyCard() {
   uiHooks.renderDesktopTelemetryRail();
 }
 
+function exportTrophyCardPNG(hit = {}) {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 800;
+    canvas.height = 420;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const grad = ctx.createLinearGradient(0, 0, 800, 420);
+    grad.addColorStop(0, '#16110b');
+    grad.addColorStop(0.5, '#271d10');
+    grad.addColorStop(1, '#0e0a06');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 800, 420);
+
+    ctx.strokeStyle = '#f5d061';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(14, 14, 772, 392);
+    ctx.strokeStyle = 'rgba(245, 208, 97, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(24, 24, 752, 372);
+
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 20px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('SOLIS CLICKER · HALL OF FAME SNAPSHOT', 400, 68);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 17px monospace';
+    ctx.fillText(String(hit.era || eraMeta().name).toUpperCase(), 400, 102);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 34px Georgia, serif';
+    ctx.fillText(String(hit.label || 'BIG WIN!').slice(0, 32), 400, 160);
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 58px monospace';
+    ctx.fillText(String(hit.amountText || (hit.amount != null ? `+${fmtNum(hit.amount)}` : '+WIN')), 400, 236);
+
+    if (hit.sub || hit.mult) {
+      ctx.fillStyle = '#86efac';
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText(String(hit.sub || `${hit.mult}× STAKE`), 400, 278);
+    }
+
+    const chips = Array.isArray(hit.breakdown) ? hit.breakdown.slice(0, 5) : [];
+    if (chips.length) {
+      ctx.font = '14px monospace';
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText(chips.map((c) => `${c.label}: ${typeof c.val === 'number' ? `${c.val.toFixed(2)}×` : c.val}`).join('  ·  ').slice(0, 95), 400, 324);
+    }
+
+    ctx.fillStyle = '#b8a68a';
+    ctx.font = '13px monospace';
+    ctx.fillText(new Date(hit.ts || Date.now()).toLocaleString(), 400, 368);
+
+    const url = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `solis-hit-${Date.now()}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('Snapshot Saved!', 'Downloaded your Hall-of-Fame Trophy Card PNG.');
+  } catch {
+    showToast('Export Failed', 'Could not generate Trophy Card PNG in this browser.');
+  }
+}
+
 export {
   abortActiveSpinOrBonus,
   abortablePromise,
@@ -412,6 +481,7 @@ export {
   checkTrophies,
   claimBounty,
   cleanupTransientFx,
+  exportTrophyCardPNG,
   getActiveBountyDef,
   getActiveFxParticles,
   getBonusMode,

@@ -6,6 +6,7 @@
    ========================================================================= */
 import { SolisBlackjack as BJ } from './blackjack-engine.js';
 import { SolisVideoPoker as VP } from './videopoker-engine.js';
+import { getDailyGrandEvent } from './resort-engine.js';
 import { sfx, triggerHaptic } from '../core/audio.js';
 import { dom, runtime, setText } from '../core/dom.js';
 import { uiHooks } from '../core/hooks.js';
@@ -176,8 +177,17 @@ function enterVideoPoker(opts = {}) {
     showToast('Spin In Progress', 'Wait for your Roulette spin to finish before switching to Video Poker!');
     return;
   }
+  if (uiHooks.isBaccaratBusy()) {
+    showToast('Squeeze In Progress', 'Reveal your Baccarat hand before switching to Video Poker!');
+    return;
+  }
+  if (uiHooks.isCrapsBusy()) {
+    showToast('Roll In Progress', 'Wait for your Craps roll to finish before switching to Video Poker!');
+    return;
+  }
   uiHooks.stopRouletteAutoTimer();
   uiHooks.refundBlackjackPendingBets();
+  uiHooks.refundCrapsPendingBets();
   if (runtime.phase !== 'IDLE') abortActiveSpinOrBonus();
   if (runtime.activeScarabEl) { runtime.activeScarabEl.remove(); runtime.activeScarabEl = null; }
   clearMobileBonusBanner();
@@ -192,7 +202,9 @@ function enterVideoPoker(opts = {}) {
   if (dom.btnCasinoFloorBj) dom.btnCasinoFloorBj.classList.remove('active');
   if (dom.btnCasinoFloorVp) dom.btnCasinoFloorVp.classList.add('active');
   if (dom.btnCasinoFloorRl) dom.btnCasinoFloorRl.classList.remove('active');
-  const bjTablesActive = dom.bjWorkspace?.querySelector('#bjPaneTables.active, #rlPaneTables.active');
+  if (dom.btnCasinoFloorBc) dom.btnCasinoFloorBc.classList.remove('active');
+  if (dom.btnCasinoFloorCr) dom.btnCasinoFloorCr.classList.remove('active');
+  const bjTablesActive = dom.bjWorkspace?.querySelector('#bjPaneTables.active, #rlPaneTables.active, #bcPaneTables.active, #crPaneTables.active');
   if (bjTablesActive || !dom.bjWorkspace?.querySelector('.bj-pane.active')) {
     activateCasinoPane('vpPaneMachines');
   }
@@ -202,6 +214,7 @@ function enterVideoPoker(opts = {}) {
   if (!opts.silent) { sfx.unlock(); sfx.chipClink(); }
   saveState();
   updateEraSwitcherUI();
+  uiHooks.renderSharedCasinoHeader();
   renderVideoPokerAll();
   uiHooks.refreshCasinoSidePanels();
   uiHooks.renderResortHub();
@@ -584,9 +597,9 @@ function renderVideoPokerStats() {
   }
   if (dom.vpHallOfFame) {
     dom.vpHallOfFame.innerHTML = vp.bigHands.length
-      ? vp.bigHands.map((h) => `<div class="big-hit-row">
+      ? vp.bigHands.map((h, i) => `<div class="big-hit-row">
           <span><strong>${h.label}</strong> <small style="color:#a8a29e;">· ${h.variant} (${h.mode})</small></span>
-          <span class="big-hit-amt">+${fmtNum(h.payout, 0)}</span>
+          <span class="big-hit-amt">+${fmtNum(h.payout, 0)}<button class="hof-card-btn" type="button" data-vp-card="${i}" title="Save Trophy Card PNG">📷</button></span>
         </div>`).join('')
       : `<div class="kpi-empty">No big Video Poker hands recorded yet!</div>`;
   }
@@ -734,7 +747,8 @@ function vpDraw() {
   const denom = getActiveDenom();
   const vip = BJ.getVipCrossEraBonuses(bj);
 
-  const activeUx = getActiveUxMults(vp);
+  const baseUx = getActiveUxMults(vp);
+  const activeUx = getDailyGrandEvent().id === 'ultimateXFrenzy' ? baseUx.map((m) => Math.max(2, m)) : baseUx;
   const res = VP.resolveMultiHandDraw(vpRuntime.initialCards, vpRuntime.held, vpRuntime.baseDeckRemaining, {
     playCount: vp.activePlayCount,
     variantId: vp.activeVariant,
@@ -759,6 +773,8 @@ function vpDraw() {
   }
 
   vp.stats.hands = (vp.stats.hands || 0) + vp.activePlayCount;
+  uiHooks.recordCasinoWagerOutcome('videopoker', getCurrentDealBet(), res.totalPayout);
+  uiHooks.renderSharedCasinoHeader();
   uiHooks.recordResortActivity('vpHands', vp.activePlayCount, { wager: getCurrentDealBet() });
   if (res.totalPayout > 0) uiHooks.recordResortActivity('vpWins', res.winCount);
   if (res.isRoyal) uiHooks.recordResortActivity('vpRoyal', 1);
@@ -1111,6 +1127,14 @@ function bindVideoPokerEvents() {
         sfx.safeDialClick();
         saveState(); renderVideoPokerAll();
       }
+    });
+  }
+  if (dom.vpHallOfFame) {
+    dom.vpHallOfFame.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-vp-card]');
+      if (!btn) return;
+      const h = rootState.videopoker.bigHands?.[Number(btn.dataset.vpCard)];
+      if (h) uiHooks.exportTrophyCardPNG({ era: 'XI. VIP Video Poker', label: h.label, amount: h.payout, sub: `${h.variant} (${h.mode})`, ts: h.ts });
     });
   }
 }

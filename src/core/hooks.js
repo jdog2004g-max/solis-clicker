@@ -34,7 +34,7 @@ const uiHooks = {
   renderTrophies: noop,
   renderSessionChartAndHistory: noop,
 
-  // Blackjack, Video Poker, Lightning Roulette & Solis Resort controllers (implemented in src/casino/*-ui.js)
+  // Blackjack, Video Poker, Lightning Roulette, Baccarat, Craps & Solis Resort controllers
   enterBlackjack: noop,
   exitBlackjack: () => true,
   isBlackjackBusy: () => false,
@@ -48,6 +48,19 @@ const uiHooks = {
   renderRouletteAll: noop,
   isRouletteBusy: () => false,
   refreshRouletteTick: noop,
+  enterBaccarat: noop,
+  renderBaccaratAll: noop,
+  isBaccaratBusy: () => false,
+  refreshBaccaratTick: noop,
+  enterCraps: noop,
+  renderCrapsAll: noop,
+  isCrapsBusy: () => false,
+  refreshCrapsTick: noop,
+  refundCrapsPendingBets: noop,
+  renderSharedCasinoHeader: noop,
+  recordCasinoWagerOutcome: noop,
+  exportTrophyCardPNG: noop,
+  openEraRulesModal: noop,
   renderResortHub: noop,
   refreshResortHubTick: noop,
   recordResortActivity: noop,

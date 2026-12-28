@@ -8,6 +8,7 @@ import { clearMobileBonusBanner, scheduleMobileScrollLock } from '../engine/over
 import { hideSymbolPopover } from '../engine/reels.js';
 import { closeEraPicker } from '../ui/panels.js';
 import { SolisBlackjack as BJ } from './blackjack-engine.js';
+import { getDailyGrandEvent } from './resort-engine.js';
 import {
   RL_LIGHTNING_TIERS,
   RL_RULES,
@@ -86,7 +87,16 @@ function enterRoulette(opts = {}) {
     showToast('Finish Current Hand', 'Complete your active Video Poker hand before switching to Roulette!');
     return;
   }
+  if (uiHooks.isBaccaratBusy()) {
+    showToast('Squeeze In Progress', 'Reveal your Baccarat hand before switching to Roulette!');
+    return;
+  }
+  if (uiHooks.isCrapsBusy()) {
+    showToast('Roll In Progress', 'Wait for your Craps roll to finish before switching to Roulette!');
+    return;
+  }
   uiHooks.refundBlackjackPendingBets();
+  uiHooks.refundCrapsPendingBets();
   if (runtime.phase !== 'IDLE') abortActiveSpinOrBonus();
   if (runtime.activeScarabEl) { runtime.activeScarabEl.remove(); runtime.activeScarabEl = null; }
   clearMobileBonusBanner();
@@ -101,8 +111,10 @@ function enterRoulette(opts = {}) {
   if (dom.btnCasinoFloorBj) dom.btnCasinoFloorBj.classList.remove('active');
   if (dom.btnCasinoFloorVp) dom.btnCasinoFloorVp.classList.remove('active');
   if (dom.btnCasinoFloorRl) dom.btnCasinoFloorRl.classList.add('active');
+  if (dom.btnCasinoFloorBc) dom.btnCasinoFloorBc.classList.remove('active');
+  if (dom.btnCasinoFloorCr) dom.btnCasinoFloorCr.classList.remove('active');
 
-  const needSwitch = dom.bjWorkspace?.querySelector('#bjPaneTables.active, #vpPaneMachines.active') || !dom.bjWorkspace?.querySelector('.bj-pane.active');
+  const needSwitch = dom.bjWorkspace?.querySelector('#bjPaneTables.active, #vpPaneMachines.active, #bcPaneTables.active, #crPaneTables.active') || !dom.bjWorkspace?.querySelector('.bj-pane.active');
   if (needSwitch && dom.bjWorkspace) {
     dom.bjWorkspace.querySelectorAll('.bj-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.bjPane === 'rlPaneTables'));
     dom.bjWorkspace.querySelectorAll('.bj-pane').forEach((p) => p.classList.toggle('active', p.id === 'rlPaneTables'));
@@ -113,6 +125,7 @@ function enterRoulette(opts = {}) {
   if (!opts.silent) { sfx.unlock(); sfx.chipClink(); }
   saveState();
   uiHooks.updateEraSwitcherUI();
+  uiHooks.renderSharedCasinoHeader();
   renderRouletteAll();
   uiHooks.refreshCasinoSidePanels();
   uiHooks.renderResortHub();
@@ -374,9 +387,9 @@ function renderRouletteStats() {
   }
   if (dom.rlHallOfFame) {
     dom.rlHallOfFame.innerHTML = rl.bigSpins?.length
-      ? rl.bigSpins.map((h) => `<div class="big-hit-row${h.lightning ? ' hit-jackpot' : ''}">
+      ? rl.bigSpins.map((h, i) => `<div class="big-hit-row${h.lightning ? ' hit-jackpot' : ''}">
           <span><strong>${h.label}</strong> <small style="color:#a8a29e;">· ${h.wheels}× Wheel</small></span>
-          <span class="big-hit-amt">+${fmtNum(h.payout, 0)}</span>
+          <span class="big-hit-amt">+${fmtNum(h.payout, 0)}<button class="hof-card-btn" type="button" data-rl-card="${i}" title="Save Trophy Card PNG">📷</button></span>
         </div>`).join('')
       : `<div class="kpi-empty">No big Roulette hits recorded yet!</div>`;
   }
@@ -435,10 +448,12 @@ function rlSpin() {
   rlRuntime.winningKeys = new Set();
   const myToken = ++rlRuntime.spinToken;
   const vip = BJ.getVipCrossEraBonuses(bj);
+  const evRl = getDailyGrandEvent();
   const res = spinMultiWheelRoulette(rlRuntime.bets, {
     ruleId: rl.activeRule,
     wheelCount: rl.activeWheelCount,
     lightningId: rl.activeLightning,
+    extraStrikes: (evRl.id === 'supernovaNight' && rl.activeLightning !== 'classic') ? 1 : 0,
     vipProfitMult: vip.bjProfitMult,
   });
 
@@ -507,6 +522,8 @@ function rlSpin() {
     setText(dom.rlBannerMsg, msg);
     if (dom.rlBannerMsg) dom.rlBannerMsg.className = `vp-banner-msg ${res.anyLightningHit ? 'gold' : res.netProfit > 0 ? 'win' : 'loss'}`;
 
+    uiHooks.recordCasinoWagerOutcome('roulette', totalWager, res.totalReturn);
+    uiHooks.renderSharedCasinoHeader();
     uiHooks.recordResortActivity('rlSpins', 1, { wager: totalWager });
     if (res.totalReturn > totalWager) uiHooks.recordResortActivity('rlWins', 1);
     if (res.anyLightningHit) uiHooks.recordResortActivity('rlLightning', 1);
@@ -688,6 +705,14 @@ function bindRouletteEvents() {
         rl.activeLightning = selL.dataset.rlLight; rlRuntime.activeStrikes = [];
         sfx.safeDialClick(); saveState(); renderRouletteAll();
       }
+    });
+  }
+  if (dom.rlHallOfFame) {
+    dom.rlHallOfFame.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-rl-card]');
+      if (!btn) return;
+      const h = rootState.roulette.bigSpins?.[Number(btn.dataset.rlCard)];
+      if (h) uiHooks.exportTrophyCardPNG({ era: 'XII. VIP Roulette', label: h.label, amount: h.payout, sub: `${h.wheels}× Wheel`, ts: h.ts });
     });
   }
 }

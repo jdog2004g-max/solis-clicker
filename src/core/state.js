@@ -3,6 +3,8 @@ import { ASTRAL_PERKS, ERA_ORDER, MASTERY_CHALLENGES, PATRON_GODS, SOLAR_RELIC_D
 import { RESORT_WINGS, VIP_PERKS } from '../casino/blackjack-engine.js';
 import { VP_MODES, VP_PLAY_COUNTS, VP_VARIANTS } from '../casino/videopoker-engine.js';
 import { RL_LIGHTNING_TIERS, RL_RULES, RL_WHEEL_COUNTS } from '../casino/roulette-engine.js';
+import { BC_TABLES } from '../casino/baccarat-engine.js';
+import { CR_TABLES } from '../casino/craps-engine.js';
 import { RESORT_MISSION_POOL, getMegabucksSeed, rollResortMissions } from '../casino/resort-engine.js';
 
 /* =========================================================================
@@ -399,6 +401,111 @@ function hydrateRouletteState(raw) {
   };
 }
 
+function defaultBaccaratState() {
+  return {
+    activeTable: 'classic',
+    unlockedTables: { classic: true },
+    chipIdx: 0,
+    squeezeOn: true,
+    lastBets: {},
+    history: [],
+    stats: {
+      hands: 0,
+      wins: 0,
+      ties: 0,
+      naturals: 0,
+      dragon7s: 0,
+      panda8s: 0,
+      lightningHits: 0,
+      biggestWin: 0,
+      netProfit: 0,
+    },
+    bigHands: [],
+  };
+}
+
+function hydrateBaccaratState(raw) {
+  const def = defaultBaccaratState();
+  const p = (raw && typeof raw === 'object') ? raw : {};
+  const validIds = new Set(BC_TABLES.map((t) => t.id));
+  const unlockedTables = { classic: true };
+  if (p.unlockedTables && typeof p.unlockedTables === 'object') {
+    for (const [k, v] of Object.entries(p.unlockedTables)) if (v && validIds.has(k)) unlockedTables[k] = true;
+  }
+  const activeTable = unlockedTables[p.activeTable] ? p.activeTable : 'classic';
+  const chipIdx = (typeof p.chipIdx === 'number' && Number.isFinite(p.chipIdx))
+    ? Math.max(0, Math.min(4, Math.floor(p.chipIdx)))
+    : 0;
+  const lastBets = {};
+  if (p.lastBets && typeof p.lastBets === 'object') {
+    for (const [k, v] of Object.entries(p.lastBets)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) lastBets[k] = Math.round(n);
+    }
+  }
+  return {
+    ...def,
+    activeTable,
+    unlockedTables,
+    chipIdx,
+    squeezeOn: p.squeezeOn !== false,
+    lastBets,
+    history: Array.isArray(p.history) ? p.history.slice(-60) : [],
+    stats: { ...def.stats, ...(p.stats && typeof p.stats === 'object' ? p.stats : {}) },
+    bigHands: Array.isArray(p.bigHands) ? p.bigHands.slice(0, 20) : [],
+  };
+}
+
+function defaultCrapsState() {
+  return {
+    activeTable: 'downtown',
+    unlockedTables: { downtown: true },
+    chipIdx: 0,
+    lastBets: {},
+    stats: {
+      rolls: 0,
+      pointsMade: 0,
+      sevenOuts: 0,
+      hardways: 0,
+      fireHits: 0,
+      bestShooterPts: 0,
+      biggestWin: 0,
+      netProfit: 0,
+    },
+    bigRolls: [],
+  };
+}
+
+function hydrateCrapsState(raw) {
+  const def = defaultCrapsState();
+  const p = (raw && typeof raw === 'object') ? raw : {};
+  const validIds = new Set(CR_TABLES.map((t) => t.id));
+  const unlockedTables = { downtown: true };
+  if (p.unlockedTables && typeof p.unlockedTables === 'object') {
+    for (const [k, v] of Object.entries(p.unlockedTables)) if (v && validIds.has(k)) unlockedTables[k] = true;
+  }
+  const activeTable = unlockedTables[p.activeTable] ? p.activeTable : 'downtown';
+  const chipIdx = (typeof p.chipIdx === 'number' && Number.isFinite(p.chipIdx))
+    ? Math.max(0, Math.min(4, Math.floor(p.chipIdx)))
+    : 0;
+  const lastBets = {};
+  if (p.lastBets && typeof p.lastBets === 'object') {
+    for (const [k, v] of Object.entries(p.lastBets)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) lastBets[k] = Math.round(n);
+    }
+  }
+  return {
+    ...def,
+    activeTable,
+    unlockedTables,
+    chipIdx,
+    lastBets,
+    stats: { ...def.stats, ...(p.stats && typeof p.stats === 'object' ? p.stats : {}) },
+    bigRolls: Array.isArray(p.bigRolls) ? p.bigRolls.slice(0, 20) : [],
+  };
+}
+
 function defaultResortHubState(bankBreaks = 0) {
   return {
     megabucks: getMegabucksSeed(bankBreaks),
@@ -410,6 +517,11 @@ function defaultResortHubState(bankBreaks = 0) {
     missionsCompleted: 0,
     missions: rollResortMissions([], 3),
     recentWinners: [],
+    clubPoints: 0,
+    clubClaimedTier: 0,
+    lossRebateBank: 0,
+    freeBonusVouchers: 0,
+    totalRebateClaimed: 0,
   };
 }
 
@@ -441,6 +553,11 @@ function hydrateResortHubState(raw, bankBreaks = 0) {
     missionsCompleted: Math.max(0, Math.floor(Number(p.missionsCompleted) || 0)),
     missions,
     recentWinners: Array.isArray(p.recentWinners) ? p.recentWinners.slice(0, 12) : [],
+    clubPoints: Math.max(0, Math.floor(Number(p.clubPoints) || 0)),
+    clubClaimedTier: Math.max(0, Math.min(4, Math.floor(Number(p.clubClaimedTier) || 0))),
+    lossRebateBank: Math.max(0, Number(p.lossRebateBank) || 0),
+    freeBonusVouchers: Math.max(0, Math.floor(Number(p.freeBonusVouchers) || 0)),
+    totalRebateClaimed: Math.max(0, Number(p.totalRebateClaimed) || 0),
   };
 }
 
@@ -455,6 +572,8 @@ function defaultRootState() {
     blackjack: defaultBlackjackState(),
     videopoker: defaultVideoPokerState(),
     roulette: defaultRouletteState(),
+    baccarat: defaultBaccaratState(),
+    craps: defaultCrapsState(),
     resortHub: defaultResortHubState(0),
     autoPatronOn: false,
     bonusBuysTotal: 0,
@@ -601,11 +720,13 @@ function hydrateRootState(p) {
     blackjack: hydrateBlackjackState(p.blackjack, wonders.modern),
     videopoker: hydrateVideoPokerState(p.videopoker),
     roulette: hydrateRouletteState(p.roulette),
+    baccarat: hydrateBaccaratState(p.baccarat),
+    craps: hydrateCrapsState(p.craps),
     resortHub: hydrateResortHubState(p.resortHub, Number(p.blackjack?.bankBreaks) || 0),
     autoPatronOn: Boolean(p.autoPatronOn),
     bonusBuysTotal: Math.max(0, Math.floor(Number(p.bonusBuysTotal) || 0)),
-    casinoGame: p.casinoGame === 'videopoker' ? 'videopoker' : p.casinoGame === 'roulette' ? 'roulette' : 'blackjack',
-    inBlackjack: Boolean((p.inBlackjack || p.activeEra === 'blackjack' || p.activeEra === 'videopoker' || p.activeEra === 'roulette') && (p.blackjack?.unlocked || wonders.modern)),
+    casinoGame: ['blackjack', 'videopoker', 'roulette', 'baccarat', 'craps'].includes(p.casinoGame) ? p.casinoGame : 'blackjack',
+    inBlackjack: Boolean((p.inBlackjack || ['blackjack', 'videopoker', 'roulette', 'baccarat', 'craps'].includes(p.activeEra)) && (p.blackjack?.unlocked || wonders.modern)),
     eras,
     lastSavedAt: p.lastSavedAt || Date.now(),
   };
@@ -763,6 +884,8 @@ export {
   defaultBlackjackState,
   defaultVideoPokerState,
   defaultRouletteState,
+  defaultBaccaratState,
+  defaultCrapsState,
   defaultResortHubState,
   defaultEraState,
   defaultRootState,
@@ -772,6 +895,8 @@ export {
   hydrateBlackjackState,
   hydrateVideoPokerState,
   hydrateRouletteState,
+  hydrateBaccaratState,
+  hydrateCrapsState,
   hydrateResortHubState,
   hydrateEraState,
   hydrateRootState,

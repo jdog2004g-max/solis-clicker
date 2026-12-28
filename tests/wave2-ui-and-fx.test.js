@@ -89,7 +89,7 @@ test('index.html exposes all Wave 2 DOM hooks and current APP_VERSION', () => {
     'railErasFeed',
     'railRecentHits',
     'btnHaptics',
-    'btnWidescreenMode',
+    'btnSettingsPopover',
   ]) {
     assert.ok(html.includes(`id="${id}"`), `index.html missing #${id}`);
   }
